@@ -15,8 +15,8 @@ recommended install targets.
 
 The canonical published prerelease tags for this line are `v2.0.0-alpha.1`
 through `v2.0.0-alpha.6`, followed by `v2.0.0-beta.1` through `v2.0.0-beta.10`,
-and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, and `v4.2.0`. The active release identity
-is `v4.2.0`.
+and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, and `v4.2.1`. The active release identity
+is `v4.2.1`.
 
 ## Source-bound release scope
 
@@ -32,6 +32,16 @@ other value.
 Release-candidate and stable use the same `cli-only` boundary as alpha and beta.
 No release channel requires a platform signature: binaries are not
 Authenticode- or codesign-signed and are not notarized.
+
+
+## v4.2.1
+
+This release delivers Phases 91–93 of the architectural roadmap under codename **THANATOS**:
+- **Phase 91: Higher-Order Topos Logic & Sheaf-Theoretic Distributed Consensus** (`topos_consensus.rs`, Theorems 245–247, Grothendieck topos subobject classification $\Omega$, internal Heyting algebra non-contradiction $a \wedge \neg a = \bot$ for intuitionistic swarm reasoning, and geometric morphism sheaf condition preservation $(f_*, f^*)$ under network partitions, CLI `pandora swarm topos-eval|sheaf-consistency-audit`, REST `/api/swarm/topos-consensus`).
+- **Phase 92: Functional Encryption for Inner Products & Multi-Authority Attribute-Based Access** (`functional_attribute_crypto.rs`, Theorems 248–250, Module-LWE inner product functional encryption (IPFE) decryption correctness, decentralized multi-authority collusion resistance up to $k < N$ malicious parties, and adaptive selective security under the quantum random oracle model, CLI `pandora crypto ipfe-eval|multi-authority-audit`, REST `/api/crypto/functional-attribute`).
+- **Phase 93: Symplectic Numerical Integration & Non-Equilibrium Thermodynamic Generative Reasoning** (`symplectic_thermodynamics.rs`, Theorems 251–253, exact symplectic 2-form conservation $\omega(t) = dq \wedge dp = \omega(0)$ preventing energy dissipation in thought paths, Crooks fluctuation theorem for microscopic trajectory reversibility, and finite-time thermodynamic speed limit loss bounds $W_{\text{diss}} \ge \mathcal{L}^2 / \tau$, CLI `pandora cognitive symplectic-step-eval|crooks-fluc-audit`, REST `/api/cognitive/symplectic-thermodynamics`).
+- **Tripartite Governance & Centennial Suite**: Expanded constitutional permits to `(1..=253)`, updated Parliament assertions to 253 theorems, and machine-checked Lean 4 & Coq formal proofs for Theorems 245, 248, 251.
+- **Cockpit Web Micro-Server REST Endpoints**: Added `/api/swarm/topos-consensus`, `/api/crypto/functional-attribute`, `/api/cognitive/symplectic-thermodynamics`, and updated `/api/cockpit/overview` (`architecture_version: "4.2.1"`, `codename: "THANATOS"`, `total_theorems_enforced: 253`).
 
 
 ## v4.2.0

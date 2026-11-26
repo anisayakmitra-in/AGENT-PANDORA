@@ -107,8 +107,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "adjoint-sync" => adjoint_sync(&args[1..]),
         "monoidal-action-eval" => monoidal_action_eval(&args[1..]),
         "braided-consensus-audit" => braided_consensus_audit(&args[1..]),
+        "topos-eval" => topos_eval(&args[1..]),
+        "sheaf-consistency-audit" => sheaf_consistency_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown swarm command '{unknown}'. Available subcommands: connect, status, propose, vote, sync-gradients, pipeline, bft, crdt, gossip, secret-share, mpc-eval, mesh, cross-commit, anneal, qubo-schedule, qec-syndrome, qec-decode, magic-distill, magic-state-audit, anyon-braid, anyon-fuse, tqft-knot, tqft-entropy, berry-curvature, quantum-metric, anyonic-braid, syndrome-fusion, majorana-braid, parity-audit, pt-spectrum-eval, exceptional-audit, hoti-quadrupole-eval, corner-state-audit, anyon-interfere, thermal-hall-audit, moire-flat-band, superfluid-weight-audit, betti-numbers, spectral-cheeger-audit, kan-extension, adjoint-sync, monoidal-action-eval, braided-consensus-audit"
+            "unknown swarm command '{unknown}'. Available subcommands: connect, status, propose, vote, sync-gradients, pipeline, bft, crdt, gossip, secret-share, mpc-eval, mesh, cross-commit, anneal, qubo-schedule, qec-syndrome, qec-decode, magic-distill, magic-state-audit, anyon-braid, anyon-fuse, tqft-knot, tqft-entropy, berry-curvature, quantum-metric, anyonic-braid, syndrome-fusion, majorana-braid, parity-audit, pt-spectrum-eval, exceptional-audit, hoti-quadrupole-eval, corner-state-audit, anyon-interfere, thermal-hall-audit, moire-flat-band, superfluid-weight-audit, betti-numbers, spectral-cheeger-audit, kan-extension, adjoint-sync, monoidal-action-eval, braided-consensus-audit, topos-eval, sheaf-consistency-audit"
         ))),
     }
 }
@@ -2356,6 +2358,84 @@ fn braided_consensus_audit(args: &[String]) -> Result<CommandResult, CliError> {
             "interchange_consensus": rep,
             "braided_morphism": brd,
             "theorems": [237, 238]
+        }),
+        text,
+    ))
+}
+
+fn topos_eval(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &["config", "data-dir", "workspace", "json", "truth-levels"],
+    )?;
+
+    let levels = parsed
+        .value("truth-levels")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(3);
+
+    let engine = pandora_runtime::topos_consensus::ToposConsensusEngine::default();
+    let rep = engine.evaluate_subobject_classifier(levels);
+
+    let text = format!(
+        "Topos Subobject Classifier Consensus Evaluation:\n  Truth Values Count: {}\n  Classifier Morphism Exact: {}\n  Pullbacks Classified Faithfully: {}\n  Law of Excluded Middle Relaxed: {}\n  Theorems: 245 (Grothendieck Topos Subobject Classification)",
+        rep.truth_values_count,
+        rep.classifier_morphism_exact,
+        rep.pullbacks_classified_faithfully,
+        rep.law_of_excluded_middle_relaxed
+    );
+
+    Ok(success(
+        "swarm topos-eval",
+        json!({
+            "subobject_classifier": rep,
+            "theorems": [245]
+        }),
+        text,
+    ))
+}
+
+fn sheaf_consistency_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+            "propositions",
+            "clusters",
+        ],
+    )?;
+
+    let propositions = parsed
+        .value("propositions")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(8);
+    let clusters = parsed
+        .value("clusters")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(3);
+
+    let engine = pandora_runtime::topos_consensus::ToposConsensusEngine::default();
+    let hey = engine.audit_heyting_consistency(propositions);
+    let geo = engine.verify_geometric_morphism_preservation(clusters);
+
+    let text = format!(
+        "Heyting Logic & Geometric Morphism Sheaf Audit:\n  Propositions Evaluated: {}\n  Pseudo-Complement Valid: {}\n  Non-Contradiction Law Holds: {}\n  Network Partition Clusters: {}\n  Global Sections Preserved: {}\n  Theorems: 246 (Internal Heyting Consistency), 247 (Geometric Morphism Sheaf Preservation)",
+        hey.propositions_evaluated,
+        hey.pseudo_complement_valid,
+        hey.non_contradiction_law_holds,
+        geo.network_partition_clusters,
+        geo.global_sections_preserved
+    );
+
+    Ok(success(
+        "swarm sheaf-consistency-audit",
+        json!({
+            "heyting_consistency": hey,
+            "geometric_morphism": geo,
+            "theorems": [246, 247]
         }),
         text,
     ))

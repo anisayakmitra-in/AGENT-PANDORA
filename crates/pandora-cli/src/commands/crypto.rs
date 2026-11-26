@@ -57,8 +57,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "shapley-core-eval" => shapley_core_eval(&args[1..]),
         "threshold-zk-prove" => threshold_zk_prove(&args[1..]),
         "fiat-shamir-audit" => fiat_shamir_audit(&args[1..]),
+        "ipfe-eval" => ipfe_eval(&args[1..]),
+        "multi-authority-audit" => multi_authority_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit'"
+            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit', 'ipfe-eval', 'multi-authority-audit'"
         ))),
     }
 }
@@ -1546,6 +1548,114 @@ fn fiat_shamir_audit(args: &[String]) -> Result<CommandResult, CliError> {
             "witness_extraction": ext,
             "fiat_shamir": fs,
             "theorems": [240, 241]
+        }),
+        display,
+    ))
+}
+
+fn ipfe_eval(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &["dim", "x", "y", "config", "data-dir", "workspace", "json"],
+    )?;
+
+    let dim = parsed
+        .value("dim")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(8);
+    let x = parsed
+        .value("x")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(3);
+    let y = parsed
+        .value("y")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(5);
+
+    let engine =
+        pandora_runtime::functional_attribute_crypto::FunctionalAttributeCryptoEngine::default();
+    let rep = engine.evaluate_inner_product(dim, x, y);
+
+    let display = format!(
+        "Inner Product Functional Encryption (IPFE) Evaluation:\n\
+         Vector Dimension: {}\n\
+         Inner Product Result: {}\n\
+         Noise Bound Satisfied: {}\n\
+         Decryption Exact: {}\n\
+         Theorems: 248 (LWE Functional Inner Product Encryption Correctness)",
+        rep.vector_dimension,
+        rep.inner_product_result,
+        rep.noise_bound_satisfied,
+        rep.decryption_exact
+    );
+
+    Ok(success(
+        "crypto ipfe-eval",
+        json!({
+            "ipfe_report": rep,
+            "theorems": [248]
+        }),
+        display,
+    ))
+}
+
+fn multi_authority_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "authorities",
+            "threshold",
+            "lambda",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+
+    let authorities = parsed
+        .value("authorities")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(5);
+    let threshold = parsed
+        .value("threshold")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(3);
+    let lambda = parsed
+        .value("lambda")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(128);
+
+    let engine =
+        pandora_runtime::functional_attribute_crypto::FunctionalAttributeCryptoEngine::default();
+    let acc = engine.audit_multi_authority_access(authorities, threshold);
+    let sec = engine.verify_quantum_security(lambda);
+
+    let display = format!(
+        "Multi-Authority ABE & Quantum Security Audit:\n\
+         Total Authorities Count: {}\n\
+         Corrupt Authorities Tolerated: {}\n\
+         Collusion Resistance Verified: {}\n\
+         Secret Sharing Threshold Valid: {}\n\
+         Security Parameter Lambda: {}\n\
+         Adversary Advantage Bound: {:.6e}\n\
+         Post-Quantum IND-CPA Certified: {}\n\
+         Theorems: 249 (Multi-Authority Soundness), 250 (Quantum Selective Security)",
+        acc.total_authorities_count,
+        acc.corrupt_authorities_tolerated,
+        acc.collusion_resistance_verified,
+        acc.secret_sharing_threshold_valid,
+        sec.security_parameter_lambda,
+        sec.adversary_advantage_bound,
+        sec.post_quantum_ind_cpa_certified
+    );
+
+    Ok(success(
+        "crypto multi-authority-audit",
+        json!({
+            "access_report": acc,
+            "security_report": sec,
+            "theorems": [249, 250]
         }),
         display,
     ))

@@ -142,6 +142,13 @@ impl CognitiveSubsystem {
         crate::pushdown_grammar::PushdownGrammarEngine::default()
     }
 
+    /// Access the Symplectic Numerical Integration & Non-Equilibrium Thermodynamics engine (Theorems 251–253).
+    pub fn symplectic_thermodynamics(
+        &self,
+    ) -> crate::symplectic_thermodynamics::SymplecticThermodynamicsEngine {
+        crate::symplectic_thermodynamics::SymplecticThermodynamicsEngine::default()
+    }
+
     /// Returns high-level operational status of the Cognitive Subsystem.
     pub fn status(&mut self) -> CognitiveSubsystemStatus {
         let draft = vec![0.8, 0.7, 0.6, 0.9];
@@ -163,7 +170,7 @@ impl CognitiveSubsystem {
                 1, 2, 3, 9, 10, 68, 69, 70, 80, 81, 82, 89, 90, 91, 116, 117, 118, 125, 126, 127,
                 134, 135, 136, 143, 144, 145, 152, 153, 154, 161, 162, 163, 170, 171, 172, 179,
                 180, 181, 188, 189, 190, 197, 198, 199, 206, 207, 208, 215, 216, 217, 224, 225,
-                226, 233, 234, 235, 242, 243, 244,
+                226, 233, 234, 235, 242, 243, 244, 251, 252, 253,
             ],
         }
     }

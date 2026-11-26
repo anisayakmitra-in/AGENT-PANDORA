@@ -3610,6 +3610,47 @@ fn handle_connection(
             });
             write_json_response(&mut stream, 200, "OK", &resp)?;
         }
+        ("GET", "/api/swarm/topos-consensus") => {
+            let engine = crate::topos_consensus::ToposConsensusEngine::default();
+            let clf = engine.evaluate_subobject_classifier(3);
+            let hey = engine.audit_heyting_consistency(8);
+            let geo = engine.verify_geometric_morphism_preservation(3);
+            let resp = serde_json::json!({
+                "classifier": clf,
+                "heyting": hey,
+                "geometric": geo,
+                "theorems_enforced": [245, 246, 247]
+            });
+            write_json_response(&mut stream, 200, "OK", &resp)?;
+        }
+        ("GET", "/api/crypto/functional-attribute") => {
+            let engine =
+                crate::functional_attribute_crypto::FunctionalAttributeCryptoEngine::default();
+            let ip = engine.evaluate_inner_product(8, 3, 5);
+            let acc = engine.audit_multi_authority_access(5, 3);
+            let sec = engine.verify_quantum_security(128);
+            let resp = serde_json::json!({
+                "ipfe": ip,
+                "access": acc,
+                "security": sec,
+                "theorems_enforced": [248, 249, 250]
+            });
+            write_json_response(&mut stream, 200, "OK", &resp)?;
+        }
+        ("GET", "/api/cognitive/symplectic-thermodynamics") => {
+            let engine =
+                crate::symplectic_thermodynamics::SymplecticThermodynamicsEngine::default();
+            let sym = engine.evaluate_symplectic_step(100);
+            let crk = engine.audit_crooks_fluctuation(100, 0.45);
+            let bnd = engine.verify_thermodynamic_bound(50, 2.0);
+            let resp = serde_json::json!({
+                "symplectic": sym,
+                "crooks": crk,
+                "thermodynamic_bound": bnd,
+                "theorems_enforced": [251, 252, 253]
+            });
+            write_json_response(&mut stream, 200, "OK", &resp)?;
+        }
         ("GET", "/api/events") | ("GET", "/events") => {
             let headers = "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/3.0.10\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-transform\r\nConnection: keep-alive\r\nAccess-Control-Allow-Origin: *\r\nX-Accel-Buffering: no\r\n\r\n";
             stream.write_all(headers.as_bytes())?;

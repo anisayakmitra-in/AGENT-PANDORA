@@ -53,8 +53,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "pac-risk-audit" => pac_risk_audit(&args[1..]),
         "grammar-mask-eval" => grammar_mask_eval(&args[1..]),
         "pushdown-depth-audit" => pushdown_depth_audit(&args[1..]),
+        "symplectic-step-eval" => symplectic_step_eval(&args[1..]),
+        "crooks-fluc-audit" => crooks_fluc_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown cognitive subcommand '{unknown}'. Available: 'status', 'speculate', 'synthesize', 'audit', 'do-calculus', 'counterfactual', 'vcg-auction', 'shapley-credit', 'mckean-vlasov', 'swarm-hjb', 'jump-diffuse', 'hjb-ide-control', 'symplectic-step', 'energy-audit', 'mfg-master-solve', 'lions-derivative', 'jump-simulate', 'generator-audit', 'jarzynski-eval', 'free-energy-audit', 'hamiltonian-eval', 'casimir-audit', 'koopman-decompose', 'spectral-stability-audit', 'tur-bound-eval', 'dissipation-audit', 'info-geo-dual', 'natural-gradient-eval', 'sheaf-gluing-check', 'cohomology-obstruction', 'conformal-coverage', 'pac-risk-audit', 'grammar-mask-eval', 'pushdown-depth-audit'"
+            "unknown cognitive subcommand '{unknown}'. Available: 'status', 'speculate', 'synthesize', 'audit', 'do-calculus', 'counterfactual', 'vcg-auction', 'shapley-credit', 'mckean-vlasov', 'swarm-hjb', 'jump-diffuse', 'hjb-ide-control', 'symplectic-step', 'energy-audit', 'mfg-master-solve', 'lions-derivative', 'jump-simulate', 'generator-audit', 'jarzynski-eval', 'free-energy-audit', 'hamiltonian-eval', 'casimir-audit', 'koopman-decompose', 'spectral-stability-audit', 'tur-bound-eval', 'dissipation-audit', 'info-geo-dual', 'natural-gradient-eval', 'sheaf-gluing-check', 'cohomology-obstruction', 'conformal-coverage', 'pac-risk-audit', 'grammar-mask-eval', 'pushdown-depth-audit', 'symplectic-step-eval', 'crooks-fluc-audit'"
         ))),
     }
 }
@@ -1597,6 +1599,110 @@ fn pushdown_depth_audit(args: &[String]) -> Result<CommandResult, CliError> {
         json!({
             "bounded_stack": rep,
             "theorems": [244]
+        }),
+        display,
+    ))
+}
+
+fn symplectic_step_eval(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(args, &["steps", "config", "data-dir", "workspace", "json"])?;
+
+    let steps = parsed
+        .value("steps")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(100);
+
+    let engine =
+        pandora_runtime::symplectic_thermodynamics::SymplecticThermodynamicsEngine::default();
+    let rep = engine.evaluate_symplectic_step(steps);
+
+    let display = format!(
+        "Symplectic 2-Form Preservation Step Evaluation:\n\
+         Integration Steps Count: {}\n\
+         Symplectic 2-Form Residual: {:.6e}\n\
+         Energy Drift Bounded: {}\n\
+         Phase Space Area Conserved: {}\n\
+         Theorems: 251 (Symplectic 2-Form Preservation in Hamiltonian Reasoning)",
+        rep.integration_steps_count,
+        rep.symplectic_two_form_residual,
+        rep.energy_drift_bounded,
+        rep.phase_space_area_conserved
+    );
+
+    Ok(success(
+        "cognitive symplectic-step-eval",
+        json!({
+            "symplectic_preservation": rep,
+            "theorems": [251]
+        }),
+        display,
+    ))
+}
+
+fn crooks_fluc_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "samples",
+            "delta-f",
+            "tau",
+            "fisher-len",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+
+    let samples = parsed
+        .value("samples")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(100);
+    let delta_f = parsed
+        .value("delta-f")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.45);
+    let tau = parsed
+        .value("tau")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(50);
+    let fisher_len = parsed
+        .value("fisher-len")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(2.0);
+
+    let engine =
+        pandora_runtime::symplectic_thermodynamics::SymplecticThermodynamicsEngine::default();
+    let crk = engine.audit_crooks_fluctuation(samples, delta_f);
+    let bnd = engine.verify_thermodynamic_bound(tau, fisher_len);
+
+    let display = format!(
+        "Crooks Fluctuation Theorem & Finite-Time Thermodynamic Speed Limit:\n\
+         Trajectory Samples Count: {}\n\
+         Forward Free Energy Delta: {:.4}\n\
+         Crooks Ratio Log Error: {:.6e}\n\
+         Microscopic Reversibility Holds: {}\n\
+         Thought Trajectory Time Tau: {}\n\
+         Fisher Information Length: {:.4}\n\
+         Dissipated Work Actual: {:.4}\n\
+         Thermodynamic Speed Limit Holds: {}\n\
+         Theorems: 252 (Crooks Fluctuation Theorem), 253 (Finite-Time Thermodynamic Loss Bounds)",
+        crk.trajectory_samples_count,
+        crk.forward_free_energy_delta,
+        crk.crooks_ratio_log_error,
+        crk.microscopic_reversibility_holds,
+        bnd.thought_trajectory_time_tau,
+        bnd.fisher_information_length,
+        bnd.dissipated_work_actual,
+        bnd.theorem_253_thermodynamic_speed_limit_holds
+    );
+
+    Ok(success(
+        "cognitive crooks-fluc-audit",
+        json!({
+            "crooks_fluctuation": crk,
+            "thermodynamic_bound": bnd,
+            "theorems": [252, 253]
         }),
         display,
     ))

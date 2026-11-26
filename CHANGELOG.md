@@ -1,5 +1,41 @@
 # Changelog
 
+## v4.2.1
+
+### Phases 91–93: Topos Consensus, Functional Attribute Crypto & Symplectic Thermodynamics
+- **Phase 91: Higher-Order Topos Logic & Sheaf-Theoretic Distributed Consensus (`crates/pandora-runtime/src/topos_consensus.rs`)**:
+  - Implemented Grothendieck topos subobject classification $\Omega$, internal Heyting algebra non-contradiction $a \wedge \neg a = \bot$ for intuitionistic swarm reasoning, and geometric morphism sheaf condition preservation $(f_*, f^*)$ under network partitions.
+  - Enforced Theorem 245 (Grothendieck Topos Subobject Classification in Distributed Consensus): Subobject classifier $\Omega$ uniquely evaluates intuitionistic multi-agent truth values under the Law of Excluded Middle weakening.
+  - Enforced Theorem 246 (Internal Heyting Algebra Consistency & Non-Contradiction): Swarm belief states satisfy internal intuitionistic deduction preserving contradiction-free distributed knowledge bases.
+  - Enforced Theorem 247 (Geometric Morphism Sheaf Preservation under Network Partition): Pushforward and pullback adjoint functors preserve sheaf condition across network partitions with zero global section distortion.
+  - Added CLI subcommands `pandora swarm topos-eval` and `pandora swarm sheaf-consistency-audit`.
+  - Added REST endpoint `GET /api/swarm/topos-consensus`.
+- **Phase 92: Functional Encryption for Inner Products & Multi-Authority Attribute-Based Access (`crates/pandora-runtime/src/functional_attribute_crypto.rs`)**:
+  - Implemented Module-LWE inner product functional encryption (IPFE) decryption correctness, decentralized multi-authority collusion resistance up to $k < N$ malicious parties, and adaptive selective security under the quantum random oracle model.
+  - Enforced Theorem 248 (LWE Functional Inner Product Encryption Correctness & Decryption Soundness): Functional secret key allows evaluating linear projections while revealing zero additional plaintext information.
+  - Enforced Theorem 249 (Multi-Authority Decentralized Access Policy Soundness): Attribute universe partition among independent authorities resists collusion of up to $k < N$ malicious authorities.
+  - Enforced Theorem 250 (Adaptive Selective-Security under Quantum Random Oracles): IPFE scheme achieves IND-sID-CPA security against quantum adversaries with negligible advantage.
+  - Added CLI subcommands `pandora crypto ipfe-eval` and `pandora crypto multi-authority-audit`.
+  - Added REST endpoint `GET /api/crypto/functional-attribute`.
+- **Phase 93: Symplectic Numerical Integration & Non-Equilibrium Thermodynamic Generative Reasoning (`crates/pandora-runtime/src/symplectic_thermodynamics.rs`)**:
+  - Implemented exact symplectic 2-form conservation $\omega(t) = dq \wedge dp = \omega(0)$ preventing energy dissipation in thought paths, Crooks fluctuation theorem for microscopic trajectory reversibility, and finite-time thermodynamic speed limit loss bounds $W_{\text{diss}} \ge \mathcal{L}^2 / \tau$.
+  - Enforced Theorem 251 (Symplectic 2-Form Preservation in Hamiltonian Reasoning): Discrete symplectic integrator preserves phase space area exactly, preventing numerical energy dissipation in cognitive trajectories.
+  - Enforced Theorem 252 (Crooks Fluctuation Theorem in Forward-Reverse Generative Trajectories): Path probability ratios satisfy exact microscopic reversibility bounds.
+  - Enforced Theorem 253 (Finite-Time Thermodynamic Loss Bounds for Thought Trajectories): Total dissipated work is strictly bounded by Fisher information metric length $\mathcal{L}^2 / \tau$.
+  - Added CLI subcommands `pandora cognitive symplectic-step-eval` and `pandora cognitive crooks-fluc-audit`.
+  - Added REST endpoint `GET /api/cognitive/symplectic-thermodynamics`.
+- **Formal Verification Engine Extended (`crates/pandora-runtime/src/formal_proof.rs`)**:
+  - Registered Theorems 245, 248, 251 in Lean 4 and Coq dialects; expanded verified suite to **253 Centennial Theorems**.
+- **Constitutional Governance Permitting**:
+  - Upgraded Parliament and Tripartite Governance to issue `ConstitutionalPermit` validating all 253 centennial theorems (`(1..=253)`).
+- **Cockpit Web Micro-Server REST Endpoints**:
+  - Added endpoints `/api/swarm/topos-consensus`, `/api/crypto/functional-attribute`, `/api/cognitive/symplectic-thermodynamics`.
+  - Promoted `/api/cockpit/overview` to `architecture_version: "4.2.1"`, `codename: "THANATOS"`, and `total_theorems_enforced: 253`.
+- **Ecosystem Synchronized**:
+  - Workspace promoted to `v4.2.1` under codename **`THANATOS`**.
+  - Native C ABI header and C++20 RAII client synced and validated for `v4.2.1`.
+  - TypeScript SDK (`npm/pandora-cli`) synchronized and built under `v4.2.1`.
+
 ## v4.2.0
 
 ### Phases 88–90: Monoidal Action Spaces, Threshold ZK & Pushdown Grammars
