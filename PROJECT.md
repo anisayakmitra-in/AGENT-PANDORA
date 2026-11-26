@@ -1,4 +1,4 @@
-# Project: AGENT-PANDORA (v4.2.2 Release: THANATOS - Contractive MDP, Verifiable Shuffle & Metric Sheaves)
+# Project: AGENT-PANDORA (v4.2.3 Release: THANATOS - Gauge Consensus, Functional Commitment & Optimal Transport)
 
 ## Architecture
 AGENT-PANDORA is an autonomous software engineering agent across 7 workspace crates:
@@ -19,7 +19,7 @@ Platform, Toolchain & Delivery Invariants:
 - Node: `v22.23.2` (`npm.cmd ci --ignore-scripts && npm.cmd run build`)
 - Python embed: `C:\Users\infin\.gemini\antigravity\scratch\sandbox-workspace\python-embed\python.exe` (for `scripts/validate_repo.py` and `scripts/validate_docs.py`)
 - `#![forbid(unsafe_code)]`: Preserved across `pandora-types`, `pandora-runtime`, `pandora-harnesses`, `pandora-provider`, `pandora-service`, `pandora-cli`.
-- **Versioning & Release**: Workspace version promoted to `4.2.2` (Phases 94–96, Theorems 254–262).
+- **Versioning & Release**: Workspace version promoted to `4.2.3` (Phases 97–99, Theorems 263–271).
 - **Zero Test Source Reading Rule**: Team members must NOT read test source code to understand expected behaviour before implementing.
 
 ---

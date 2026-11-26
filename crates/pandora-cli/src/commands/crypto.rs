@@ -61,8 +61,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "multi-authority-audit" => multi_authority_audit(&args[1..]),
         "shuffle-prove" => shuffle_prove(&args[1..]),
         "permutation-audit" => permutation_audit(&args[1..]),
+        "functional-commit-eval" => functional_commit_eval(&args[1..]),
+        "linear-opening-audit" => linear_opening_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit', 'ipfe-eval', 'multi-authority-audit', 'shuffle-prove', 'permutation-audit'"
+            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit', 'ipfe-eval', 'multi-authority-audit', 'shuffle-prove', 'permutation-audit', 'functional-commit-eval', 'linear-opening-audit'"
         ))),
     }
 }
@@ -1757,6 +1759,112 @@ fn permutation_audit(args: &[String]) -> Result<CommandResult, CliError> {
             "permutation_soundness": sound,
             "zk_privacy": priv_rep,
             "theorems": [258, 259]
+        }),
+        display,
+    ))
+}
+fn functional_commit_eval(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "degree",
+            "modulus",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let degree = parsed
+        .value("degree")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(256);
+    let modulus = parsed
+        .value("modulus")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(3329);
+
+    let engine =
+        pandora_runtime::functional_commitment::FunctionalCommitmentEngine::new(degree, modulus);
+    let rep = engine.evaluate_functional_commitment(&[10, 20, 30, 40], &[1, 2, 3, 4]);
+
+    let display = format!(
+        "Functional Commitment Scheme Evaluation:\n\
+         Ring Degree D: {}\n\
+         Modulus Q: {}\n\
+         Vector Length: {}\n\
+         Commitment Digest: {}\n\
+         Inner Product Evaluation: {}\n\
+         Evaluation Soundness Bits: {}\n\
+         Theorems: 266 (Lattice-Based Functional Commitment Soundness)",
+        rep.ring_degree_d,
+        rep.modulus_q,
+        rep.vector_length,
+        rep.commitment_digest,
+        rep.inner_product_evaluation,
+        rep.evaluation_soundness_bits
+    );
+
+    Ok(success(
+        "crypto functional-commit-eval",
+        json!({
+            "functional_commitment": rep,
+            "theorems": [266]
+        }),
+        display,
+    ))
+}
+
+fn linear_opening_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "maps",
+            "security-lambda",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let maps = parsed
+        .value("maps")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(4);
+    let lambda = parsed
+        .value("security-lambda")
+        .and_then(|v| v.parse::<u32>().ok())
+        .unwrap_or(128);
+
+    let engine = pandora_runtime::functional_commitment::FunctionalCommitmentEngine::default();
+    let lin_rep = engine.audit_homomorphic_linearity(maps);
+    let priv_rep = engine.audit_witness_privacy(lambda);
+
+    let display = format!(
+        "Homomorphic Linear Map Openings & Zero-Knowledge Witness Privacy Audit:\n\
+         Linear Maps Evaluated: {}\n\
+         Homomorphic Projection Exact: {}\n\
+         Proof Slack Ratio: {:.6}\n\
+         Zero Slack Expansion Holds: {}\n\
+         Security Level Lambda: {}\n\
+         Simulator Statistical Distance: {:.6e}\n\
+         Zero-Knowledge Holds: {}\n\
+         Theorems: 267 (Homomorphic Linear Map Opening), 268 (Zero-Knowledge Witness Privacy)",
+        lin_rep.linear_maps_evaluated,
+        lin_rep.homomorphic_projection_exact,
+        lin_rep.proof_slack_ratio,
+        lin_rep.zero_slack_expansion_holds,
+        priv_rep.security_level_lambda,
+        priv_rep.simulator_statistical_distance,
+        priv_rep.zero_knowledge_holds
+    );
+
+    Ok(success(
+        "crypto linear-opening-audit",
+        json!({
+            "homomorphic_linearity": lin_rep,
+            "witness_privacy": priv_rep,
+            "theorems": [267, 268]
         }),
         display,
     ))

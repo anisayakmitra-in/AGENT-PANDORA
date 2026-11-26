@@ -164,6 +164,13 @@ impl CryptoSubsystem {
         crate::verifiable_shuffle::VerifiableShuffleEngine::default()
     }
 
+    /// Access the Functional Commitments & Homomorphic Polynomial Openings under Ring Lattices engine (Theorems 266–268).
+    pub fn functional_commitment(
+        &self,
+    ) -> crate::functional_commitment::FunctionalCommitmentEngine {
+        crate::functional_commitment::FunctionalCommitmentEngine::default()
+    }
+
     /// Returns high-level operational status of the Crypto Subsystem.
     pub fn status(&self) -> CryptoSubsystemStatus {
         let mpc_rep = self.mpc.audit(133742, 3, 5);
@@ -180,7 +187,7 @@ impl CryptoSubsystem {
                 48, 49, 77, 78, 79, 83, 84, 85, 101, 102, 103, 113, 114, 115, 122, 123, 124, 131,
                 132, 133, 140, 141, 142, 149, 150, 151, 158, 159, 160, 167, 168, 169, 176, 177,
                 178, 185, 186, 187, 194, 195, 196, 203, 204, 205, 212, 213, 214, 221, 222, 223,
-                230, 231, 232, 239, 240, 241, 248, 249, 250, 257, 258, 259,
+                230, 231, 232, 239, 240, 241, 248, 249, 250, 257, 258, 259, 266, 267, 268,
             ],
         }
     }

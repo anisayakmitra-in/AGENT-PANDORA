@@ -344,11 +344,11 @@ fn test_phase94_95_96_cockpit_web_rest_endpoints() {
     // 4. Cockpit Overview & Centennial Suite (262 Theorems)
     let (code, val) = query_http(port, "/api/cockpit/overview");
     assert_eq!(code, 200);
-    assert_eq!(val["architecture_version"], "4.2.2");
+    assert_eq!(val["architecture_version"], "4.2.3");
     assert_eq!(val["codename"], "THANATOS");
-    assert_eq!(val["total_theorems_enforced"], 262);
+    assert_eq!(val["total_theorems_enforced"], 271);
     assert_eq!(val["formal_verification"]["all_proofs_valid"], true);
-    assert_eq!(val["formal_verification"]["total_centennial_theorems"], 262);
+    assert_eq!(val["formal_verification"]["total_centennial_theorems"], 271);
 
     // Shutdown
     shutdown_handle.store(true, Ordering::SeqCst);
@@ -365,11 +365,11 @@ fn test_phase94_95_96_centennial_formal_proof_verification() {
     // Verify Lean 4 and Coq suites
     let lean_rep = engine.verify_centennial_suite(ProofDialect::Lean4);
     assert!(lean_rep.all_proofs_valid);
-    assert_eq!(lean_rep.total_centennial_theorems, 262);
+    assert_eq!(lean_rep.total_centennial_theorems, 271);
 
     let coq_rep = engine.verify_centennial_suite(ProofDialect::Coq);
     assert!(coq_rep.all_proofs_valid);
-    assert_eq!(coq_rep.total_centennial_theorems, 262);
+    assert_eq!(coq_rep.total_centennial_theorems, 271);
 
     // Verify specific Phase 94, 95, 96 proofs
     let p254 = engine.export_proof(254, ProofDialect::Lean4);
@@ -390,9 +390,9 @@ fn test_phase94_95_96_subsystem_status_and_olympus_overview() {
     use pandora_runtime::subsystems::OlympusSystemOverview;
 
     let overview = OlympusSystemOverview::inspect();
-    assert_eq!(overview.architecture_version, "4.2.2");
+    assert_eq!(overview.architecture_version, "4.2.3");
     assert_eq!(overview.codename, "THANATOS");
-    assert_eq!(overview.total_theorems_enforced, 262);
+    assert_eq!(overview.total_theorems_enforced, 271);
 
     // Verify cognitive subsystem includes Theorems 254-256
     assert!(overview.cognitive.theorems_enforced.contains(&254));

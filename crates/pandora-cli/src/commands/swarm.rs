@@ -111,8 +111,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "sheaf-consistency-audit" => sheaf_consistency_audit(&args[1..]),
         "sheaf-gluing-eval" => sheaf_gluing_eval(&args[1..]),
         "coboundary-audit" => coboundary_audit(&args[1..]),
+        "gauge-holonomy-eval" => gauge_holonomy_eval(&args[1..]),
+        "wilson-loop-audit" => wilson_loop_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown swarm command '{unknown}'. Available subcommands: connect, status, propose, vote, sync-gradients, pipeline, bft, crdt, gossip, secret-share, mpc-eval, mesh, cross-commit, anneal, qubo-schedule, qec-syndrome, qec-decode, magic-distill, magic-state-audit, anyon-braid, anyon-fuse, tqft-knot, tqft-entropy, berry-curvature, quantum-metric, anyonic-braid, syndrome-fusion, majorana-braid, parity-audit, pt-spectrum-eval, exceptional-audit, hoti-quadrupole-eval, corner-state-audit, anyon-interfere, thermal-hall-audit, moire-flat-band, superfluid-weight-audit, betti-numbers, spectral-cheeger-audit, kan-extension, adjoint-sync, monoidal-action-eval, braided-consensus-audit, topos-eval, sheaf-consistency-audit, sheaf-gluing-eval, coboundary-audit"
+            "unknown swarm command '{unknown}'. Available subcommands: connect, status, propose, vote, sync-gradients, pipeline, bft, crdt, gossip, secret-share, mpc-eval, mesh, cross-commit, anneal, qubo-schedule, qec-syndrome, qec-decode, magic-distill, magic-state-audit, anyon-braid, anyon-fuse, tqft-knot, tqft-entropy, berry-curvature, quantum-metric, anyonic-braid, syndrome-fusion, majorana-braid, parity-audit, pt-spectrum-eval, exceptional-audit, hoti-quadrupole-eval, corner-state-audit, anyon-interfere, thermal-hall-audit, moire-flat-band, superfluid-weight-audit, betti-numbers, spectral-cheeger-audit, kan-extension, adjoint-sync, monoidal-action-eval, braided-consensus-audit, topos-eval, sheaf-consistency-audit, sheaf-gluing-eval, coboundary-audit, gauge-holonomy-eval, wilson-loop-audit"
         ))),
     }
 }
@@ -2539,6 +2541,92 @@ fn coboundary_audit(args: &[String]) -> Result<CommandResult, CliError> {
             "harmonic_report": harm,
             "stability_report": stab,
             "theorems": [261, 262]
+        }),
+        text,
+    ))
+}
+fn gauge_holonomy_eval(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &["dim", "paths", "config", "data-dir", "workspace", "json"],
+    )?;
+    let dim = parsed.value("dim").and_then(|v| v.parse::<usize>().ok());
+    let paths = parsed
+        .value("paths")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(4);
+
+    let engine = pandora_runtime::gauge_consensus::GaugeConsensusEngine::default();
+    let rep = engine.evaluate_gauge_curvature(dim, paths);
+
+    let text = format!(
+        "Non-Abelian Gauge Holonomy Evaluation:\n  Group Dimension: {}\n  Connection Paths Count: {}\n  Curvature Tensor Norm: {:.6e}\n  Curvature Vanishes: {}\n  Path-Independent Consensus Certified: {}\n  Theorems: 263 (Holonomy-Invariant Non-Abelian Gauge Consensus)",
+        rep.group_dimension,
+        rep.connection_paths_count,
+        rep.curvature_tensor_norm,
+        rep.curvature_vanishes,
+        rep.path_independent_consensus_certified
+    );
+
+    Ok(success(
+        "swarm gauge-holonomy-eval",
+        json!({
+            "gauge_holonomy": rep,
+            "theorems": [263]
+        }),
+        text,
+    ))
+}
+
+fn wilson_loop_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "cycle-len",
+            "nodes",
+            "churn",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let cycle_len = parsed
+        .value("cycle-len")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(4);
+    let nodes = parsed
+        .value("nodes")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(16);
+    let churn = parsed
+        .value("churn")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.05);
+
+    let engine = pandora_runtime::gauge_consensus::GaugeConsensusEngine::default();
+    let wilson_rep = engine.audit_wilson_loop(cycle_len);
+    let churn_rep = engine.audit_churn_stability(nodes, churn);
+
+    let text = format!(
+        "Wilson Loop Trace Expectation & Gauge-Covariant Churn Audit:\n  Cycle Length: {}\n  Holonomy Trace: {:.6}\n  Expected Identity Trace: {:.6}\n  Holonomy Deviation: {:.6e}\n  Active Nodes Count: {}\n  Churn Rate: {:.4}\n  Covariant Lyapunov Drift: {:.6e}\n  Theorem 264 (Wilson Loop Gauge Invariance): {}\n  Theorem 265 (Gauge-Covariant Churn Stability): {}",
+        wilson_rep.cycle_length,
+        wilson_rep.holonomy_trace,
+        wilson_rep.expected_identity_trace,
+        wilson_rep.holonomy_deviation,
+        churn_rep.active_nodes_count,
+        churn_rep.asynchronous_churn_rate,
+        churn_rep.covariant_lyapunov_drift,
+        wilson_rep.theorem_264_wilson_loop_identity_certified,
+        churn_rep.theorem_265_churn_stability_certified
+    );
+
+    Ok(success(
+        "swarm wilson-loop-audit",
+        json!({
+            "wilson_loop": wilson_rep,
+            "churn_stability": churn_rep,
+            "theorems": [264, 265]
         }),
         text,
     ))

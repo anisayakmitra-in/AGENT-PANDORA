@@ -57,8 +57,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "crooks-fluc-audit" => crooks_fluc_audit(&args[1..]),
         "mdp-contract-eval" => mdp_contract_eval(&args[1..]),
         "stopping-bound-audit" => stopping_bound_audit(&args[1..]),
+        "transport-sinkhorn-eval" => transport_sinkhorn_eval(&args[1..]),
+        "wasserstein-flow-audit" => wasserstein_flow_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown cognitive subcommand '{unknown}'. Available: 'status', 'speculate', 'synthesize', 'audit', 'do-calculus', 'counterfactual', 'vcg-auction', 'shapley-credit', 'mckean-vlasov', 'swarm-hjb', 'jump-diffuse', 'hjb-ide-control', 'symplectic-step', 'energy-audit', 'mfg-master-solve', 'lions-derivative', 'jump-simulate', 'generator-audit', 'jarzynski-eval', 'free-energy-audit', 'hamiltonian-eval', 'casimir-audit', 'koopman-decompose', 'spectral-stability-audit', 'tur-bound-eval', 'dissipation-audit', 'info-geo-dual', 'natural-gradient-eval', 'sheaf-gluing-check', 'cohomology-obstruction', 'conformal-coverage', 'pac-risk-audit', 'grammar-mask-eval', 'pushdown-depth-audit', 'symplectic-step-eval', 'crooks-fluc-audit', 'mdp-contract-eval', 'stopping-bound-audit'"
+            "unknown cognitive subcommand '{unknown}'. Available: 'status', 'speculate', 'synthesize', 'audit', 'do-calculus', 'counterfactual', 'vcg-auction', 'shapley-credit', 'mckean-vlasov', 'swarm-hjb', 'jump-diffuse', 'hjb-ide-control', 'symplectic-step', 'energy-audit', 'mfg-master-solve', 'lions-derivative', 'jump-simulate', 'generator-audit', 'jarzynski-eval', 'free-energy-audit', 'hamiltonian-eval', 'casimir-audit', 'koopman-decompose', 'spectral-stability-audit', 'tur-bound-eval', 'dissipation-audit', 'info-geo-dual', 'natural-gradient-eval', 'sheaf-gluing-check', 'cohomology-obstruction', 'conformal-coverage', 'pac-risk-audit', 'grammar-mask-eval', 'pushdown-depth-audit', 'symplectic-step-eval', 'crooks-fluc-audit', 'mdp-contract-eval', 'stopping-bound-audit', 'transport-sinkhorn-eval', 'wasserstein-flow-audit'"
         ))),
     }
 }
@@ -1825,6 +1827,112 @@ fn stopping_bound_audit(args: &[String]) -> Result<CommandResult, CliError> {
             "martingale_stopping": stop,
             "policy_monotonicity": mono,
             "theorems": [255, 256]
+        }),
+        display,
+    ))
+}
+fn transport_sinkhorn_eval(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "epsilon",
+            "iters",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let epsilon = parsed.value("epsilon").and_then(|v| v.parse::<f64>().ok());
+    let iters = parsed
+        .value("iters")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(20);
+
+    let engine = pandora_runtime::optimal_transport::OptimalTransportEngine::default();
+    let rep = engine.evaluate_wasserstein_geodesic(&[0.2, 0.8], &[0.7, 0.3], epsilon);
+    let sink_rep = engine.audit_sinkhorn_convergence(iters);
+
+    let display = format!(
+        "Optimal Transport Geodesic & Sinkhorn Contraction Evaluation:\n\
+         Source Points: {}\n\
+         Target Points: {}\n\
+         Wasserstein-2 Distance: {:.6}\n\
+         Geodesic Strictly Convex: {}\n\
+         Suboptimal Trajectories Eliminated: {}\n\
+         Sinkhorn Iterations Completed: {}\n\
+         Hilbert Contraction Rate: {:.4}\n\
+         Marginal Drift Error: {:.6e}\n\
+         Linear Convergence Holds: {}\n\
+         Theorems: 269 (Wasserstein-2 Geodesic Metric Interpolation), 270 (Bregman-Wasserstein Sinkhorn Contraction)",
+        rep.source_points,
+        rep.target_points,
+        rep.wasserstein_2_distance,
+        rep.geodesic_strictly_convex,
+        rep.suboptimal_trajectories_eliminated,
+        sink_rep.iterations_completed,
+        sink_rep.hilbert_contraction_rate,
+        sink_rep.marginal_drift_error,
+        sink_rep.linear_convergence_holds
+    );
+
+    Ok(success(
+        "cognitive transport-sinkhorn-eval",
+        json!({
+            "wasserstein_geodesic": rep,
+            "sinkhorn_convergence": sink_rep,
+            "theorems": [269, 270]
+        }),
+        display,
+    ))
+}
+
+fn wasserstein_flow_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "horizon",
+            "distance",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let horizon = parsed
+        .value("horizon")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(1.0);
+    let distance = parsed
+        .value("distance")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.5);
+
+    let engine = pandora_runtime::optimal_transport::OptimalTransportEngine::default();
+    let rep = engine.audit_transport_velocity(horizon, distance);
+
+    let display = format!(
+        "Continuity Equation & Action-Minimizing Velocity Field Audit:\n\
+         Horizon Tau: {:.4}\n\
+         Kinetic Energy Integral: {:.6}\n\
+         Max Transport Velocity: {:.6}\n\
+         Velocity Field Bounded: {}\n\
+         Finite Time Reachability Guaranteed: {}\n\
+         Theorem 271 Certified: {}\n\
+         Theorems: 271 (Continuity Equation & Action-Minimizing Velocity Field)",
+        rep.horizon_tau,
+        rep.kinetic_energy_integral,
+        rep.max_transport_velocity,
+        rep.velocity_field_bounded,
+        rep.finite_time_reachability_guaranteed,
+        rep.theorem_271_velocity_continuity_certified
+    );
+
+    Ok(success(
+        "cognitive wasserstein-flow-audit",
+        json!({
+            "transport_velocity": rep,
+            "theorems": [271]
         }),
         display,
     ))

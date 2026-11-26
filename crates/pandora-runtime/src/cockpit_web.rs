@@ -3695,6 +3695,45 @@ fn handle_connection(
             });
             write_json_response(&mut stream, 200, "OK", &resp)?;
         }
+        ("GET", "/api/swarm/gauge-consensus") => {
+            let engine = crate::gauge_consensus::GaugeConsensusEngine::default();
+            let c = engine.evaluate_gauge_curvature(None, 4);
+            let w = engine.audit_wilson_loop(4);
+            let s = engine.audit_churn_stability(16, 0.05);
+            let resp = serde_json::json!({
+                "curvature": c,
+                "wilson_loop": w,
+                "churn_stability": s,
+                "theorems_enforced": [263, 264, 265]
+            });
+            write_json_response(&mut stream, 200, "OK", &resp)?;
+        }
+        ("GET", "/api/crypto/functional-commitment") => {
+            let engine = crate::functional_commitment::FunctionalCommitmentEngine::default();
+            let c = engine.evaluate_functional_commitment(&[10, 20, 30, 40], &[1, 2, 3, 4]);
+            let l = engine.audit_homomorphic_linearity(4);
+            let p = engine.audit_witness_privacy(128);
+            let resp = serde_json::json!({
+                "commitment": c,
+                "homomorphic_linearity": l,
+                "witness_privacy": p,
+                "theorems_enforced": [266, 267, 268]
+            });
+            write_json_response(&mut stream, 200, "OK", &resp)?;
+        }
+        ("GET", "/api/cognitive/optimal-transport") => {
+            let engine = crate::optimal_transport::OptimalTransportEngine::default();
+            let w = engine.evaluate_wasserstein_geodesic(&[0.2, 0.8], &[0.7, 0.3], None);
+            let s = engine.audit_sinkhorn_convergence(50);
+            let v = engine.audit_transport_velocity(1.0, 0.5);
+            let resp = serde_json::json!({
+                "wasserstein": w,
+                "sinkhorn": s,
+                "velocity": v,
+                "theorems_enforced": [269, 270, 271]
+            });
+            write_json_response(&mut stream, 200, "OK", &resp)?;
+        }
         ("GET", "/api/events") | ("GET", "/events") => {
             let headers = "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/3.0.10\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-transform\r\nConnection: keep-alive\r\nAccess-Control-Allow-Origin: *\r\nX-Accel-Buffering: no\r\n\r\n";
             stream.write_all(headers.as_bytes())?;
