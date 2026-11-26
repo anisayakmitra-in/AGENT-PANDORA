@@ -55,8 +55,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "pushdown-depth-audit" => pushdown_depth_audit(&args[1..]),
         "symplectic-step-eval" => symplectic_step_eval(&args[1..]),
         "crooks-fluc-audit" => crooks_fluc_audit(&args[1..]),
+        "mdp-contract-eval" => mdp_contract_eval(&args[1..]),
+        "stopping-bound-audit" => stopping_bound_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown cognitive subcommand '{unknown}'. Available: 'status', 'speculate', 'synthesize', 'audit', 'do-calculus', 'counterfactual', 'vcg-auction', 'shapley-credit', 'mckean-vlasov', 'swarm-hjb', 'jump-diffuse', 'hjb-ide-control', 'symplectic-step', 'energy-audit', 'mfg-master-solve', 'lions-derivative', 'jump-simulate', 'generator-audit', 'jarzynski-eval', 'free-energy-audit', 'hamiltonian-eval', 'casimir-audit', 'koopman-decompose', 'spectral-stability-audit', 'tur-bound-eval', 'dissipation-audit', 'info-geo-dual', 'natural-gradient-eval', 'sheaf-gluing-check', 'cohomology-obstruction', 'conformal-coverage', 'pac-risk-audit', 'grammar-mask-eval', 'pushdown-depth-audit', 'symplectic-step-eval', 'crooks-fluc-audit'"
+            "unknown cognitive subcommand '{unknown}'. Available: 'status', 'speculate', 'synthesize', 'audit', 'do-calculus', 'counterfactual', 'vcg-auction', 'shapley-credit', 'mckean-vlasov', 'swarm-hjb', 'jump-diffuse', 'hjb-ide-control', 'symplectic-step', 'energy-audit', 'mfg-master-solve', 'lions-derivative', 'jump-simulate', 'generator-audit', 'jarzynski-eval', 'free-energy-audit', 'hamiltonian-eval', 'casimir-audit', 'koopman-decompose', 'spectral-stability-audit', 'tur-bound-eval', 'dissipation-audit', 'info-geo-dual', 'natural-gradient-eval', 'sheaf-gluing-check', 'cohomology-obstruction', 'conformal-coverage', 'pac-risk-audit', 'grammar-mask-eval', 'pushdown-depth-audit', 'symplectic-step-eval', 'crooks-fluc-audit', 'mdp-contract-eval', 'stopping-bound-audit'"
         ))),
     }
 }
@@ -1703,6 +1705,126 @@ fn crooks_fluc_audit(args: &[String]) -> Result<CommandResult, CliError> {
             "crooks_fluctuation": crk,
             "thermodynamic_bound": bnd,
             "theorems": [252, 253]
+        }),
+        display,
+    ))
+}
+
+fn mdp_contract_eval(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "states",
+            "actions",
+            "gamma",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let states = parsed
+        .value("states")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(5);
+    let actions = parsed
+        .value("actions")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(3);
+    let gamma = parsed
+        .value("gamma")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.90);
+
+    let engine = pandora_runtime::contractive_mdp::ContractiveMdpEngine::default();
+    let rep = engine.evaluate_bellman_contraction(states, actions, Some(gamma));
+
+    let display = format!(
+        "Contractive Bellman Operator Fixed-Point Invariance:\n\
+         States Count: {}\n\
+         Actions Count: {}\n\
+         Discount Factor Gamma: {:.4}\n\
+         Empirical Contraction Factor: {:.6}\n\
+         Strict Contraction Holds: {}\n\
+         Banach Fixed-Point Converged: {}\n\
+         Iterations To Convergence: {}\n\
+         Theorems: 254 (Contractive Bellman Operator Fixed-Point Invariance)",
+        rep.states_count,
+        rep.actions_count,
+        rep.discount_factor_gamma,
+        rep.empirical_contraction_factor,
+        rep.is_strict_contraction,
+        rep.banach_fixed_point_converged,
+        rep.iterations_to_convergence
+    );
+
+    Ok(success(
+        "cognitive mdp-contract-eval",
+        json!({
+            "bellman_contraction": rep,
+            "theorems": [254]
+        }),
+        display,
+    ))
+}
+
+fn stopping_bound_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "v-max",
+            "epsilon",
+            "gamma",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let v_max = parsed
+        .value("v-max")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(1.0);
+    let eps = parsed
+        .value("epsilon")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.01);
+    let gamma = parsed
+        .value("gamma")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.85);
+
+    let engine = pandora_runtime::contractive_mdp::ContractiveMdpEngine::default();
+    let stop = engine.audit_martingale_stopping_bound(v_max, eps, Some(gamma));
+    let mono = engine.audit_policy_monotonicity(10, v_max, Some(gamma));
+
+    let display = format!(
+        "Martingale Stopping Time Bound & Policy Monotonicity Audit:\n\
+         Analytical Stopping Bound: {:.2} steps\n\
+         Empirical Steps Taken: {}\n\
+         Stopping Time Bounded: {}\n\
+         Supermartingale Drift Negative: {}\n\
+         Monotonic Improvement Holds: {}\n\
+         Max Suboptimality Gap: {:.6e}\n\
+         Theoretical Error Bound: {:.6e}\n\
+         Suboptimality Within Bound: {}\n\
+         Theorems: 255 (Finite-Time Martingale Stopping Time Bound), 256 (Suboptimality Gap & Policy Monotonicity)",
+        stop.analytical_stopping_bound,
+        stop.empirical_steps_taken,
+        stop.stopping_time_bounded,
+        stop.supermartingale_drift_negative,
+        mono.monotonic_improvement_holds,
+        mono.max_suboptimality_gap,
+        mono.theoretical_error_bound,
+        mono.suboptimality_within_bound
+    );
+
+    Ok(success(
+        "cognitive stopping-bound-audit",
+        json!({
+            "martingale_stopping": stop,
+            "policy_monotonicity": mono,
+            "theorems": [255, 256]
         }),
         display,
     ))

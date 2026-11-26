@@ -109,8 +109,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "braided-consensus-audit" => braided_consensus_audit(&args[1..]),
         "topos-eval" => topos_eval(&args[1..]),
         "sheaf-consistency-audit" => sheaf_consistency_audit(&args[1..]),
+        "sheaf-gluing-eval" => sheaf_gluing_eval(&args[1..]),
+        "coboundary-audit" => coboundary_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown swarm command '{unknown}'. Available subcommands: connect, status, propose, vote, sync-gradients, pipeline, bft, crdt, gossip, secret-share, mpc-eval, mesh, cross-commit, anneal, qubo-schedule, qec-syndrome, qec-decode, magic-distill, magic-state-audit, anyon-braid, anyon-fuse, tqft-knot, tqft-entropy, berry-curvature, quantum-metric, anyonic-braid, syndrome-fusion, majorana-braid, parity-audit, pt-spectrum-eval, exceptional-audit, hoti-quadrupole-eval, corner-state-audit, anyon-interfere, thermal-hall-audit, moire-flat-band, superfluid-weight-audit, betti-numbers, spectral-cheeger-audit, kan-extension, adjoint-sync, monoidal-action-eval, braided-consensus-audit, topos-eval, sheaf-consistency-audit"
+            "unknown swarm command '{unknown}'. Available subcommands: connect, status, propose, vote, sync-gradients, pipeline, bft, crdt, gossip, secret-share, mpc-eval, mesh, cross-commit, anneal, qubo-schedule, qec-syndrome, qec-decode, magic-distill, magic-state-audit, anyon-braid, anyon-fuse, tqft-knot, tqft-entropy, berry-curvature, quantum-metric, anyonic-braid, syndrome-fusion, majorana-braid, parity-audit, pt-spectrum-eval, exceptional-audit, hoti-quadrupole-eval, corner-state-audit, anyon-interfere, thermal-hall-audit, moire-flat-band, superfluid-weight-audit, betti-numbers, spectral-cheeger-audit, kan-extension, adjoint-sync, monoidal-action-eval, braided-consensus-audit, topos-eval, sheaf-consistency-audit, sheaf-gluing-eval, coboundary-audit"
         ))),
     }
 }
@@ -2436,6 +2438,107 @@ fn sheaf_consistency_audit(args: &[String]) -> Result<CommandResult, CliError> {
             "heyting_consistency": hey,
             "geometric_morphism": geo,
             "theorems": [246, 247]
+        }),
+        text,
+    ))
+}
+
+fn sheaf_gluing_eval(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "covers",
+            "epsilon",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let covers = parsed
+        .value("covers")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(4);
+    let epsilon = parsed
+        .value("epsilon")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(1e-4);
+
+    let overlaps = vec![epsilon * 0.1, epsilon * 0.2, epsilon * 0.15];
+    let engine = pandora_runtime::metric_sheaf::MetricSheafEngine::default();
+    let rep = engine.evaluate_metric_gluing(covers, &overlaps, Some(epsilon));
+
+    let text = format!(
+        "Metric Sheaf Section Gluing & Global Approximation:\n  Local Covers Count: {}\n  Max Overlap Discrepancy: {:.6e}\n  Gluing Tolerance Epsilon: {:.6e}\n  Global Section Error: {:.6e}\n  Lipschitz Constant C: {:.4}\n  Unique Global Section Exists: {}\n  Theorems: 260 (Metric Sheaf Gluing & Global Section Existence)",
+        rep.local_covers_count,
+        rep.max_overlap_discrepancy,
+        rep.gluing_tolerance_epsilon,
+        rep.global_section_error,
+        rep.lipschitz_gluing_constant,
+        rep.unique_global_section_exists
+    );
+
+    Ok(success(
+        "swarm sheaf-gluing-eval",
+        json!({
+            "sheaf_gluing": rep,
+            "theorems": [260]
+        }),
+        text,
+    ))
+}
+
+fn coboundary_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "nodes",
+            "evicted",
+            "betti",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let nodes = parsed
+        .value("nodes")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(20);
+    let evicted = parsed
+        .value("evicted")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(2);
+    let betti = parsed
+        .value("betti")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(1);
+
+    let engine = pandora_runtime::metric_sheaf::MetricSheafEngine::default();
+    let harm = engine.audit_sheaf_harmonic(nodes, betti);
+    let stab = engine.audit_eviction_stability(nodes, evicted, 2.0);
+
+    let text = format!(
+        "Sheaf Laplacian Harmonic Invariance & Persistent Eviction Stability Audit:\n  Cochain Dimension: {}\n  Harmonic Subspace Dimension: {}\n  Zeroth Betti Number: {}\n  Hodge Decomposition Exact: {}\n  Obstruction-Free Memory Fusion: {}\n  Total Nodes: {}\n  Evicted Nodes: {}\n  Eviction Ratio: {:.4}\n  Spectral Perturbation: {:.6e}\n  Theoretical Stability Bound: {:.6e}\n  Topological Stability Certified: {}\n  Theorems: 261 (Discrete Laplacians & Harmonic Invariance), 262 (Persistent Sheaf Coboundary Stability)",
+        harm.cochain_dimension,
+        harm.harmonic_subspace_dimension,
+        harm.zeroth_betti_number,
+        harm.hodge_decomposition_exact,
+        harm.obstruction_free_memory_fusion,
+        stab.total_nodes,
+        stab.evicted_nodes,
+        stab.eviction_ratio,
+        stab.spectral_perturbation,
+        stab.theoretical_stability_bound,
+        stab.topological_stability_certified
+    );
+
+    Ok(success(
+        "swarm coboundary-audit",
+        json!({
+            "harmonic_report": harm,
+            "stability_report": stab,
+            "theorems": [261, 262]
         }),
         text,
     ))

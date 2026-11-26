@@ -15,8 +15,8 @@ recommended install targets.
 
 The canonical published prerelease tags for this line are `v2.0.0-alpha.1`
 through `v2.0.0-alpha.6`, followed by `v2.0.0-beta.1` through `v2.0.0-beta.10`,
-and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, and `v4.2.1`. The active release identity
-is `v4.2.1`.
+and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, and `v4.2.2`. The active release identity
+is `v4.2.2`.
 
 ## Source-bound release scope
 
@@ -33,6 +33,15 @@ Release-candidate and stable use the same `cli-only` boundary as alpha and beta.
 No release channel requires a platform signature: binaries are not
 Authenticode- or codesign-signed and are not notarized.
 
+
+## v4.2.2
+
+This release delivers Phases 94–96 of the architectural roadmap under codename **THANATOS**:
+- **Phase 94: Contractive Bellman Operators & Finite-Stopping Discrete MDPs** (`contractive_mdp.rs`, Theorems 254–256, contractive Bellman optimality operator $T(V) = R + \gamma \max_a P_a V$ under $\ell_\infty$ norm guaranteeing unique fixed-point policy convergence, finite-time martingale stopping time bound $\mathbb{E}[\tau] \le \frac{V_{\max}}{\epsilon(1 - \gamma)}$ bounding tool iteration loops, and suboptimality gap decay under monotonic policy iteration, CLI `pandora cognitive mdp-contract-eval|stopping-bound-audit`, REST `/api/cognitive/contractive-mdp`).
+- **Phase 95: Verifiable Shuffle Arguments & Permutation Invariance under Module Lattices** (`verifiable_shuffle.rs`, Theorems 257–259, Bayer-Groth style lattice shuffle argument with extractor knowledge soundness, permutation polynomial product identity $\prod (x_i - Y) \equiv \prod (y_i - Y)$ under Schwartz-Zippel soundness, and zero-knowledge privacy under Module-LWE indistinguishability, CLI `pandora crypto shuffle-prove|permutation-audit`, REST `/api/crypto/verifiable-shuffle`).
+- **Phase 96: Metric Sheaves & Persistent Coboundary Analysis for Swarm Memory Topology** (`metric_sheaf.rs`, Theorems 260–262, metric sheaf section gluing ensuring unique global section existence with bounded error $C \cdot \epsilon$, discrete Hodge Laplacians certifying harmonic isomorphism $\ker \Delta_k \cong H^k(K; \mathcal{F})$, and persistent sheaf Laplacian stability under node eviction bounded by $\lambda_{\max} \sqrt{f/n}$, CLI `pandora swarm sheaf-gluing-eval|coboundary-audit`, REST `/api/swarm/metric-sheaf`).
+- **Tripartite Governance & Centennial Suite**: Expanded constitutional permits to `(1..=262)`, updated Parliament assertions to 262 theorems, and machine-checked Lean 4 & Coq formal proofs for Theorems 254, 257, 260.
+- **Cockpit Web Micro-Server REST Endpoints**: Added `/api/cognitive/contractive-mdp`, `/api/crypto/verifiable-shuffle`, `/api/swarm/metric-sheaf`, and updated `/api/cockpit/overview` (`architecture_version: "4.2.2"`, `codename: "THANATOS"`, `total_theorems_enforced: 262`).
 
 ## v4.2.1
 

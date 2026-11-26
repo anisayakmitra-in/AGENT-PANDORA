@@ -59,8 +59,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "fiat-shamir-audit" => fiat_shamir_audit(&args[1..]),
         "ipfe-eval" => ipfe_eval(&args[1..]),
         "multi-authority-audit" => multi_authority_audit(&args[1..]),
+        "shuffle-prove" => shuffle_prove(&args[1..]),
+        "permutation-audit" => permutation_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit', 'ipfe-eval', 'multi-authority-audit'"
+            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit', 'ipfe-eval', 'multi-authority-audit', 'shuffle-prove', 'permutation-audit'"
         ))),
     }
 }
@@ -1656,6 +1658,105 @@ fn multi_authority_audit(args: &[String]) -> Result<CommandResult, CliError> {
             "access_report": acc,
             "security_report": sec,
             "theorems": [249, 250]
+        }),
+        display,
+    ))
+}
+
+fn shuffle_prove(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &["ciphertexts", "config", "data-dir", "workspace", "json"],
+    )?;
+    let ciphertexts = parsed
+        .value("ciphertexts")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(5);
+
+    let engine = pandora_runtime::verifiable_shuffle::VerifiableShuffleEngine::default();
+    let rep = engine.evaluate_shuffle_completeness(ciphertexts, &[]);
+
+    let display = format!(
+        "Bayer-Groth Lattice Shuffle Completeness & Soundness:\n\
+         Ciphertexts Count: {}\n\
+         Permutation Order: {}\n\
+         Re-randomization Verified: {}\n\
+         Completeness Satisfied: {}\n\
+         Extractor Soundness Bits: {}\n\
+         Theorems: 257 (Bayer-Groth Lattice Shuffle Completeness & Soundness)",
+        rep.ciphertexts_count,
+        rep.permutation_order,
+        rep.re_randomization_verified,
+        rep.completeness_satisfied,
+        rep.extractor_soundness_bits
+    );
+
+    Ok(success(
+        "crypto shuffle-prove",
+        json!({
+            "shuffle_completeness": rep,
+            "theorems": [257]
+        }),
+        display,
+    ))
+}
+
+fn permutation_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "items",
+            "challenge",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let items = parsed
+        .value("items")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(5);
+    let challenge = parsed
+        .value("challenge")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(999_123);
+
+    let in_items: Vec<u64> = (1..=items as u64).map(|i| i * 11).collect();
+    let mut out_items = in_items.clone();
+    out_items.reverse();
+
+    let engine = pandora_runtime::verifiable_shuffle::VerifiableShuffleEngine::default();
+    let sound = engine.audit_permutation_soundness(&in_items, &out_items, challenge);
+    let priv_rep = engine.audit_zk_privacy(items);
+
+    let display = format!(
+        "Permutation Multi-Exponentiation Soundness & Zero-Knowledge Privacy Audit:\n\
+         Items Shuffled: {}\n\
+         Product Identity Holds: {}\n\
+         Schwartz-Zippel Slack: {:.8}\n\
+         False Positive Probability: {:.6e}\n\
+         Transcript Steps: {}\n\
+         Permutation Entropy Bits: {:.2}\n\
+         Module-LWE Indistinguishability Satisfied: {}\n\
+         Zero-Knowledge Holds: {}\n\
+         Theorems: 258 (Permutation Multi-Exponentiation Soundness), 259 (Zero-Knowledge Privacy of Shuffle)",
+        sound.items_shuffled,
+        sound.product_identity_holds,
+        sound.schwartz_zippel_slack,
+        sound.false_positive_probability,
+        priv_rep.transcript_steps,
+        priv_rep.permutation_entropy_bits,
+        priv_rep.module_lwe_indistinguishability_satisfied,
+        priv_rep.zero_knowledge_holds
+    );
+
+    Ok(success(
+        "crypto permutation-audit",
+        json!({
+            "permutation_soundness": sound,
+            "zk_privacy": priv_rep,
+            "theorems": [258, 259]
         }),
         display,
     ))

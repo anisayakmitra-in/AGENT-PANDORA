@@ -321,15 +321,15 @@ fn test_cockpit_web_phase85_86_87_routes_and_centennial_suite() {
     // 4. Cockpit Overview & Centennial Suite (235 Theorems)
     let (code, val) = query_http(port, "/api/cockpit/overview");
     assert_eq!(code, 200);
-    assert_eq!(val["architecture_version"], "4.2.1");
+    assert_eq!(val["architecture_version"], "4.2.2");
     assert_eq!(val["codename"], "THANATOS");
-    assert_eq!(val["total_theorems_enforced"], 253);
+    assert_eq!(val["total_theorems_enforced"], 262);
     assert!(
         val["formal_verification"]["all_proofs_valid"]
             .as_bool()
             .unwrap()
     );
-    assert_eq!(val["formal_verification"]["total_centennial_theorems"], 253);
+    assert_eq!(val["formal_verification"]["total_centennial_theorems"], 262);
 
     // Shutdown
     shutdown_handle.store(true, Ordering::SeqCst);

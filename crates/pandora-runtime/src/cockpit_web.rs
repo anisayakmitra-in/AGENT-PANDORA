@@ -3651,6 +3651,50 @@ fn handle_connection(
             });
             write_json_response(&mut stream, 200, "OK", &resp)?;
         }
+        ("GET", "/api/cognitive/contractive-mdp") => {
+            let engine = crate::contractive_mdp::ContractiveMdpEngine::default();
+            let c = engine.evaluate_bellman_contraction(5, 3, None);
+            let s = engine.audit_martingale_stopping_bound(1.0, 0.01, None);
+            let m = engine.audit_policy_monotonicity(10, 1.0, None);
+            let resp = serde_json::json!({
+                "contraction": c,
+                "stopping": s,
+                "monotonicity": m,
+                "theorems_enforced": [254, 255, 256]
+            });
+            write_json_response(&mut stream, 200, "OK", &resp)?;
+        }
+        ("GET", "/api/crypto/verifiable-shuffle") => {
+            let engine = crate::verifiable_shuffle::VerifiableShuffleEngine::default();
+            let perm = vec![2, 4, 0, 3, 1];
+            let c = engine.evaluate_shuffle_completeness(5, &perm);
+            let s = engine.audit_permutation_soundness(
+                &[11, 22, 33, 44, 55],
+                &[33, 55, 11, 44, 22],
+                999_123,
+            );
+            let p = engine.audit_zk_privacy(5);
+            let resp = serde_json::json!({
+                "completeness": c,
+                "soundness": s,
+                "privacy": p,
+                "theorems_enforced": [257, 258, 259]
+            });
+            write_json_response(&mut stream, 200, "OK", &resp)?;
+        }
+        ("GET", "/api/swarm/metric-sheaf") => {
+            let engine = crate::metric_sheaf::MetricSheafEngine::default();
+            let g = engine.evaluate_metric_gluing(4, &[1e-5, 2e-5, 1.5e-5], Some(1e-4));
+            let h = engine.audit_sheaf_harmonic(8, 1);
+            let s = engine.audit_eviction_stability(20, 2, 2.0);
+            let resp = serde_json::json!({
+                "gluing": g,
+                "harmonic": h,
+                "stability": s,
+                "theorems_enforced": [260, 261, 262]
+            });
+            write_json_response(&mut stream, 200, "OK", &resp)?;
+        }
         ("GET", "/api/events") | ("GET", "/events") => {
             let headers = "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/3.0.10\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-transform\r\nConnection: keep-alive\r\nAccess-Control-Allow-Origin: *\r\nX-Accel-Buffering: no\r\n\r\n";
             stream.write_all(headers.as_bytes())?;
