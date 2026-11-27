@@ -113,8 +113,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "coboundary-audit" => coboundary_audit(&args[1..]),
         "gauge-holonomy-eval" => gauge_holonomy_eval(&args[1..]),
         "wilson-loop-audit" => wilson_loop_audit(&args[1..]),
+        "gerbe-curvature-eval" => gerbe_curvature_eval(&args[1..]),
+        "surface-holonomy-audit" => surface_holonomy_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown swarm command '{unknown}'. Available subcommands: connect, status, propose, vote, sync-gradients, pipeline, bft, crdt, gossip, secret-share, mpc-eval, mesh, cross-commit, anneal, qubo-schedule, qec-syndrome, qec-decode, magic-distill, magic-state-audit, anyon-braid, anyon-fuse, tqft-knot, tqft-entropy, berry-curvature, quantum-metric, anyonic-braid, syndrome-fusion, majorana-braid, parity-audit, pt-spectrum-eval, exceptional-audit, hoti-quadrupole-eval, corner-state-audit, anyon-interfere, thermal-hall-audit, moire-flat-band, superfluid-weight-audit, betti-numbers, spectral-cheeger-audit, kan-extension, adjoint-sync, monoidal-action-eval, braided-consensus-audit, topos-eval, sheaf-consistency-audit, sheaf-gluing-eval, coboundary-audit, gauge-holonomy-eval, wilson-loop-audit"
+            "unknown swarm command '{unknown}'. Available subcommands: connect, status, propose, vote, sync-gradients, pipeline, bft, crdt, gossip, secret-share, mpc-eval, mesh, cross-commit, anneal, qubo-schedule, qec-syndrome, qec-decode, magic-distill, magic-state-audit, anyon-braid, anyon-fuse, tqft-knot, tqft-entropy, berry-curvature, quantum-metric, anyonic-braid, syndrome-fusion, majorana-braid, parity-audit, pt-spectrum-eval, exceptional-audit, hoti-quadrupole-eval, corner-state-audit, anyon-interfere, thermal-hall-audit, moire-flat-band, superfluid-weight-audit, betti-numbers, spectral-cheeger-audit, kan-extension, adjoint-sync, monoidal-action-eval, braided-consensus-audit, topos-eval, sheaf-consistency-audit, sheaf-gluing-eval, coboundary-audit, gauge-holonomy-eval, wilson-loop-audit, gerbe-curvature-eval, surface-holonomy-audit"
         ))),
     }
 }
@@ -2627,6 +2629,104 @@ fn wilson_loop_audit(args: &[String]) -> Result<CommandResult, CliError> {
             "wilson_loop": wilson_rep,
             "churn_stability": churn_rep,
             "theorems": [264, 265]
+        }),
+        text,
+    ))
+}
+fn gerbe_curvature_eval(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "faces",
+            "vertices",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let faces = parsed
+        .value("faces")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(12);
+    let vertices = parsed
+        .value("vertices")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(8);
+
+    let engine = pandora_runtime::gerbe_consensus::GerbeConsensusEngine::default();
+    let rep = engine.evaluate_gerbe_curvature(vertices, faces);
+
+    let text = format!(
+        "Higher Categorical Gerbe Fake Curvature Evaluation:\n  Vertices Count: {}\n  Edges Count: {}\n  Faces Count: {}\n  Betti 2 Number: {}\n  Fake Curvature Norm: {:.6e}\n  Fake Curvature Vanishes: {}\n  Theorems: 272 (Deligne 2-Cohomology & Vanishing Fake Curvature)",
+        rep.vertices_count,
+        rep.edges_count,
+        rep.faces_count,
+        rep.betti_2_number,
+        rep.fake_curvature_norm,
+        rep.fake_curvature_vanishes
+    );
+
+    Ok(success(
+        "swarm gerbe-curvature-eval",
+        json!({
+            "gerbe_curvature": rep,
+            "theorems": [272]
+        }),
+        text,
+    ))
+}
+
+fn surface_holonomy_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "cycles",
+            "clusters",
+            "churn",
+            "tolerance",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let cycles = parsed
+        .value("cycles")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(4);
+    let clusters = parsed
+        .value("clusters")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(8);
+    let churn = parsed
+        .value("churn")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.05);
+    let tolerance = parsed
+        .value("tolerance")
+        .and_then(|v| v.parse::<f64>().ok());
+
+    let engine = pandora_runtime::gerbe_consensus::GerbeConsensusEngine::default();
+    let hol_rep = engine.audit_surface_holonomy(cycles, tolerance);
+    let conv_rep = engine.audit_cluster_consensus(clusters, churn);
+
+    let text = format!(
+        "Surface Holonomy Invariance & Hierarchical Cluster Consensus Audit:\n  Cycles Evaluated: {}\n  Max Holonomy Deviation: {:.6e}\n  Topological Flux Obstruction Free: {}\n  Active Clusters Count: {}\n  Spectral Gap Lambda 2: {:.6}\n  Asymptotic Contraction Certified: {}\n  Theorems: 273 (Surface Holonomy Invariance), 274 (Hierarchical Cluster Consensus Convergence)",
+        hol_rep.cycles_evaluated,
+        hol_rep.max_holonomy_deviation,
+        hol_rep.topological_flux_obstruction_free,
+        conv_rep.active_clusters_count,
+        conv_rep.spectral_gap_lambda2,
+        conv_rep.asymptotic_contraction_certified
+    );
+
+    Ok(success(
+        "swarm surface-holonomy-audit",
+        json!({
+            "surface_holonomy": hol_rep,
+            "cluster_consensus": conv_rep,
+            "theorems": [273, 274]
         }),
         text,
     ))

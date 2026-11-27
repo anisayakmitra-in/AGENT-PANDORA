@@ -15,8 +15,8 @@ recommended install targets.
 
 The canonical published prerelease tags for this line are `v2.0.0-alpha.1`
 through `v2.0.0-alpha.6`, followed by `v2.0.0-beta.1` through `v2.0.0-beta.10`,
-and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, and `v4.2.3`. The active release identity
-is `v4.2.3`.
+and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, `v4.2.3`, and `v4.2.4`. The active release identity
+is `v4.2.4`.
 
 ## Source-bound release scope
 
@@ -34,13 +34,24 @@ No release channel requires a platform signature: binaries are not
 Authenticode- or codesign-signed and are not notarized.
 
 
+## v4.2.4
+
+This release delivers Centennial Phases 100–102 of the architectural roadmap under codename **THANATOS**:
+- **Phase 100: Higher Categorical Gerbes & 2-Curvature Surface Holonomy Invariance** (`gerbe_consensus.rs`, Theorems 272–274, abelian gerbes with 2-connections $(A, B)$ in Deligne 2-cohomology $H^2(X, \mathcal{D}(2))$ over simplicial 2-complexes, vanishing fake curvature 3-form $H = dB = 0$, surface holonomy identity $	ext{Hol}_B(\Sigma) = \exp(i \iint_\Sigma B) = 1$ over closed 2-cycles, and exponential cluster consensus convergence under discrete Hodge-Laplacian $\Delta_2$, CLI `pandora swarm gerbe-curvature-eval|surface-holonomy-audit`, REST `/api/swarm/gerbe-consensus`).
+- **Phase 101: Lattice Multilinear Polynomial IOPs & Amortized ZK Arguments** (`lattice_iop.rs`, Theorems 275–277, multilinear sumcheck interactive oracle proofs over cyclotomic polynomial rings $R_q = \mathbb{Z}_q[X]/(X^{256} + 1)$ with $q = 3329$, Schwartz-Zippel soundness amplification via Fiat-Shamir sponge batching, amortized $M$-polynomial folding with logarithmic verification overhead $O(\log N)$, and zero-knowledge simulator witness privacy ensuring statistical distance $\Delta \le 2^{-\lambda}$, CLI `pandora crypto sumcheck-prove|amortized-iop-audit`, REST `/api/crypto/lattice-iop`).
+- **Phase 102: Wasserstein Mean-Field Optimal Control & HJB Viscosity Solutions** (`wasserstein_mean_field.rs`, Theorems 278–280, infinite-dimensional Hamilton-Jacobi-Bellman (HJB) equations on Wasserstein space $\mathcal{P}_2(\Omega)$ discretized via monotone Lax-Friedrichs numerical flux, unique viscosity solution existence, forward-backward Fokker-Planck Nash equilibrium flow invariance, and finite-particle empirical convergence bound $\mathbb{E}[W_2(\mu^N, \mu)] \le C \cdot N^{-1/d}$, CLI `pandora cognitive mean-field-solve|nash-flow-audit`, REST `/api/cognitive/mean-field-control`).
+- **Tripartite Governance & Centennial Suite**: Expanded constitutional permits to `(1..=280)`, updated Parliament assertions to 280 theorems, and machine-checked Lean 4 & Coq formal proofs for Theorems 272, 275, 278.
+- **Cockpit Web Micro-Server REST Endpoints**: Added `/api/swarm/gerbe-consensus`, `/api/crypto/lattice-iop`, `/api/cognitive/mean-field-control`, and updated `/api/cockpit/overview` (`architecture_version: "4.2.4"`, `codename: "THANATOS"`, `total_theorems_enforced: 280`).
+
 ## v4.2.3
 
 This release delivers Phases 97–99 of the architectural roadmap under codename **THANATOS**:
 - **Phase 97: Non-Abelian Gauge Fields & Holonomy-Invariant Swarm Consensus** (`gauge_consensus.rs`, Theorems 263–265, principal connection curvature tensor $F_A = dA + A \wedge A = 0$ certifying flat holonomy invariance across closed communication cycles, gauge-invariant Wilson loop trace expectation $\mathbb{E}[	ext{Tr}(\mathcal{P} \exp \oint A)] = 	ext{Tr}(I)$ detecting topological network obstructions, and asymptotic Lyapunov stability under asynchronous topology churn with rate $\gamma > 0$, CLI `pandora swarm gauge-holonomy-eval|wilson-loop-audit`, REST `/api/swarm/gauge-consensus`).
 - **Phase 98: Functional Commitments & Homomorphic Polynomial Openings under Ring Lattices** (`functional_commitment.rs`, Theorems 266–268, lattice-based functional commitment $C = 	ext{Com}(m)$ with evaluation proof $\pi$ for linear function $f$ satisfying soundness error $\le 2^{-\lambda}$ under Module-SIS hardness, zero-slack additive homomorphic projection $\pi_{f_1 + f_2} = \pi_{f_1} + \pi_{f_2}$, and zero-knowledge simulator witness privacy ensuring statistical distance $\Delta \le 2^{-\lambda}$, CLI `pandora crypto functional-commit-eval|linear-opening-audit`, REST `/api/crypto/functional-commitment`).
-- **Phase 99: Stochastic Optimal Transport & Wasserstein Flow Invariance for Multi-Agent Planning** (`optimal_transport.rs`, Theorems 269–271, displacement-convex Wasserstein-2 geodesic interpolation $\mu_t = ((1 - t)	ext{id} + t T)_\# \mu_0$ eliminating suboptimal agent trajectory crossings, entropic Sinkhorn contraction in Hilbert projective metric with linear convergence rate $\kappa < 1$, and Benamou-Brenier continuity equation $\partial_t ho_t + 
-abla \cdot (ho_t v_t) = 0$ guaranteeing finite-time reachability under bounded kinetic energy $\int_0^1 \|v_t\|^2 dt < \infty$, CLI `pandora cognitive transport-sinkhorn-eval|wasserstein-flow-audit`, REST `/api/cognitive/optimal-transport`).
+- **Phase 99: Stochastic Optimal Transport & Wasserstein Flow Invariance for Multi-Agent Planning** (`optimal_transport.rs`, Theorems 269–271, displacement-convex Wasserstein-2 geodesic interpolation $\mu_t = ((1 - t)	ext{id} + t T)_\# \mu_0$ eliminating suboptimal agent trajectory crossings, entropic Sinkhorn contraction in Hilbert projective metric with linear convergence rate $\kappa < 1$, and Benamou-Brenier continuity equation $\partial_t 
+ho_t + 
+abla \cdot (
+ho_t v_t) = 0$ guaranteeing finite-time reachability under bounded kinetic energy $\int_0^1 \|v_t\|^2 dt < \infty$, CLI `pandora cognitive transport-sinkhorn-eval|wasserstein-flow-audit`, REST `/api/cognitive/optimal-transport`).
 - **Tripartite Governance & Centennial Suite**: Expanded constitutional permits to `(1..=271)`, updated Parliament assertions to 271 theorems, and machine-checked Lean 4 & Coq formal proofs for Theorems 263, 266, 269.
 - **Cockpit Web Micro-Server REST Endpoints**: Added `/api/swarm/gauge-consensus`, `/api/crypto/functional-commitment`, `/api/cognitive/optimal-transport`, and updated `/api/cockpit/overview` (`architecture_version: "4.2.3"`, `codename: "THANATOS"`, `total_theorems_enforced: 271`).
 

@@ -3734,6 +3734,45 @@ fn handle_connection(
             });
             write_json_response(&mut stream, 200, "OK", &resp)?;
         }
+        ("GET", "/api/swarm/gerbe-consensus") => {
+            let engine = crate::gerbe_consensus::GerbeConsensusEngine::default();
+            let c = engine.evaluate_gerbe_curvature(8, 12);
+            let h = engine.audit_surface_holonomy(4, None);
+            let s = engine.audit_cluster_consensus(8, 0.05);
+            let resp = serde_json::json!({
+                "curvature": c,
+                "surface_holonomy": h,
+                "cluster_consensus": s,
+                "theorems_enforced": [272, 273, 274]
+            });
+            write_json_response(&mut stream, 200, "OK", &resp)?;
+        }
+        ("GET", "/api/crypto/lattice-iop") => {
+            let engine = crate::lattice_iop::LatticeIopEngine::default();
+            let s = engine.evaluate_sumcheck_proof(6);
+            let a = engine.audit_amortized_iop(4);
+            let p = engine.audit_zk_knowledge_soundness(128);
+            let resp = serde_json::json!({
+                "sumcheck": s,
+                "amortized_iop": a,
+                "zk_privacy": p,
+                "theorems_enforced": [275, 276, 277]
+            });
+            write_json_response(&mut stream, 200, "OK", &resp)?;
+        }
+        ("GET", "/api/cognitive/mean-field-control") => {
+            let engine = crate::wasserstein_mean_field::WassersteinMeanFieldEngine::default();
+            let v = engine.evaluate_hjb_viscosity_solution(32, None);
+            let n = engine.audit_nash_flow_invariance(0.1);
+            let p = engine.audit_particle_convergence(100, None);
+            let resp = serde_json::json!({
+                "viscosity": v,
+                "nash_flow": n,
+                "particle_convergence": p,
+                "theorems_enforced": [278, 279, 280]
+            });
+            write_json_response(&mut stream, 200, "OK", &resp)?;
+        }
         ("GET", "/api/events") | ("GET", "/events") => {
             let headers = "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/3.0.10\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-transform\r\nConnection: keep-alive\r\nAccess-Control-Allow-Origin: *\r\nX-Accel-Buffering: no\r\n\r\n";
             stream.write_all(headers.as_bytes())?;

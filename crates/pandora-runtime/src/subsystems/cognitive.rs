@@ -159,6 +159,13 @@ impl CognitiveSubsystem {
         crate::optimal_transport::OptimalTransportEngine::default()
     }
 
+    /// Access the Wasserstein Mean-Field Optimal Control & HJB Viscosity Solutions engine (Theorems 278–280).
+    pub fn wasserstein_mean_field(
+        &self,
+    ) -> crate::wasserstein_mean_field::WassersteinMeanFieldEngine {
+        crate::wasserstein_mean_field::WassersteinMeanFieldEngine::default()
+    }
+
     /// Returns high-level operational status of the Cognitive Subsystem.
     pub fn status(&mut self) -> CognitiveSubsystemStatus {
         let draft = vec![0.8, 0.7, 0.6, 0.9];
@@ -181,6 +188,7 @@ impl CognitiveSubsystem {
                 134, 135, 136, 143, 144, 145, 152, 153, 154, 161, 162, 163, 170, 171, 172, 179,
                 180, 181, 188, 189, 190, 197, 198, 199, 206, 207, 208, 215, 216, 217, 224, 225,
                 226, 233, 234, 235, 242, 243, 244, 251, 252, 253, 254, 255, 256, 269, 270, 271,
+                278, 279, 280,
             ],
         }
     }

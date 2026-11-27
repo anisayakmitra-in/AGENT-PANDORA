@@ -156,6 +156,11 @@ impl SwarmSubsystem {
         crate::gauge_consensus::GaugeConsensusEngine::default()
     }
 
+    /// Access the Higher Categorical Gerbes & 2-Curvature Surface Holonomy Invariance engine (Theorems 272–274).
+    pub fn gerbe_consensus(&self) -> crate::gerbe_consensus::GerbeConsensusEngine {
+        crate::gerbe_consensus::GerbeConsensusEngine::default()
+    }
+
     /// Returns high-level operational status of the Swarm Subsystem.
     pub fn status(&self) -> SwarmSubsystemStatus {
         let mut counter = PnCounter::new();
@@ -173,7 +178,7 @@ impl SwarmSubsystem {
                 62, 63, 64, 71, 72, 73, 92, 93, 94, 110, 111, 112, 119, 120, 121, 128, 129, 130,
                 137, 138, 139, 146, 147, 148, 155, 156, 157, 164, 165, 166, 173, 174, 175, 182,
                 183, 184, 191, 192, 193, 200, 201, 202, 209, 210, 211, 218, 219, 220, 227, 228,
-                229, 236, 237, 238, 245, 246, 247, 260, 261, 262, 263, 264, 265,
+                229, 236, 237, 238, 245, 246, 247, 260, 261, 262, 263, 264, 265, 272, 273, 274,
             ],
         }
     }

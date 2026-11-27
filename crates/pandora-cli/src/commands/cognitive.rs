@@ -59,8 +59,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "stopping-bound-audit" => stopping_bound_audit(&args[1..]),
         "transport-sinkhorn-eval" => transport_sinkhorn_eval(&args[1..]),
         "wasserstein-flow-audit" => wasserstein_flow_audit(&args[1..]),
+        "mean-field-solve" => mean_field_solve(&args[1..]),
+        "nash-flow-audit" => nash_flow_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown cognitive subcommand '{unknown}'. Available: 'status', 'speculate', 'synthesize', 'audit', 'do-calculus', 'counterfactual', 'vcg-auction', 'shapley-credit', 'mckean-vlasov', 'swarm-hjb', 'jump-diffuse', 'hjb-ide-control', 'symplectic-step', 'energy-audit', 'mfg-master-solve', 'lions-derivative', 'jump-simulate', 'generator-audit', 'jarzynski-eval', 'free-energy-audit', 'hamiltonian-eval', 'casimir-audit', 'koopman-decompose', 'spectral-stability-audit', 'tur-bound-eval', 'dissipation-audit', 'info-geo-dual', 'natural-gradient-eval', 'sheaf-gluing-check', 'cohomology-obstruction', 'conformal-coverage', 'pac-risk-audit', 'grammar-mask-eval', 'pushdown-depth-audit', 'symplectic-step-eval', 'crooks-fluc-audit', 'mdp-contract-eval', 'stopping-bound-audit', 'transport-sinkhorn-eval', 'wasserstein-flow-audit'"
+            "unknown cognitive subcommand '{unknown}'. Available: 'status', 'speculate', 'synthesize', 'audit', 'do-calculus', 'counterfactual', 'vcg-auction', 'shapley-credit', 'mckean-vlasov', 'swarm-hjb', 'jump-diffuse', 'hjb-ide-control', 'symplectic-step', 'energy-audit', 'mfg-master-solve', 'lions-derivative', 'jump-simulate', 'generator-audit', 'jarzynski-eval', 'free-energy-audit', 'hamiltonian-eval', 'casimir-audit', 'koopman-decompose', 'spectral-stability-audit', 'tur-bound-eval', 'dissipation-audit', 'info-geo-dual', 'natural-gradient-eval', 'sheaf-gluing-check', 'cohomology-obstruction', 'conformal-coverage', 'pac-risk-audit', 'grammar-mask-eval', 'pushdown-depth-audit', 'symplectic-step-eval', 'crooks-fluc-audit', 'mdp-contract-eval', 'stopping-bound-audit', 'transport-sinkhorn-eval', 'wasserstein-flow-audit', 'mean-field-solve', 'nash-flow-audit'"
         ))),
     }
 }
@@ -1933,6 +1935,110 @@ fn wasserstein_flow_audit(args: &[String]) -> Result<CommandResult, CliError> {
         json!({
             "transport_velocity": rep,
             "theorems": [271]
+        }),
+        display,
+    ))
+}
+fn mean_field_solve(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "grid-points",
+            "horizon",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let grid_points = parsed
+        .value("grid-points")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(32);
+    let horizon = parsed.value("horizon").and_then(|v| v.parse::<f64>().ok());
+
+    let engine = pandora_runtime::wasserstein_mean_field::WassersteinMeanFieldEngine::default();
+    let rep = engine.evaluate_hjb_viscosity_solution(grid_points, horizon);
+
+    let display = format!(
+        "Wasserstein HJB Viscosity Solution Evaluation:\n\
+         Grid Points Count: {}\n\
+         Time Horizon: {:.4}\n\
+         Monotone Hamiltonian Residual: {:.6e}\n\
+         Viscosity Solution Unique: {}\n\
+         Theorems: 278 (Existence & Uniqueness of HJB Viscosity Solutions on Wasserstein Space)",
+        rep.grid_points_count,
+        rep.time_horizon,
+        rep.monotone_hamiltonian_residual,
+        rep.viscosity_solution_unique
+    );
+
+    Ok(success(
+        "cognitive mean-field-solve",
+        json!({
+            "viscosity_solution": rep,
+            "theorems": [278]
+        }),
+        display,
+    ))
+}
+
+fn nash_flow_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "viscosity-bound",
+            "particles",
+            "dimension",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let viscosity_bound = parsed
+        .value("viscosity-bound")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.1);
+    let particles = parsed
+        .value("particles")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(100);
+    let dimension = parsed
+        .value("dimension")
+        .and_then(|v| v.parse::<usize>().ok());
+
+    let engine = pandora_runtime::wasserstein_mean_field::WassersteinMeanFieldEngine::default();
+    let nash_rep = engine.audit_nash_flow_invariance(viscosity_bound);
+    let part_rep = engine.audit_particle_convergence(particles, dimension);
+
+    let display = format!(
+        "Mean-Field Nash Flow Invariance & Finite-Particle Convergence Audit:\n\
+         Coupling Divergence Norm: {:.6e}\n\
+         Nash Equilibrium Flow Stable: {}\n\
+         Unilateral Deviation Payoff Delta: {:.6e}\n\
+         Particle Count N: {}\n\
+         Spatial Dimension D: {}\n\
+         Wasserstein W2 Discrepancy: {:.6e}\n\
+         Theoretical Error Bound: {:.6e}\n\
+         Particle Convergence Certified: {}\n\
+         Theorems: 279 (Mean-Field Nash Equilibrium Flow Invariance), 280 (Finite-Particle Convergence Bound)",
+        nash_rep.coupling_divergence_norm,
+        nash_rep.nash_equilibrium_flow_stable,
+        nash_rep.unilateral_deviation_payoff_delta,
+        part_rep.particle_count_n,
+        part_rep.spatial_dimension_d,
+        part_rep.wasserstein_w2_discrepancy,
+        part_rep.theoretical_error_bound,
+        part_rep.particle_convergence_certified
+    );
+
+    Ok(success(
+        "cognitive nash-flow-audit",
+        json!({
+            "nash_flow": nash_rep,
+            "particle_convergence": part_rep,
+            "theorems": [279, 280]
         }),
         display,
     ))

@@ -63,8 +63,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "permutation-audit" => permutation_audit(&args[1..]),
         "functional-commit-eval" => functional_commit_eval(&args[1..]),
         "linear-opening-audit" => linear_opening_audit(&args[1..]),
+        "sumcheck-prove" => sumcheck_prove(&args[1..]),
+        "amortized-iop-audit" => amortized_iop_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit', 'ipfe-eval', 'multi-authority-audit', 'shuffle-prove', 'permutation-audit', 'functional-commit-eval', 'linear-opening-audit'"
+            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit', 'ipfe-eval', 'multi-authority-audit', 'shuffle-prove', 'permutation-audit', 'functional-commit-eval', 'linear-opening-audit', 'sumcheck-prove', 'amortized-iop-audit'"
         ))),
     }
 }
@@ -1865,6 +1867,116 @@ fn linear_opening_audit(args: &[String]) -> Result<CommandResult, CliError> {
             "homomorphic_linearity": lin_rep,
             "witness_privacy": priv_rep,
             "theorems": [267, 268]
+        }),
+        display,
+    ))
+}
+fn sumcheck_prove(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "variables",
+            "degree",
+            "modulus",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let vars = parsed
+        .value("variables")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(6);
+    let degree = parsed
+        .value("degree")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(256);
+    let modulus = parsed
+        .value("modulus")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(3329);
+
+    let engine = pandora_runtime::lattice_iop::LatticeIopEngine::new(degree, modulus);
+    let rep = engine.evaluate_sumcheck_proof(vars);
+
+    let display = format!(
+        "Multilinear Sumcheck Protocol Evaluation:\n\
+         Variables Count: {}\n\
+         Ring Degree D: {}\n\
+         Modulus Q: {}\n\
+         Soundness Error Bound: {:.6e}\n\
+         Schwartz-Zippel Holds: {}\n\
+         Theorems: 275 (Sumcheck Protocol Completeness & Schwartz-Zippel Soundness)",
+        rep.num_variables,
+        rep.ring_degree_d,
+        rep.modulus_q,
+        rep.soundness_error_bound,
+        rep.schwartz_zippel_holds
+    );
+
+    Ok(success(
+        "crypto sumcheck-prove",
+        json!({
+            "sumcheck_proof": rep,
+            "theorems": [275]
+        }),
+        display,
+    ))
+}
+
+fn amortized_iop_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "polynomials",
+            "security-lambda",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let polynomials = parsed
+        .value("polynomials")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(4);
+    let lambda = parsed
+        .value("security-lambda")
+        .and_then(|v| v.parse::<u32>().ok())
+        .unwrap_or(128);
+
+    let engine = pandora_runtime::lattice_iop::LatticeIopEngine::default();
+    let amort_rep = engine.audit_amortized_iop(polynomials);
+    let zk_rep = engine.audit_zk_knowledge_soundness(lambda);
+
+    let display = format!(
+        "Amortized Multilinear Openings & Zero-Knowledge Soundness Audit:\n\
+         Polynomials Folded: {}\n\
+         Batch Opening Verified: {}\n\
+         Verifier Round Complexity: {}\n\
+         Proof Size Bytes: {}\n\
+         Security Level Lambda: {}\n\
+         Statistical Distance Epsilon: {:.6e}\n\
+         Zero-Knowledge Holds: {}\n\
+         Module-SIS Hardness Satisfied: {}\n\
+         Theorems: 276 (Amortized Multilinear Openings), 277 (Zero-Knowledge Knowledge Soundness)",
+        amort_rep.polynomials_folded,
+        amort_rep.batch_opening_verified,
+        amort_rep.verifier_round_complexity,
+        amort_rep.proof_size_bytes,
+        zk_rep.security_parameter_lambda,
+        zk_rep.statistical_distance_epsilon,
+        zk_rep.zero_knowledge_holds,
+        zk_rep.module_sis_hardness_satisfied
+    );
+
+    Ok(success(
+        "crypto amortized-iop-audit",
+        json!({
+            "amortized_iop": amort_rep,
+            "zk_privacy": zk_rep,
+            "theorems": [276, 277]
         }),
         display,
     ))
