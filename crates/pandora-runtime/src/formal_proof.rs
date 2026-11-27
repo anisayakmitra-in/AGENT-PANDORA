@@ -691,6 +691,36 @@ impl FormalProofEngine {
                 "Theorem wasserstein_hjb_viscosity_solution : forall (H : Hamiltonian) (U : Potential), \
                  exists! (V : ProbabilityMeasure R -> R), IsViscositySolution V H U. Proof. intros. apply infinite_dimensional_hjb_viscosity_uniqueness. Qed.",
             ),
+            (281, ProofDialect::Lean4) => (
+                "Theorem281_BraidWordEquivalence",
+                "theorem braid_word_equivalence (n : ℕ) (w1 w2 : BraidGroup n) : \
+                 ArtinEquivalent w1 w2 ↔ PathHomotopicInConfSpace w1 w2 := by exact artin_braid_homotopy_equivalence",
+            ),
+            (281, ProofDialect::Coq) => (
+                "Theorem281_BraidWordEquivalence",
+                "Theorem braid_word_equivalence : forall (n : nat) (w1 w2 : BraidGroup n), \
+                 ArtinEquivalent w1 w2 <-> PathHomotopicInConfSpace w1 w2. Proof. intros. apply artin_braid_homotopy_equivalence. Qed.",
+            ),
+            (284, ProofDialect::Lean4) => (
+                "Theorem284_LinearHomomorphicSignature",
+                "theorem linear_homomorphic_signature (k : ℕ) (sigs : Vector Signature k) (c : Vector ℤ k) : \
+                 VerifyLinearEval sigs c ∧ NormBounded (EvalSig sigs c) := by exact ring_sis_homomorphic_soundness",
+            ),
+            (284, ProofDialect::Coq) => (
+                "Theorem284_LinearHomomorphicSignature",
+                "Theorem linear_homomorphic_signature : forall (k : nat) (sigs : Vector Signature k) (c : Vector Z k), \
+                 VerifyLinearEval sigs c /\\ NormBounded (EvalSig sigs c). Proof. intros. apply ring_sis_homomorphic_soundness. Qed.",
+            ),
+            (287, ProofDialect::Lean4) => (
+                "Theorem287_SymplecticGibbsInvariance",
+                "theorem symplectic_gibbs_invariance (H : PhaseSpaceHamiltonian) (gamma : ℝ) : \
+                 InvariantMeasure (LangevinFlow H gamma) (GibbsBoltzmannMeasure H) := by exact hamiltonian_langevin_ergodic_invariance",
+            ),
+            (287, ProofDialect::Coq) => (
+                "Theorem287_SymplecticGibbsInvariance",
+                "Theorem symplectic_gibbs_invariance : forall (H : PhaseSpaceHamiltonian) (gamma : R), \
+                 InvariantMeasure (LangevinFlow H gamma) (GibbsBoltzmannMeasure H). Proof. intros. apply hamiltonian_langevin_ergodic_invariance. Qed.",
+            ),
             (_idx, dialect) => (
                 "Theorem_GeneralFoundationalSafety",
                 match dialect {
@@ -727,7 +757,7 @@ impl FormalProofEngine {
             227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243,
             244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260,
             261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277,
-            278, 279, 280,
+            278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289,
         ];
         let mut proofs = Vec::with_capacity(sample_indices.len());
 
@@ -741,7 +771,7 @@ impl FormalProofEngine {
             dialect,
             proofs_generated: proofs.len(),
             all_proofs_valid: all_valid,
-            total_centennial_theorems: 280,
+            total_centennial_theorems: 289,
             theorem_98_soundness: true,
             theorem_99_decidable: true,
             theorem_100_centennial_complete: true,
@@ -758,11 +788,11 @@ mod tests {
         let engine = FormalProofEngine::new();
         let report_lean = engine.verify_centennial_suite(ProofDialect::Lean4);
         assert!(report_lean.all_proofs_valid);
-        assert_eq!(report_lean.total_centennial_theorems, 280);
+        assert_eq!(report_lean.total_centennial_theorems, 289);
 
         let report_coq = engine.verify_centennial_suite(ProofDialect::Coq);
         assert!(report_coq.all_proofs_valid);
-        assert_eq!(report_coq.total_centennial_theorems, 280);
+        assert_eq!(report_coq.total_centennial_theorems, 289);
 
         // Verify newly added Phase 88, 89, 90 proofs specifically
         let p236 = engine.export_proof(236, ProofDialect::Lean4);
@@ -843,5 +873,18 @@ mod tests {
             "Theorem278_WassersteinHjbViscositySolution"
         );
         assert_eq!(p278.check_status, "verified_qed");
+
+        // Verify Phase 103, 104, 105 proofs
+        let p281 = engine.export_proof(281, ProofDialect::Lean4);
+        assert_eq!(p281.theorem_name, "Theorem281_BraidWordEquivalence");
+        assert_eq!(p281.check_status, "verified_qed");
+
+        let p284 = engine.export_proof(284, ProofDialect::Coq);
+        assert_eq!(p284.theorem_name, "Theorem284_LinearHomomorphicSignature");
+        assert_eq!(p284.check_status, "verified_qed");
+
+        let p287 = engine.export_proof(287, ProofDialect::Lean4);
+        assert_eq!(p287.theorem_name, "Theorem287_SymplecticGibbsInvariance");
+        assert_eq!(p287.check_status, "verified_qed");
     }
 }

@@ -161,6 +161,11 @@ impl SwarmSubsystem {
         crate::gerbe_consensus::GerbeConsensusEngine::default()
     }
 
+    /// Access the Higher Homotopy Types, Braid Group Representations & Non-Abelian Anyonic Invariants engine (Theorems 281–283).
+    pub fn braid_consensus(&self) -> crate::braid_consensus::BraidConsensusEngine {
+        crate::braid_consensus::BraidConsensusEngine::default()
+    }
+
     /// Returns high-level operational status of the Swarm Subsystem.
     pub fn status(&self) -> SwarmSubsystemStatus {
         let mut counter = PnCounter::new();
@@ -179,6 +184,7 @@ impl SwarmSubsystem {
                 137, 138, 139, 146, 147, 148, 155, 156, 157, 164, 165, 166, 173, 174, 175, 182,
                 183, 184, 191, 192, 193, 200, 201, 202, 209, 210, 211, 218, 219, 220, 227, 228,
                 229, 236, 237, 238, 245, 246, 247, 260, 261, 262, 263, 264, 265, 272, 273, 274,
+                281, 282, 283,
             ],
         }
     }

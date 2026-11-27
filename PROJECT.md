@@ -1,4 +1,4 @@
-# Project: AGENT-PANDORA (v4.2.4 Release: THANATOS - Gerbe Consensus, Lattice IOP & Mean-Field Control)
+# Project: AGENT-PANDORA (v4.2.5 Release: THANATOS - Braid Consensus, Homomorphic Signatures & Symplectic Langevin)
 
 ## Architecture
 AGENT-PANDORA is an autonomous software engineering agent across 7 workspace crates:

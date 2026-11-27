@@ -65,8 +65,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "linear-opening-audit" => linear_opening_audit(&args[1..]),
         "sumcheck-prove" => sumcheck_prove(&args[1..]),
         "amortized-iop-audit" => amortized_iop_audit(&args[1..]),
+        "homomorphic-sign" => homomorphic_sign(&args[1..]),
+        "signature-eval-audit" => signature_eval_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit', 'ipfe-eval', 'multi-authority-audit', 'shuffle-prove', 'permutation-audit', 'functional-commit-eval', 'linear-opening-audit', 'sumcheck-prove', 'amortized-iop-audit'"
+            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit', 'ipfe-eval', 'multi-authority-audit', 'shuffle-prove', 'permutation-audit', 'functional-commit-eval', 'linear-opening-audit', 'sumcheck-prove', 'amortized-iop-audit', 'homomorphic-sign', 'signature-eval-audit'"
         ))),
     }
 }
@@ -1977,6 +1979,141 @@ fn amortized_iop_audit(args: &[String]) -> Result<CommandResult, CliError> {
             "amortized_iop": amort_rep,
             "zk_privacy": zk_rep,
             "theorems": [276, 277]
+        }),
+        display,
+    ))
+}
+
+fn homomorphic_sign(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "signatures",
+            "coefficients",
+            "degree",
+            "modulus",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+
+    let signatures = parsed
+        .value("signatures")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(4);
+    let coefficients: Vec<i64> = parsed
+        .value("coefficients")
+        .map(|v| {
+            v.split(',')
+                .filter_map(|s| s.trim().parse::<i64>().ok())
+                .collect()
+        })
+        .unwrap_or_else(|| vec![1, -1, 2, 1]);
+    let degree = parsed
+        .value("degree")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(512);
+    let modulus = parsed
+        .value("modulus")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(12289);
+
+    let engine =
+        pandora_runtime::homomorphic_signatures::HomomorphicSignatureEngine::new(degree, modulus);
+    let rep = engine.evaluate_linear_homomorphic_signature(signatures, &coefficients);
+
+    let display = format!(
+        "Linearly Homomorphic Signature Evaluation:\n\
+         Ring Degree D: {}\n\
+         Modulus Q: {}\n\
+         Signatures Folded: {}\n\
+         Signature Norm: {:.6}\n\
+         EUF-CMA Unforgeability Certified: {}\n\
+         Theorems: 284 (Linearly Homomorphic Signature Soundness over Ring-SIS)",
+        rep.ring_degree_d,
+        rep.modulus_q,
+        rep.signatures_folded,
+        rep.signature_norm,
+        rep.euf_cma_unforgeability_certified
+    );
+
+    Ok(success(
+        "crypto homomorphic-sign",
+        json!({
+            "linear_signature": rep,
+            "theorems": [284]
+        }),
+        display,
+    ))
+}
+
+fn signature_eval_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "degree",
+            "dataset-size",
+            "attributes",
+            "security-lambda",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+
+    let degree = parsed
+        .value("degree")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(2);
+    let dataset_size = parsed
+        .value("dataset-size")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(4);
+    let attributes = parsed
+        .value("attributes")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(4);
+    let lambda = parsed
+        .value("security-lambda")
+        .and_then(|v| v.parse::<u32>().ok())
+        .unwrap_or(128);
+
+    let engine = pandora_runtime::homomorphic_signatures::HomomorphicSignatureEngine::default();
+    let noise_rep = engine.audit_polynomial_noise_growth(degree, dataset_size);
+    let zk_rep = engine.audit_zk_attribute_attestation(attributes, lambda);
+
+    let display = format!(
+        "Polynomial Noise Growth & Zero-Knowledge Attribute Attestation Audit:\n\
+         Circuit Degree D: {}\n\
+         Initial Noise Bound: {:.6}\n\
+         Evaluated Noise Bound: {:.6}\n\
+         Modulus Exhaustion Threshold: {:.6}\n\
+         Noise Budget Safe: {}\n\
+         Attributes Count: {}\n\
+         Security Level Lambda: {}\n\
+         Statistical Divergence: {:.6e}\n\
+         Honest-Verifier ZK Holds: {}\n\
+         Theorems: 285 (Bounded Noise Growth in Polynomial Evaluation), 286 (Zero-Knowledge Lattice Attribute Attestation)",
+        noise_rep.circuit_degree_d,
+        noise_rep.initial_noise_bound,
+        noise_rep.evaluated_noise_bound,
+        noise_rep.modulus_exhaustion_threshold,
+        noise_rep.noise_budget_safe,
+        zk_rep.attributes_count,
+        zk_rep.security_parameter_lambda,
+        zk_rep.statistical_divergence,
+        zk_rep.honest_verifier_zk_holds
+    );
+
+    Ok(success(
+        "crypto signature-eval-audit",
+        json!({
+            "noise_growth": noise_rep,
+            "zk_attestation": zk_rep,
+            "theorems": [285, 286]
         }),
         display,
     ))

@@ -386,8 +386,8 @@ fn test_cockpit_web_phase73_74_75_routes_and_centennial_suite() {
     // 4. Cockpit Overview Route
     let (code, overview) = query_http(port, "/api/cockpit/overview");
     assert_eq!(code, 200);
-    assert_eq!(overview["architecture_version"], "4.2.4");
-    assert_eq!(overview["total_theorems_enforced"], 280);
+    assert_eq!(overview["architecture_version"], "4.2.5");
+    assert_eq!(overview["total_theorems_enforced"], 289);
     assert_eq!(overview["codename"], "THANATOS");
 
     shutdown_handle.store(true, Ordering::SeqCst);

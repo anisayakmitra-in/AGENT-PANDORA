@@ -61,8 +61,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "wasserstein-flow-audit" => wasserstein_flow_audit(&args[1..]),
         "mean-field-solve" => mean_field_solve(&args[1..]),
         "nash-flow-audit" => nash_flow_audit(&args[1..]),
+        "symplectic-langevin-solve" => symplectic_langevin_solve(&args[1..]),
+        "phase-space-audit" => phase_space_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown cognitive subcommand '{unknown}'. Available: 'status', 'speculate', 'synthesize', 'audit', 'do-calculus', 'counterfactual', 'vcg-auction', 'shapley-credit', 'mckean-vlasov', 'swarm-hjb', 'jump-diffuse', 'hjb-ide-control', 'symplectic-step', 'energy-audit', 'mfg-master-solve', 'lions-derivative', 'jump-simulate', 'generator-audit', 'jarzynski-eval', 'free-energy-audit', 'hamiltonian-eval', 'casimir-audit', 'koopman-decompose', 'spectral-stability-audit', 'tur-bound-eval', 'dissipation-audit', 'info-geo-dual', 'natural-gradient-eval', 'sheaf-gluing-check', 'cohomology-obstruction', 'conformal-coverage', 'pac-risk-audit', 'grammar-mask-eval', 'pushdown-depth-audit', 'symplectic-step-eval', 'crooks-fluc-audit', 'mdp-contract-eval', 'stopping-bound-audit', 'transport-sinkhorn-eval', 'wasserstein-flow-audit', 'mean-field-solve', 'nash-flow-audit'"
+            "unknown cognitive subcommand '{unknown}'. Available: 'status', 'speculate', 'synthesize', 'audit', 'do-calculus', 'counterfactual', 'vcg-auction', 'shapley-credit', 'mckean-vlasov', 'swarm-hjb', 'jump-diffuse', 'hjb-ide-control', 'symplectic-step', 'energy-audit', 'mfg-master-solve', 'lions-derivative', 'jump-simulate', 'generator-audit', 'jarzynski-eval', 'free-energy-audit', 'hamiltonian-eval', 'casimir-audit', 'koopman-decompose', 'spectral-stability-audit', 'tur-bound-eval', 'dissipation-audit', 'info-geo-dual', 'natural-gradient-eval', 'sheaf-gluing-check', 'cohomology-obstruction', 'conformal-coverage', 'pac-risk-audit', 'grammar-mask-eval', 'pushdown-depth-audit', 'symplectic-step-eval', 'crooks-fluc-audit', 'mdp-contract-eval', 'stopping-bound-audit', 'transport-sinkhorn-eval', 'wasserstein-flow-audit', 'mean-field-solve', 'nash-flow-audit', 'symplectic-langevin-solve', 'phase-space-audit'"
         ))),
     }
 }
@@ -2039,6 +2041,125 @@ fn nash_flow_audit(args: &[String]) -> Result<CommandResult, CliError> {
             "nash_flow": nash_rep,
             "particle_convergence": part_rep,
             "theorems": [279, 280]
+        }),
+        display,
+    ))
+}
+
+fn symplectic_langevin_solve(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "dimensions",
+            "temperature",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+
+    let dimensions = parsed
+        .value("dimensions")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(8);
+    let temperature = parsed
+        .value("temperature")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(1.0);
+
+    let engine =
+        pandora_runtime::symplectic_langevin::SymplecticLangevinEngine::new(dimensions, 0.01);
+    let rep = engine.evaluate_stationary_gibbs_measure(dimensions, temperature);
+
+    let display = format!(
+        "Symplectic Langevin Stationary Gibbs Measure Evaluation:\n\
+         State Dimension D: {}\n\
+         Temperature Beta Inv: {:.6}\n\
+         KL Divergence to Gibbs: {:.6e}\n\
+         Ergodic Invariance Certified: {}\n\
+         Theorems: 287 (Ergodic Invariance of Momentum-Augmented Langevin Flow)",
+        rep.state_dimension_d,
+        rep.temperature_beta_inv,
+        rep.kl_divergence_to_gibbs,
+        rep.ergodic_invariance_certified
+    );
+
+    Ok(success(
+        "cognitive symplectic-langevin-solve",
+        json!({
+            "stationary_measure": rep,
+            "theorems": [287]
+        }),
+        display,
+    ))
+}
+
+fn phase_space_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "steps",
+            "dt",
+            "horizon",
+            "ricci-bound",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+
+    let steps = parsed
+        .value("steps")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(100);
+    let dt = parsed
+        .value("dt")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.01);
+    let horizon = parsed
+        .value("horizon")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(1.0);
+    let ricci_bound = parsed
+        .value("ricci-bound")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.5);
+
+    let engine = pandora_runtime::symplectic_langevin::SymplecticLangevinEngine::default();
+    let stormer_rep = engine.audit_symplectic_stormer_verlet(steps, dt);
+    let ricci_rep = engine.audit_ricci_curvature_contraction(horizon, ricci_bound);
+
+    let display = format!(
+        "Symplectic Störmer-Verlet & Ricci Curvature Contraction Audit:\n\
+         Integration Steps: {}\n\
+         Step Size dt: {:.6}\n\
+         Symplectic 2-Form Divergence: {:.6e}\n\
+         Hamiltonian Secular Drift: {:.6e}\n\
+         Phase Space Volume Conserved: {}\n\
+         Ricci Curvature Bound Kappa: {:.6}\n\
+         Time Horizon: {:.6}\n\
+         Wasserstein W2 Contraction Rate: {:.6e}\n\
+         Exponential Ergodicity Certified: {}\n\
+         Theorems: 288 (Symplectic Volume Preservation & Störmer-Verlet Stability), 289 (Geometric Policy Contraction under Ricci Curvature)",
+        stormer_rep.integration_steps,
+        stormer_rep.step_size_dt,
+        stormer_rep.symplectic_2form_divergence,
+        stormer_rep.hamiltonian_secular_drift,
+        stormer_rep.phase_space_volume_conserved,
+        ricci_rep.ricci_curvature_bound_kappa,
+        ricci_rep.time_horizon,
+        ricci_rep.wasserstein_w2_contraction_rate,
+        ricci_rep.exponential_ergodicity_certified
+    );
+
+    Ok(success(
+        "cognitive phase-space-audit",
+        json!({
+            "symplectic_integrator": stormer_rep,
+            "ricci_contraction": ricci_rep,
+            "theorems": [288, 289]
         }),
         display,
     ))

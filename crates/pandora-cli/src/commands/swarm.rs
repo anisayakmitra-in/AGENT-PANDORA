@@ -115,8 +115,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "wilson-loop-audit" => wilson_loop_audit(&args[1..]),
         "gerbe-curvature-eval" => gerbe_curvature_eval(&args[1..]),
         "surface-holonomy-audit" => surface_holonomy_audit(&args[1..]),
+        "braid-eval" => braid_eval(&args[1..]),
+        "anyon-knot-audit" => anyon_knot_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown swarm command '{unknown}'. Available subcommands: connect, status, propose, vote, sync-gradients, pipeline, bft, crdt, gossip, secret-share, mpc-eval, mesh, cross-commit, anneal, qubo-schedule, qec-syndrome, qec-decode, magic-distill, magic-state-audit, anyon-braid, anyon-fuse, tqft-knot, tqft-entropy, berry-curvature, quantum-metric, anyonic-braid, syndrome-fusion, majorana-braid, parity-audit, pt-spectrum-eval, exceptional-audit, hoti-quadrupole-eval, corner-state-audit, anyon-interfere, thermal-hall-audit, moire-flat-band, superfluid-weight-audit, betti-numbers, spectral-cheeger-audit, kan-extension, adjoint-sync, monoidal-action-eval, braided-consensus-audit, topos-eval, sheaf-consistency-audit, sheaf-gluing-eval, coboundary-audit, gauge-holonomy-eval, wilson-loop-audit, gerbe-curvature-eval, surface-holonomy-audit"
+            "unknown swarm command '{unknown}'. Available subcommands: connect, status, propose, vote, sync-gradients, pipeline, bft, crdt, gossip, secret-share, mpc-eval, mesh, cross-commit, anneal, qubo-schedule, qec-syndrome, qec-decode, magic-distill, magic-state-audit, anyon-braid, anyon-fuse, tqft-knot, tqft-entropy, berry-curvature, quantum-metric, anyonic-braid, syndrome-fusion, majorana-braid, parity-audit, pt-spectrum-eval, exceptional-audit, hoti-quadrupole-eval, corner-state-audit, anyon-interfere, thermal-hall-audit, moire-flat-band, superfluid-weight-audit, betti-numbers, spectral-cheeger-audit, kan-extension, adjoint-sync, monoidal-action-eval, braided-consensus-audit, topos-eval, sheaf-consistency-audit, sheaf-gluing-eval, coboundary-audit, gauge-holonomy-eval, wilson-loop-audit, gerbe-curvature-eval, surface-holonomy-audit, braid-eval, anyon-knot-audit"
         ))),
     }
 }
@@ -2727,6 +2729,114 @@ fn surface_holonomy_audit(args: &[String]) -> Result<CommandResult, CliError> {
             "surface_holonomy": hol_rep,
             "cluster_consensus": conv_rep,
             "theorems": [273, 274]
+        }),
+        text,
+    ))
+}
+
+fn braid_eval(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "strands",
+            "generators",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+
+    let strands = parsed
+        .value("strands")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(6);
+    let generators: Vec<i32> = parsed
+        .value("generators")
+        .map(|v| {
+            v.split(',')
+                .filter_map(|s| s.trim().parse::<i32>().ok())
+                .collect()
+        })
+        .unwrap_or_else(|| vec![1, 2, 1]);
+
+    let engine = pandora_runtime::braid_consensus::BraidConsensusEngine::default();
+    let rep = engine.evaluate_braid_equivalence(strands, &generators);
+
+    let text = format!(
+        "Topological Braid Word Equivalence Evaluation:\n  Strands Count: {}\n  Generators Count: {}\n  Artin Relations Satisfied: {}\n  Path Homotopy Equivalent: {}\n  Ambient Isotopy Certified: {}\n  Theorems: 281 (Braid Word Equivalence & Topological Deadlock Freedom)",
+        rep.strands_count,
+        rep.generators_count,
+        rep.artin_relations_satisfied,
+        rep.path_homotopy_equivalent,
+        rep.ambient_isotopy_certified
+    );
+
+    Ok(success(
+        "swarm braid-eval",
+        json!({
+            "braid_equivalence": rep,
+            "theorems": [281]
+        }),
+        text,
+    ))
+}
+
+fn anyon_knot_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "components",
+            "crossings",
+            "anyons",
+            "depth",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+
+    let components = parsed
+        .value("components")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(2);
+    let crossings = parsed
+        .value("crossings")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(4);
+    let anyons = parsed
+        .value("anyons")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(6);
+    let depth = parsed
+        .value("depth")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(4);
+
+    let engine = pandora_runtime::braid_consensus::BraidConsensusEngine::default();
+    let jones_rep = engine.audit_jones_invariant(components, crossings);
+    let anyon_rep = engine.audit_anyon_braiding(anyons, depth);
+
+    let text = format!(
+        "Jones Knot Invariant & Anyonic Surface Braiding Audit:\n  Link Components: {}\n  Crossings Count: {}\n  Jones Polynomial Degree: {}\n  Trajectory Unknotted: {}\n  Entanglement Entropy: {:.6e}\n  Anyon Count: {}\n  Quantum Dimension: {:.6}\n  Unitary Gate Fidelity: {:.6}\n  Topological Error Suppression: {:.6e}\n  Theorems: 282 (Jones Polynomial Invariant & Trajectory Knotting Bounds), 283 (Non-Abelian Anyonic Surface Braiding Invariance)",
+        jones_rep.link_components,
+        jones_rep.crossings_count,
+        jones_rep.jones_polynomial_degree,
+        jones_rep.trajectory_unknotted,
+        jones_rep.entanglement_entropy,
+        anyon_rep.anyon_count,
+        anyon_rep.quantum_dimension,
+        anyon_rep.unitary_gate_fidelity,
+        anyon_rep.topological_error_suppression
+    );
+
+    Ok(success(
+        "swarm anyon-knot-audit",
+        json!({
+            "jones_invariant": jones_rep,
+            "anyon_braiding": anyon_rep,
+            "theorems": [282, 283]
         }),
         text,
     ))

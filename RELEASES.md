@@ -15,8 +15,8 @@ recommended install targets.
 
 The canonical published prerelease tags for this line are `v2.0.0-alpha.1`
 through `v2.0.0-alpha.6`, followed by `v2.0.0-beta.1` through `v2.0.0-beta.10`,
-and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, `v4.2.3`, and `v4.2.4`. The active release identity
-is `v4.2.4`.
+and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, `v4.2.3`, `v4.2.4`, and `v4.2.5`. The active release identity
+is `v4.2.5`.
 
 ## Source-bound release scope
 
@@ -32,6 +32,16 @@ other value.
 Release-candidate and stable use the same `cli-only` boundary as alpha and beta.
 No release channel requires a platform signature: binaries are not
 Authenticode- or codesign-signed and are not notarized.
+
+
+## v4.2.5
+
+This release delivers Centennial Phases 103–105 of the architectural roadmap under codename **THANATOS**:
+- **Phase 103: Higher Homotopy Types, Braid Group Representations & Non-Abelian Anyonic Invariants** (`braid_consensus.rs`, Theorems 281–283, Artin braid group $B_n$ representations in configuration space $\operatorname{Conf}_n(\mathbb{R}^2)$, Artin relation word equivalence eliminating spatial deadlocks without continuous Euclidean synchronization, Jones polynomial knot invariants $V(L)(t) = 1$ bounding entanglement entropy, and Fibonacci non-Abelian anyon surface braiding with unitary topological quantum gates, CLI `pandora swarm braid-eval|anyon-knot-audit`, REST `/api/swarm/braid-consensus`).
+- **Phase 104: Fully Homomorphic Signatures & Lattice-Based Identity Tokens** (`homomorphic_signatures.rs`, Theorems 284–286, linearly and low-degree polynomial homomorphic signatures over cyclotomic polynomial rings $R_q = \mathbb{Z}_q[X]/(X^d + 1)$ with $q = 12289$, unforgeability under Ring-SIS EUF-CMA, bounded noise growth $\|\sigma_{\text{eval}}\|_\infty < q/4$, and honest-verifier zero-knowledge attribute attestation via Gaussian rejection sampling, CLI `pandora crypto homomorphic-sign|signature-eval-audit`, REST `/api/crypto/homomorphic-signatures`).
+- **Phase 105: Symplectic Mean-Field Langevin Dynamics & Hamiltonian Information Geometry** (`symplectic_langevin.rs`, Theorems 287–289, momentum-augmented Langevin diffusions on Wasserstein statistical manifolds preserving canonical Gibbs-Boltzmann invariant distributions, discrete Störmer-Verlet leapfrog integration preserving symplectic 2-form $\mathcal{L}_{X_H} \omega = 0$ with bounded secular energy drift, and exponential policy contraction under Bakry-Émery Ricci curvature lower bounds, CLI `pandora cognitive symplectic-langevin-solve|phase-space-audit`, REST `/api/cognitive/symplectic-langevin`).
+- **Tripartite Governance & Centennial Suite**: Expanded constitutional permits to `(1..=289)`, updated Parliament assertions to 289 theorems, and machine-checked Lean 4 & Coq formal proofs for Theorems 281, 284, 287.
+- **Cockpit Web Micro-Server REST Endpoints**: Added `/api/swarm/braid-consensus`, `/api/crypto/homomorphic-signatures`, `/api/cognitive/symplectic-langevin`, and updated `/api/cockpit/overview` (`architecture_version: "4.2.5"`, `codename: "THANATOS"`, `total_theorems_enforced: 289`).
 
 
 ## v4.2.4

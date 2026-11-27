@@ -3773,6 +3773,45 @@ fn handle_connection(
             });
             write_json_response(&mut stream, 200, "OK", &resp)?;
         }
+        ("GET", "/api/swarm/braid-consensus") => {
+            let engine = crate::braid_consensus::BraidConsensusEngine::default();
+            let b = engine.evaluate_braid_equivalence(6, &[1, 2, 1]);
+            let j = engine.audit_jones_invariant(2, 4);
+            let a = engine.audit_anyon_braiding(6, 4);
+            let resp = serde_json::json!({
+                "braid_equivalence": b,
+                "jones_invariant": j,
+                "anyon_braiding": a,
+                "theorems_enforced": [281, 282, 283]
+            });
+            write_json_response(&mut stream, 200, "OK", &resp)?;
+        }
+        ("GET", "/api/crypto/homomorphic-signatures") => {
+            let engine = crate::homomorphic_signatures::HomomorphicSignatureEngine::default();
+            let l = engine.evaluate_linear_homomorphic_signature(4, &[1, -1, 2, 1]);
+            let n = engine.audit_polynomial_noise_growth(2, 4);
+            let z = engine.audit_zk_attribute_attestation(4, 128);
+            let resp = serde_json::json!({
+                "linear_signature": l,
+                "noise_growth": n,
+                "zk_attestation": z,
+                "theorems_enforced": [284, 285, 286]
+            });
+            write_json_response(&mut stream, 200, "OK", &resp)?;
+        }
+        ("GET", "/api/cognitive/symplectic-langevin") => {
+            let engine = crate::symplectic_langevin::SymplecticLangevinEngine::default();
+            let s = engine.evaluate_stationary_gibbs_measure(8, 1.0);
+            let i = engine.audit_symplectic_stormer_verlet(100, 0.01);
+            let r = engine.audit_ricci_curvature_contraction(1.0, 0.5);
+            let resp = serde_json::json!({
+                "stationary_measure": s,
+                "symplectic_integrator": i,
+                "ricci_contraction": r,
+                "theorems_enforced": [287, 288, 289]
+            });
+            write_json_response(&mut stream, 200, "OK", &resp)?;
+        }
         ("GET", "/api/events") | ("GET", "/events") => {
             let headers = "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/3.0.10\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-transform\r\nConnection: keep-alive\r\nAccess-Control-Allow-Origin: *\r\nX-Accel-Buffering: no\r\n\r\n";
             stream.write_all(headers.as_bytes())?;
