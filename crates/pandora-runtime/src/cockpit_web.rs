@@ -4099,7 +4099,10 @@ fn handle_connection(
                             let _ = stream.flush();
                         }
                         Ok(Some((0x1, payload))) => {
-                            if let Ok(val) = serde_json::from_slice::<Value>(&payload) {
+                            if let Some(val) = std::str::from_utf8(&payload)
+                                .ok()
+                                .and_then(|text| serde_json::from_str::<Value>(text).ok())
+                            {
                                 let action =
                                     val.get("action").and_then(Value::as_str).unwrap_or("");
                                 match action {

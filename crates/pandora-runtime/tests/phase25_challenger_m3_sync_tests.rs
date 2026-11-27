@@ -102,6 +102,8 @@ fn encode_client_masked_ws_frame(opcode: u8, payload: &[u8], mask: [u8; 4]) -> V
     out
 }
 
+const MAX_SERVER_FRAME_PAYLOAD_LEN: usize = 65_536;
+
 fn read_server_ws_frame(s: &mut TcpStream) -> (u8, Vec<u8>) {
     let mut hdr = [0u8; 2];
     s.read_exact(&mut hdr).expect("read ws header");
@@ -116,11 +118,25 @@ fn read_server_ws_frame(s: &mut TcpStream) -> (u8, Vec<u8>) {
         s.read_exact(&mut ext).expect("read ext64");
         len = u64::from_be_bytes(ext) as usize;
     }
+    assert!(
+        len <= MAX_SERVER_FRAME_PAYLOAD_LEN,
+        "payload len {len} exceeds limit of {MAX_SERVER_FRAME_PAYLOAD_LEN}"
+    );
     let mut payload = vec![0u8; len];
     if len > 0 {
         s.read_exact(&mut payload).expect("read ws payload");
     }
     (opcode, payload)
+}
+
+fn parse_validated_json_frame<T: serde::de::DeserializeOwned>(payload: &[u8]) -> T {
+    assert!(!payload.is_empty(), "payload must not be empty");
+    assert!(
+        payload.len() <= MAX_SERVER_FRAME_PAYLOAD_LEN,
+        "payload exceeds max limit"
+    );
+    let valid_str = std::str::from_utf8(payload).expect("payload must be valid UTF-8");
+    serde_json::from_str(valid_str).expect("payload must deserialize to valid schema")
 }
 
 // ============================================================================
@@ -791,7 +807,7 @@ fn test_adversarial_websocket_sync_framing_stress() {
     // Read initial telemetry frame
     let (op, payload) = read_server_ws_frame(&mut s);
     assert_eq!(op, 0x1);
-    let init_val: Value = serde_json::from_slice(&payload).unwrap();
+    let init_val: Value = parse_validated_json_frame(&payload);
     assert_eq!(init_val["event"], "telemetry");
 
     // 1. Send sync_request with valid sequence in range (e.g. 280) -> catch_up
@@ -808,7 +824,7 @@ fn test_adversarial_websocket_sync_framing_stress() {
     for _ in 0..10 {
         let (op_s, pay_s) = read_server_ws_frame(&mut s);
         assert_eq!(op_s, 0x1);
-        let parsed: Value = serde_json::from_slice(&pay_s).unwrap();
+        let parsed: Value = parse_validated_json_frame(&pay_s);
         if parsed["event"] == "sync_response" {
             assert_eq!(parsed["status"], "catch_up");
             assert_eq!(parsed["since_seq"], 280);
@@ -839,7 +855,7 @@ fn test_adversarial_websocket_sync_framing_stress() {
     for _ in 0..10 {
         let (op_s, pay_s) = read_server_ws_frame(&mut s);
         assert_eq!(op_s, 0x1);
-        let parsed: Value = serde_json::from_slice(&pay_s).unwrap();
+        let parsed: Value = parse_validated_json_frame(&pay_s);
         if parsed["event"] == "sync_response" {
             assert_eq!(parsed["status"], "gap_overflow");
             assert_eq!(parsed["since_seq"], 10);
@@ -867,7 +883,7 @@ fn test_adversarial_websocket_sync_framing_stress() {
     for _ in 0..10 {
         let (op_s, pay_s) = read_server_ws_frame(&mut s);
         assert_eq!(op_s, 0x1);
-        let parsed: Value = serde_json::from_slice(&pay_s).unwrap();
+        let parsed: Value = parse_validated_json_frame(&pay_s);
         if parsed["event"] == "pong" {
             pong_found = true;
             break;

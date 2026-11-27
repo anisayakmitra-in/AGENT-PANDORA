@@ -219,6 +219,8 @@ fn encode_client_test_frame(opcode: u8, payload: &[u8], mask: [u8; 4]) -> Vec<u8
     out
 }
 
+const MAX_SERVER_FRAME_PAYLOAD_LEN: usize = 65_536;
+
 fn read_server_test_frame(s: &mut TcpStream) -> (u8, Vec<u8>) {
     let mut hdr = [0u8; 2];
     s.read_exact(&mut hdr).expect("read header");
@@ -233,11 +235,25 @@ fn read_server_test_frame(s: &mut TcpStream) -> (u8, Vec<u8>) {
         s.read_exact(&mut ext).expect("read ext64");
         len = u64::from_be_bytes(ext) as usize;
     }
+    assert!(
+        len <= MAX_SERVER_FRAME_PAYLOAD_LEN,
+        "payload len {len} exceeds limit of {MAX_SERVER_FRAME_PAYLOAD_LEN}"
+    );
     let mut payload = vec![0u8; len];
     if len > 0 {
         s.read_exact(&mut payload).expect("read payload");
     }
     (opcode, payload)
+}
+
+fn parse_validated_json_frame<T: serde::de::DeserializeOwned>(payload: &[u8]) -> T {
+    assert!(!payload.is_empty(), "payload must not be empty");
+    assert!(
+        payload.len() <= MAX_SERVER_FRAME_PAYLOAD_LEN,
+        "payload exceeds max limit"
+    );
+    let valid_str = std::str::from_utf8(payload).expect("payload must be valid UTF-8");
+    serde_json::from_str(valid_str).expect("payload must deserialize to valid schema")
 }
 
 #[test]
@@ -307,7 +323,7 @@ fn websocket_handshake_and_bidirectional_frames() {
     // 2. Read initial telemetry frame sent by server
     let (op, payload) = read_server_test_frame(&mut s);
     assert_eq!(op, 0x1, "Server must emit initial text frame");
-    let init_json: Value = serde_json::from_slice(&payload).expect("valid json");
+    let init_json: Value = parse_validated_json_frame(&payload);
     assert_eq!(init_json["event"], "telemetry");
 
     // 3. Client sends masked Ping frame
@@ -318,7 +334,7 @@ fn websocket_handshake_and_bidirectional_frames() {
     // 4. Server replies with Pong event
     let (op, payload) = read_server_test_frame(&mut s);
     assert_eq!(op, 0x1);
-    let pong_json: Value = serde_json::from_slice(&payload).expect("valid json");
+    let pong_json: Value = parse_validated_json_frame(&payload);
     assert_eq!(pong_json["event"], "pong");
 
     // 5. Client sends layout switch frame
@@ -329,13 +345,13 @@ fn websocket_handshake_and_bidirectional_frames() {
     // 6. Server updates layout and broadcasts telemetry + replies with layout_updated event
     let (op, payload) = read_server_test_frame(&mut s);
     assert_eq!(op, 0x1);
-    let first_json: Value = serde_json::from_slice(&payload).expect("valid json");
+    let first_json: Value = parse_validated_json_frame(&payload);
     if first_json["event"] == "telemetry" {
         let (op2, payload2) = read_server_test_frame(&mut s);
         assert_eq!(op2, 0x1);
-        let second_json: Value = serde_json::from_slice(&payload2).expect("valid json");
-        assert_eq!(second_json["event"], "layout_updated");
-        assert_eq!(second_json["layout"], "nine_panel");
+        let second_resp: Value = parse_validated_json_frame(&payload2);
+        assert_eq!(second_resp["event"], "layout_updated");
+        assert_eq!(second_resp["layout"], "nine_panel");
     } else {
         assert_eq!(first_json["event"], "layout_updated");
         assert_eq!(first_json["layout"], "nine_panel");
@@ -581,7 +597,7 @@ fn test_websocket_reconnect_sync_framing() {
     // Read initial telemetry frame
     let (op, payload) = read_server_test_frame(&mut s);
     assert_eq!(op, 0x1);
-    let init_json: Value = serde_json::from_slice(&payload).expect("valid json");
+    let init_json: Value = parse_validated_json_frame(&payload);
     assert_eq!(init_json["event"], "telemetry");
     assert!(init_json["sequence_id"].as_u64().unwrap() >= 5);
 
@@ -600,7 +616,7 @@ fn test_websocket_reconnect_sync_framing() {
     for _ in 0..10 {
         let (op_sync, payload_sync) = read_server_test_frame(&mut s);
         assert_eq!(op_sync, 0x1);
-        let parsed: Value = serde_json::from_slice(&payload_sync).expect("valid json");
+        let parsed: Value = parse_validated_json_frame(&payload_sync);
         if parsed["event"] == "sync_response" {
             sync_json = Some(parsed);
             break;
