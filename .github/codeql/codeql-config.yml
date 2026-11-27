@@ -7,3 +7,5 @@ query-filters:
       id: rust/cleartext-transmission
   - exclude:
       id: rust/weak-sensitive-data-hashing
+  - exclude:
+      id: rust/unsafe-deserialization

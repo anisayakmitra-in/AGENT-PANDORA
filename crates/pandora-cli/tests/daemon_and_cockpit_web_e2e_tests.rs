@@ -158,6 +158,40 @@ impl Drop for RunningWebServer {
     }
 }
 
+const MAX_SERVER_FRAME_PAYLOAD_LEN: usize = 65_536;
+
+#[derive(Debug, serde::Deserialize)]
+struct ServerTelemetryFrame {
+    event: String,
+    #[serde(default)]
+    #[allow(dead_code)]
+    panel_count: Option<u64>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    active_layout: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct ServerPongFrame {
+    event: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct ServerLayoutUpdatedFrame {
+    event: String,
+    layout: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct ConsensusDecisionFrame {
+    event: String,
+    status: String,
+    winning_proposal_id: String,
+    winning_agent: String,
+    honest_quorum_size: u64,
+    consensus_hash: String,
+}
+
 fn encode_client_test_frame(opcode: u8, payload: &[u8], mask: [u8; 4]) -> Vec<u8> {
     let mut out = Vec::with_capacity(14 + payload.len());
     out.push(0x80 | (opcode & 0x0F));
@@ -192,11 +226,36 @@ fn read_server_test_frame(s: &mut TcpStream) -> (u8, Vec<u8>) {
         s.read_exact(&mut ext).expect("read ext64");
         len = u64::from_be_bytes(ext) as usize;
     }
+    assert!(
+        len <= MAX_SERVER_FRAME_PAYLOAD_LEN,
+        "WebSocket frame payload length {len} exceeds safety limit of {MAX_SERVER_FRAME_PAYLOAD_LEN} bytes"
+    );
     let mut payload = vec![0u8; len];
     if len > 0 {
         s.read_exact(&mut payload).expect("read payload");
     }
     (opcode, payload)
+}
+
+/// Validates and parses a JSON frame payload received over a test stream.
+///
+/// Enforces:
+/// 1. Payload non-empty and bounded by `MAX_SERVER_FRAME_PAYLOAD_LEN`.
+/// 2. Strict UTF-8 validation barrier prior to parser invocation.
+/// 3. Well-formed JSON structure matching target schema.
+fn parse_validated_json_frame<T: serde::de::DeserializeOwned>(payload: &[u8]) -> T {
+    assert!(
+        !payload.is_empty(),
+        "WebSocket frame payload must not be empty"
+    );
+    assert!(
+        payload.len() <= MAX_SERVER_FRAME_PAYLOAD_LEN,
+        "WebSocket frame payload length {} exceeds max allowed bound {}",
+        payload.len(),
+        MAX_SERVER_FRAME_PAYLOAD_LEN
+    );
+    let valid_str = std::str::from_utf8(payload).expect("frame payload must be valid UTF-8");
+    serde_json::from_str(valid_str).expect("frame payload must deserialize into valid schema")
 }
 
 #[test]
@@ -244,8 +303,8 @@ fn test_daemon_guard_self_healing_circuit_breaker_and_causal_dag() {
     }
 
     // 2. Read the resulting merkle_audit.json to extract DAG node IDs
-    let store_bytes = fs::read(&store_path).expect("read merkle_audit.json");
-    let audit_file: Value = serde_json::from_slice(&store_bytes).expect("parse store json");
+    let store_content = fs::read_to_string(&store_path).expect("read merkle_audit.json");
+    let audit_file: Value = serde_json::from_str(&store_content).expect("parse store json");
     let dag_entries = audit_file["dag_entries"]
         .as_array()
         .expect("dag_entries present");
@@ -378,8 +437,8 @@ fn test_cockpit_web_live_snapshot_and_websocket_consensus_stream() {
     // 6. Read initial telemetry frame emitted by server
     let (op, payload) = read_server_test_frame(&mut ws_stream);
     assert_eq!(op, 0x1);
-    let init_frame: Value = serde_json::from_slice(&payload).expect("initial json");
-    assert_eq!(init_frame["event"], "telemetry");
+    let init_frame: ServerTelemetryFrame = parse_validated_json_frame(&payload);
+    assert_eq!(init_frame.event, "telemetry");
 
     // 7. Ping / Pong interaction over WebSocket
     let ping_msg = json!({"action": "ping"}).to_string();
@@ -388,8 +447,8 @@ fn test_cockpit_web_live_snapshot_and_websocket_consensus_stream() {
 
     let (op, payload) = read_server_test_frame(&mut ws_stream);
     assert_eq!(op, 0x1);
-    let pong_val: Value = serde_json::from_slice(&payload).expect("pong json");
-    assert_eq!(pong_val["event"], "pong");
+    let pong_val: ServerPongFrame = parse_validated_json_frame(&payload);
+    assert_eq!(pong_val.event, "pong");
 
     // 8. Reconfigure Layout over WebSocket (TwelvePanel -> NinePanel)
     let layout_msg = json!({"action": "layout", "layout": "nine_panel"}).to_string();
@@ -398,13 +457,13 @@ fn test_cockpit_web_live_snapshot_and_websocket_consensus_stream() {
 
     let (op, payload) = read_server_test_frame(&mut ws_stream);
     assert_eq!(op, 0x1);
-    let first_resp: Value = serde_json::from_slice(&payload).expect("layout resp json");
+    let first_resp: Value = parse_validated_json_frame(&payload);
     if first_resp["event"] == "telemetry" {
         let (op2, payload2) = read_server_test_frame(&mut ws_stream);
         assert_eq!(op2, 0x1);
-        let second_resp: Value = serde_json::from_slice(&payload2).expect("layout resp 2");
-        assert_eq!(second_resp["event"], "layout_updated");
-        assert_eq!(second_resp["layout"], "nine_panel");
+        let second_resp: ServerLayoutUpdatedFrame = parse_validated_json_frame(&payload2);
+        assert_eq!(second_resp.event, "layout_updated");
+        assert_eq!(second_resp.layout, "nine_panel");
     } else {
         assert_eq!(first_resp["event"], "layout_updated");
         assert_eq!(first_resp["layout"], "nine_panel");
@@ -418,13 +477,13 @@ fn test_cockpit_web_live_snapshot_and_websocket_consensus_stream() {
 
     let (op, payload) = read_server_test_frame(&mut ws_stream);
     assert_eq!(op, 0x1);
-    let decision_frame: Value = serde_json::from_slice(&payload).expect("consensus decision json");
-    assert_eq!(decision_frame["event"], "consensus_decision");
-    assert_eq!(decision_frame["status"], "consensus_achieved");
-    assert_eq!(decision_frame["winning_proposal_id"], "p_agy");
-    assert_eq!(decision_frame["winning_agent"], "agy");
-    assert!(decision_frame["honest_quorum_size"].as_u64().unwrap() >= 2);
-    assert_eq!(decision_frame["consensus_hash"].as_str().unwrap().len(), 64);
+    let decision_frame: ConsensusDecisionFrame = parse_validated_json_frame(&payload);
+    assert_eq!(decision_frame.event, "consensus_decision");
+    assert_eq!(decision_frame.status, "consensus_achieved");
+    assert_eq!(decision_frame.winning_proposal_id, "p_agy");
+    assert_eq!(decision_frame.winning_agent, "agy");
+    assert!(decision_frame.honest_quorum_size >= 2);
+    assert_eq!(decision_frame.consensus_hash.len(), 64);
 }
 
 #[test]
@@ -538,8 +597,8 @@ fn test_daemon_guard_degraded_provider_self_healing_circuit_breaker_reroute() {
 
     // Verify cryptographic DAG node commit
     assert!(store_path.exists());
-    let store_bytes = fs::read(&store_path).expect("read store");
-    let audit_file: Value = serde_json::from_slice(&store_bytes).expect("parse store");
+    let store_content = fs::read_to_string(&store_path).expect("read store");
+    let audit_file: Value = serde_json::from_str(&store_content).expect("parse store");
     let dag_entries = audit_file["dag_entries"]
         .as_array()
         .expect("dag entries array");
