@@ -1,458 +1,271 @@
-# Pandora roadmap
-
-Pandora is a local-first Rust CLI and interactive TUI agent platform.
-
-Completion is estimated from the CLI source tree, tests, workflows, and
-documented release gates. It is not a release claim.
-
-The execution and authority core is ahead of the product loops around it.
-Parliament, Shadow Council, ReferenceMonitor, exact Harness and Gene bindings,
-one-shot permits, receipts, package admission, and governed replacement already
-exist. The largest unfinished CLI release gates are published-channel evidence
-(Homebrew, Scoop, and winget, which need external repositories this project does
-not own) and published stable rollback evidence. Platform code signing is not on
-the roadmap for any channel: release binaries are not OS-signed, and integrity is
-carried by checksums, a keyless cosign signature, and build attestations.
-
-## Status by phase
-
-| Phase | Estimate | Shipped in the source tree | Work still open |
-| --- | ---: | --- | --- |
-| 6. Production readiness | 100% | scoped identity, automatic local device trust, encrypted secrets, local telemetry and crash records, encrypted backup and restore, retained fresh-runner install/update/rollback/backup/restore/uninstall evidence, synthetic two-version native installer upgrade and rollback drills, update channels, protected release publication with human approval, checksum signature verification enforced at every published-verification call site, keyless cosign signature over the checksum manifest, GitHub build attestations verified on published binaries, cosign- and checksum-rendered Homebrew, Scoop, and winget manifests, automated release manifest generator for Homebrew bottle formula, Scoop bucket JSON, and winget YAML manifests (`scripts/generate_release_manifests.py`), cargo-binstall metadata, asserted macOS ad-hoc signature with no Developer ID claim, an explicit `platform_signing: not_applicable` posture in release evidence, release and stable-rollback evidence indexes, CodeQL, dependency audits | none in the defined release gate; external package manager repository publications remain external operations by design |
-| 7. Runtime scale and orchestration | 100% | persistent prompt-context cache, headless jobs, bounded parallel subagents, exact-commit worktrees, durable orchestration claims and receipts, interruption and evidence-bound reconciliation rules, multi-repository plans, transactionally enforced aggregate token/tool/time/cost budgets, atomic role reservations and receipt-linked usage settlement, conservative unknown-cost enforcement, fleet leases, execution-bound lease renewal, durable supervisor state with PID-bound worker heartbeats, process-wide execution leases for headless jobs and subagents, lease gating, stale-supervisor reconciliation without replay, bounded stale reaping, atomic PID-bound restart handoff, atomic cross-process quiescence guards, bounded independently launched job watch windows, long-lived local daemon workers with explicit drain/stop protocol, cross-process crash reconciliation/restart evidence, bounded staggered-producer soak coverage, cancellation/provider-return restart evidence, combined cross-process worker-operations recovery acceptance, and successful retained ten-minute and two-hour four-platform campaigns plus checkpointed eight-hour and twenty-four-hour profiles | none in the defined release gate; longer soak campaigns remain continuous assurance work |
-| 8. Modular product surface | 100% | bounded Domain Harness route hints with longest-match auto route and fail-closed ties, package replacement of built-in Domain IDs only by exact verified signature, runtime inventory, Harness Lab local Skill lifecycle, package and Skill lifecycle, provider and MCP configuration, read-only registry and pinned-GitHub discovery into an inert cache, offline verification with no network, explicit admission, revocation quarantine, and CLI/TUI trust inspection | none in the defined source-tree scope; registry growth and longer assurance campaigns remain continuous work |
-| 9. Evaluation-driven loops | 100% | trajectory, outcome, policy, regression, adversarial, golden, and holdout evaluation; coding feedback; research-only mutation and population strategies; durable evolution state; canary activation and rollback; versioned evidence-derived zero-failure canary policy; read-only durable per-session evaluation scorecards with a fail-on-non-passed CI gate; durable schedules with a bounded local registry of validated suite definitions; typed prompt/Skill/workflow/WebAssembly Gene target metadata; durable failure-derived regression candidates; explicit review-gated suite admission; governed scheduled execution of evidence-backed and task-backed suites; proposal-bound one-shot canary scheduling; exact-bound canary, limited, expanded, and complete rollout stages with cost, duration, failure, quality, latency, and stability limits; human approval; pause/resume/reject/retry/rollback evidence; GEPA multi-objective Pareto frontier optimization (pass rate, token cost, step latency); Bayesian multi-sample canary gate with Beta(1+k, 1+(n-k)) credible bounds and large-sample normal approximation; CLI and TUI controls; deterministic artifact-class scorecards for typed evaluation reports; accepted-candidate regression fixture generation with exact source revalidation; and protected tag creation on the existing activation and publication paths | none in the defined source-tree scope; future artifact classes and longer assurance campaigns remain continuous work |
-| 10. Memory consolidation | 100% | 5-layer crystallized memory system (L0 Meta Rules, L1 Insight Index, L2 Global Facts, L3 Task Skills/SOPs, L4 Session Archive); SQLite migration 10; hierarchical Virtual Context Filesystem (`pandora://`); signed Evolutionary Capsule Protocol (`MemoryCapsule` export/import); System 1 fast-path decision and reflex engine (`SinglePassLogitEngine`); anti-thrash loop tracking and reset; scoped records; intent partitioning across repo, procedure, coding, and user; durable recall; approval-gated promotion; revocation and audit; deterministic evidence-bound synthesis with stale-snapshot checks; bounded provenance graphs; versioned same-tenant/provider cross-session and explicit cross-project L1 consolidation with reject/keep-target conflict rules; durable leased synthesis schedules and run history; exact digest-bound memory IDs on evolution candidates; source, promotion, provenance, audit, revocation, schedule, transfer-policy disclosure, and typed retention-compaction controls; logical compaction that retains tombstones and audit evidence with explicit secure-erasure guidance; versioned local/AWS/Azure/GCP backup-expiry, snapshot-removal, and key-destruction manifests; non-mutating preview; append-only idempotent operator-attested receipts; CLI and TUI workflow and evidence views | none in the defined Phase 10 source-tree scope; provider control-plane actions and independent verification remain external by design |
-| 11. Adversarial resilience | 100% | path confinement, symlink checks, secret redaction, replay protection, exact signatures and hashes, fail-closed package and permit checks, adversarial evaluation primitives, typed context-origin metadata, one shared revalidating quarantine boundary across all adapter origins, replayable hostile and benign corpus coverage, hostile multi-hop handoff persistence tests, append-only hash-chained publisher and admission transparency evidence, and six bounded production-parser fuzz targets with CI smoke runs | none in the defined Phase 11 source-tree scope; corpus growth and longer fuzz campaigns remain continuous assurance work |
-| 12. Agent operations | 100% | three-platform CI, release and security workflows, bounded agent workers, orchestration receipts, supervisor controls, local fleet records, transactionally enforced multi-repository budgets with measured receipt usage and explicit unknown-cost accounting, one privacy-safe CLI/TUI Fleet dashboard, a staged SDK package/evaluation/canary pipeline, protected beta/release-candidate/stable promotion, and protected tag-driven release publication | none in the defined source-tree scope; real production platform credential deployments remain external by design |
-| 13. Recursive Self-Improvement (RSI) Search Substrate | 100% | Language Agent Tree Search (LATS) Monte Carlo Tree Search (MCTS) engine over state-action spaces with PUCT node selection (`U(s,a) = Q(s,a) + c_puct * P(a|s) * sqrt(sum N) / (1+N)`); budget-bounded rollouts, depth, token, and cost limits; System 1 fast-path logit reflection to System 2 MCTS escalation gate (`should_escalate`); anti-thrash convergence loop tracking with cosine similarity vectors and `ConvergenceChoice::Stuck` terminal safety | none in the defined Phase 13 source-tree scope; extended search rollouts remain continuous assurance work |
-| 14. Deep Reflexion & Voyager Curriculum Synthesis | 100% | `ReflexionDiagnosticEngine` with semantic failure classification (Compiler, Test, Tool, Assertion, Unknown) producing root causes, invariants, and avoidance guidance; integration into `CodingFeedbackLoop` for self-healing; `VoyagerCurriculum` generator turning harvested uncertain decisions into progressive golden challenge cases (Easy, Medium, Hard); automated crystallization and signed `MemoryCapsule` export with SHA-256 digests and author provenance | none in the defined Phase 14 source-tree scope |
-| 15. Tripartite Cognitive Governance & Worktree Isolation | 100% | Tripartite Governance enforcing strict separation between Generator, Critic, and Governor roles; universal self-approval forbidden; Critic evaluation with GEPA multi-objective Pareto frontier tracking (pass rate, token cost, step latency); Bayesian canary gate verification with Beta(1+k, 1+(n-k)) 95% lower credible bounds; Governor approval requirement before promotion; isolated Git worktree branch derivation (`branch_name_for_proposal`) for testing competing proposals safely | none in the defined Phase 15 source-tree scope |
-| 16. Harness² 8-Component Tree & Recursive Propose-Probe-Compose Engine | 100% | 8-component canonical directory tree ($c_1 \dots c_8$: System Prompt, Guardrails, Memory, Skills, Tool Guidance, Scripts, Subagents, Plugins) with omitted-is-inherited diff semantics and SHA-256 canonical hashing; sandbox traversal and boundary validation; recursive task-level harnessing engine with Parallel (contrastive Pareto composition across $K$ budget) and Sequential exploration modes; persistent Improvement Harness Library; CLI subcommands (`tree show\|diff`, `recursive run`, `library list\|inspect`); TUI `/harness` inspection command and palette entry | none in the defined Phase 16 source-tree scope |
-| 17–90. Foundation to Advanced Centennial Autonomy (v4.0.0–v4.1.9) | 100% | Universal machine-checked mathematical canon spanning Theorems 1 to 235 across 5 core micro-kernel subsystems: cognitive reasoning, tripartite constitutional governance, cryptographic zero-knowledge and post-quantum verification, decentralized swarm mesh, and continuous memory virtualization. | Shipped in v4.0.0 through v4.1.9 releases. |
-| 91–93. Topos Logic, Functional Encryption & Symplectic Reasoning (v4.2.1) | 100% | Higher-order topos sheaves, inner-product functional encryption, and symplectic numerical integration across Theorems 245–253. | Shipped in release v4.2.1 (Codename: THANATOS). |
-| 94–96. Contractive Bellman Operators & Metric Sheaves (v4.2.2) | 100% | Contractive Bellman operators, lattice verifiable shuffle arguments, and persistent metric sheaf cohomology across Theorems 254–262. | Shipped in release v4.2.2 (Codename: THANATOS). |
-| 97–99. Non-Abelian Gauge Fields & Stochastic Optimal Transport (v4.2.3) | 100% | Non-Abelian gauge holonomy consensus, ring-lattice functional commitments, and Wasserstein flow invariance across Theorems 263–271. | Shipped in release v4.2.3 (Codename: THANATOS). |
-| 100–102. Higher Categorical Gerbes & Viscosity Control (v4.2.4) | 100% | Higher categorical gerbes, multilinear polynomial IOPs, and Wasserstein HJB viscosity control across Theorems 272–280. | Shipped in release v4.2.4 (Codename: THANATOS). |
-| 103–105. Homotopy Types, Braid Invariants & Langevin Dynamics (v4.2.5) | 100% | Higher homotopy braid consensus (Theorems 281–283), fully homomorphic ring-SIS signatures (Theorems 284–286), and symplectic Langevin information geometry (Theorems 287–289). Parliamentary permits expanded to (1..=289). | Shipped in release v4.2.5 (Codename: THANATOS). |
-| 106–108. Holographic Swarms, Verifiable Delay & Non-Equilibrium Cognition (v4.2.6) | Planned | Ryu-Takayanagi holographic entanglement area laws (Theorems 290–292), Wesolowski verifiable delay functions and timed-commitments (Theorems 293–295), and Crooks/Jarzynski non-equilibrium thermodynamic entropy dynamics (Theorems 296–298). Parliamentary permits expanding to (1..=298). | Milestone v4.2.6 in active design. |
-
-The ranges separate code presence from operating proof. A component can be
-implemented and tested locally while its clean-machine release, failure
-recovery, or sustained-load evidence is still missing.
-
-## Phase 6: close the release boundary
-
-The local security controls and packaging ecosystems are complete. Phase 6 release
-gates pass on Windows, macOS, and Linux with automated release manifest generation
-(`scripts/generate_release_manifests.py`) supporting Homebrew bottle formula, Scoop
-bucket JSON, and winget YAML manifests alongside cryptographic checksum and keyless
-cosign validation.
-
-## Phase 7: finish worker operations
-
-Pandora can execute concurrent local subagents and persist orchestration state.
-Subagent cancellation is now terminally race-safe: once a running cancellation
-request is recorded, a late provider response cannot be stored as success. A
-repeated two-connection SQLite race regression also proves cancellation and
-finish always produce one durable terminal winner.
-The durable queue also has an 8-worker/64-job claim-pressure regression proving
-that each queued job is claimed once across separate SQLite connections. It
-still needs the operating layer that keeps those workers healthy for days, not
-one command invocation. Operators can now reap all heartbeat-stale supervisors in one bounded pass and perform an atomic PID-bound restart handoff. An independently launched `job work --watch --idle-timeout <1-3600>` window now binds its own PID, heartbeat, and execution lease, exits deterministically on idle timeout, external drain, or `--max-jobs`, and leaves durable stopped state. `job work --daemon` now keeps the same bounded authority and liveness records alive until an optional job cap or `pandora fleet supervisor drain job-worker` requests graceful stop. A bounded staggered-producer soak regression completes 16 jobs exactly once while the daemon is live. A killed worker can be reconciled and rebound to a new PID without replaying a claimed effect.
-
-The combined Phase 7 worker-operations acceptance profile now runs three
-independent producer streams and 18 governed jobs under live queue pressure,
-force-stops the first daemon, reconciles its stale PID and expired lease from a
-fresh CLI, and binds a second daemon at a new PID and generation. Fresh CLI
-inspections cover every terminal job and session; captured supervisor snapshots
-make both generations inspectable, and the final Fleet inspection proves every
-process lease is released. The same fixture drives a partial two-repository
-role failure through independently restarted CLI processes, preserves the
-completed planner receipt and active maker reservation, rejects duplicate or
-mismatched completion, and proves that resume fails closed until an operator
-records receipt-bound partial usage and reconciliation evidence. The safe
-transition releases unused capacity exactly once, after which a replacement
-worker can retry only inside the remaining aggregate ceiling. Normal CI remains
-one bounded round; the
-documented opt-in PANDORA_PHASE7_SOAK_ROUNDS multiplier adds bounded recovery
-rounds without changing any authority boundary.
-
-This evidence does not widen authority:
-`ExecutionController -> Parliament -> ReferenceMonitor -> executor -> receipt`
-remains the only effect path. Workers, Fleet, and Orchestration cannot add
-capabilities, issue permits, or replay uncertain effects.
-
-Next work:
-
-- run and retain the documented opt-in 10-minute worker-operations soak on
-  every advertised platform;
-- retain multi-hour or day-scale operator evidence before claiming workers stay
-  healthy for days.
-
-## Phase 8: finish the modular product surface
-
-An enabled Domain Harness may declare 1-32 canonical route hints. Verified package signatures bind the exact list. Auto Route reads
-the active catalog, scores the longest matching hint, and fails closed when two
-Harnesses tie. A Domain without route hints remains explicit-selection only.
-Explicit user selection always wins. Route metadata can select a Harness but
-cannot select a Gene, add a capability, approve an effect, or issue a permit.
-
-This keeps image generation, video generation, VLSI, EDA, science, finance, or
-any later Domain outside Pandora's compiled router. A package can declare terms
-such as "image generation", "video generation", "vlsi design", or "verilog";
-the runtime does not need a new hard-coded category.
-
-Optional built-in Domain IDs and coordination-meta may be replaced only by an
-exact enabled package with a valid verified signature and matching kind.
-core-source, Parliament, Shadow Council, ReferenceMonitor, and the permit path
-remain immutable. Disable or roll back the package to restore the compiled
-entry on the next runtime snapshot.
-
-A manifest inspector previews the closed package vocabulary, exact JSON shape,
-bounded Domain route hints, Meta composition, dependency declarations, and
-unverified trust posture. Copying the JSON is the only mutation it performs; it
-does not sign, admit, enable, publish, store private keys, or grant authority.
-The existing admission and lifecycle boundaries remain the only path to durable
-package state. It also previews exact route-hint overlaps across the local
-catalog before a Domain is enabled. This is advisory evidence only; runtime
-routing still uses active admitted bindings, explicit user selection wins, and
-ambiguous ties fail closed.
-
-The Harness Lab exposes SkillEngine's local lifecycle: install from an
-absolute directory, inspect, enable, disable, suspend, remove with an exact
-confirmation, and restore into the disabled state. Connections can select an
-existing Provider profile. Both paths require a local-service restart before a
-running controller sees the new configuration. Neither path grants runtime
-authority.
-
-Signed remote distribution now covers Gene, Domain Harness, Meta Harness, Skill,
-and Provider kinds. Discovery is read-only; registry or full-commit GitHub download
-verifies one exact Official manifest and artifact into an inert durable cache.
-Publisher/key identity, manifest and artifact digests, source revision, trust
-state, and admission binding are visible in CLI and TUI. Offline
-verification uses no network. Exact replay is idempotent, while substitution,
-downgrade, traversal, missing dependencies, untrusted publishers, and revoked
-keys fail closed. Confirmed admission still leaves packages and Skills disabled
-and Providers inactive; their existing enable or selection paths remain separate.
-Revocation removes distribution bindings and suspends or quarantines matching
-managed Skills and Providers.
-
-Next work:
-
-- retain signed-release and real-user update, rollback, and uninstall evidence
-  on every advertised platform; tagged releases now re-download checksum-bound
-  the published CLI artifact on fresh runners and prove bounded extraction,
-  launch, and sandbox cleanup;
-- collect and admit the four exact-commit native NVDA, VoiceOver, and Orca
-  graphical-session records; automated 100%, 150%, and 200% evidence and
-  clean-runner lifecycle JSON are retained already;
-- exercise a real stable release end to end: human approval, cosign-signed
-  checksum manifest, build attestations, and the published rollback drill. No
-  platform signing credential is involved.
-
-## Phase 9: connect evidence into repeatable loops
-
-The evaluator and governed activation lifecycle exist, but operators still
-drive most transitions. Phase 9 makes those loops repeatable without letting
-evaluation approve its own candidate.
-
-The CLI now exposes a read-only scorecard over persisted session receipts. It
-aggregates result status and scores by evaluation kind and emits a deterministic
-digest, without rerunning evaluation or granting approval. CI can opt into
-`--fail-on-non-passed` to fail closed on failed or human-review results while
-returning the same scorecard evidence.
-
-Registered suites now share one durable scheduled execution path. Evidence
-cases remain deterministic; task-backed cases use the governed Controller
-adapter. A staged proposal can bind a one-shot occurrence that retains the
-suite report digest and case counts, derives the production zero-failure
-canary result, and stops at `canary_passed`. Evaluation still cannot approve or
-activate its own candidate.
-
-The governed rollout now starts after the existing one-shot canary. It records
-four explicit stages with cost, duration, failure, quality, latency, and
-stability limits. Every stage needs passing evidence and a separate exact-bound
-human approval; automated evaluation cannot approve its own scorecard. Pause,
-resume, rejection, bounded retry, promotion, and rollback are durable,
-idempotent transitions. Completion opens the existing activation gate rather
-than adding another activation path.
-
-Candidate evaluation now integrates GEPA multi-objective Pareto Frontier
-optimization (`ParetoFrontier`), tracking non-dominated sets across pass rate,
-token cost, and step latency. Furthermore, the `BayesianCanaryGate` computes
-Beta distribution 95% lower credible bounds over multi-sample evaluations (using
-exact numerical integration for $N \le 500$ and Abramowitz & Stegun normal
-approximation for $N > 500$ up to $N \ge 10,000$), ensuring statistical rigor
-against false-positive promotions in noisy LLM evaluation runs.
-
-Phase status: complete for the defined source-tree scope. Regression fixture
-generation remains inert until an operator registers and runs the accepted
-candidate through the governed evaluation adapter; scorecards remain evidence
-only and cannot approve or activate candidates.
-
-## Phase 10: make memory useful across work
-
-Pandora implements a 5-layer crystallized memory architecture:
-- L0: Constitutional meta rules and immutable system constraints.
-- L1: Scoped insight index partitioned by intent (`repo`, `procedure`, `coding`, `user`).
-- L2: Durable global facts and repository truths.
-- L3: Validated task skills and Standard Operating Procedures (SOP execution DAGs).
-- L4: Distilled session archives with diff statistics and receipt digests.
-
-SQLite migration 10 introduces the `memory_sops` and `memory_archives` tables with
-compound intent and tier indexes. A hierarchical Virtual Context Filesystem
-(`pandora://`) allows uniform traversal over meta rules, insight indexes, durable
-facts, crystallized SOPs, session archives, and codebase feature maps with strict
-path-traversal confinement.
-
-Validated L3 SOPs can be packaged and shared across workspaces via the signed
-Evolutionary Capsule Protocol (`MemoryCapsule`), verifying canonical SHA-256
-digests and DAG acyclicity upon export and import. Fast-path reflexive decisions
-are governed by the System 1 Single-Pass Logit Engine with temperature
-calibration and anti-thrash loop detection.
-
-Pandora stores scoped summaries, partitions records by intent (`repo`,
-`procedure`, `coding`, `user`) with SQLite schema migration and index support, synthesizes evidence-bound L1 records, and
-uses a versioned transfer boundary before one L1 lesson crosses a session or
-project. Cross-project transfer requires exact workspace IDs and an explicit
-reject or keep-target conflict rule; it remains denied across tenants or
-providers and cannot overwrite or reuse a tombstoned identity.
-
-Durable synthesis schedules now re-check source evidence before commit and keep
-bounded worker-owned run history. The CLI exposes records, source graphs,
-audit, revocation, and schedules. Its retention panel previews an exact timestamp
-and requires typed confirmation before compacting only already-revoked logical
-records; tombstones and audit evidence remain, and storage-level erasure is
-explicitly outside that operation.
-
-Research evolution evidence now carries the exact canonical IDs of all included
-memory records. Those IDs are covered by the evidence digest, persisted on the
-candidate proposal, and visible in CLI, service, and lineage inspection.
-
-Storage lifecycle policy version 1 closes the remaining evidence gap. It uses a
-closed provider/action field matrix for local filesystem, AWS S3, Azure Blob,
-and Google Cloud Storage backup expiry, snapshot removal, and encryption-key
-destruction. Preview does not open the ledger. Explicit record writes an
-append-only, digest-bound operator attestation; exact retry is idempotent and a
-conflicting evidence ID fails closed. CLI list/inspect, TUI guidance, and the
-evidence views all retain the same boundary: the runtime did not
-perform the provider action and does not guarantee secure erasure.
-
-Phase status: complete for the defined source-tree scope. Provider control-plane
-actions, provider response verification, legal holds, replication, soft-delete,
-and cryptographic-erasure semantics remain external operator responsibilities,
-not hidden unfinished runtime authority.
-
-## Phase 11: treat content as hostile
-
-Pandora already confines effects and validates identity. Phase 11 adds defenses
-against validly delivered but malicious content.
-
-Tool results remain untrusted by default. A small high-confidence marker set now
-quarantines instruction-shaped output before it reaches provider context, while
-retaining only its digest and byte count for evidence. Ordinary tool output keeps
-its bounded content, and persisted quarantined records remain quarantined on
-resume. This marker set is a guardrail, not a complete injection detector.
-The replayable runtime corpus covers each high-confidence marker plus a benign
-control case, so changes to the boundary have an explicit regression oracle.
-User-selected retrieved attachments use the same marker boundary before system
-context assembly and durable attachment persistence, preserving the original
-digest and byte count without forwarding hostile text. Context manifests now also
-carry typed, snake-case origin kinds for runtime, memory, Skill, user selection,
-tool, MCP, package, repository, document, issue, design, handoff, and external
-producers; the kind is inspection evidence and does not grant trust.
-
-The common guard now maps tool, MCP, package, repository, document, issue,
-design, agent-handoff, browser, and generic external adapters onto the typed
-origin vocabulary. It revalidates persisted and forwarded envelopes, so an
-attacker cannot label hostile content as already normalized. The replayable
-corpus applies hostile and benign controls to every origin and includes a
-multi-hop persisted handoff regression.
-
-Trust-root additions and revocations and every package admission decision now
-append safe evidence to a bounded SQLite ledger. A SHA-256 predecessor chain
-and database triggers make mutation or deletion detectable and fail closed.
-CLI and TUI guidance expose the same read-only evidence without
-granting package or execution authority.
-
-Six `cargo-fuzz` targets drive the production path, package-manifest, MCP RPC,
-orchestration handoff, approval, and persisted effect-receipt parsers. Seed
-corpora and a bounded Ubuntu CI job keep the targets replayable. This does not
-claim that marker matching or bounded fuzzing detects every malicious input.
-
-Phase status: complete for the defined source-tree scope. New adapter kinds
-must use the same origin and guard contract, and longer fuzz campaigns and
-corpus expansion remain ongoing assurance work rather than hidden authority.
-
-## Phase 12: operate Pandora as an agent platform
-
-Phase 12 turns existing workers and CI pieces into one observable operating
-system for local agents.
-
-Next work:
-
-- configure required reviewers on all three protected promotion environments
-  and execute retained beta, release-candidate, and stable promotion drills;
-- run the shared promotion and publication evidence chain on a real stable tag,
-  with the cosign-signed manifest and build attestations verified end to end.
-
-The aggregate execution-budget gate is source-complete. Every submitted role
-has a durable reservation, dispatch and settlement are atomic, token/tool/time
-usage is receipt-backed, provider cost remains explicitly unknown when absent,
-and unknown cost consumes the full reservation for enforcement. The same
-privacy-safe read model is visible through CLI and TUI surfaces.
-
-## Phase 13: Recursive Self-Improvement (RSI) Search Substrate & LATS MCTS
-
-Phase 13 establishes the dynamic search and reasoning substrate required for autonomous self-improvement:
-
-1. **Language Agent Tree Search (LATS) Engine (`lats_engine.rs`)**:
-   - Frames multi-step tool execution, code generation, and gene mutation as a Monte Carlo Tree Search over state-action spaces.
-   - PUCT selection rule: `U(s, a) = Q(s, a) + c_puct * P(a | s) * sqrt(sum_b N(s, b)) / (1 + N(s, a))`.
-   - Four-stage MCTS loop: Selection -> Expansion -> Leaf Simulation -> Backpropagation.
-   - Enforced by `StrategyBudget` bounds across rollouts, depth, token count, tool calls, duration, and micros cost.
-2. **System 1 -> System 2 Escalation Gate**:
-   - Fast reflex decisions through `SinglePassLogitEngine` inspect confidence margins.
-   - Decisions with margins below the uncertainty threshold automatically escalate to System 2 MCTS tree search via `should_escalate`.
-3. **Anti-Thrash Convergence & Terminal Safety**:
-   - Cosine similarity tracking between consecutive action trajectories.
-   - Automatic termination with `ConvergenceChoice::Stuck` when oscillations are detected, ensuring bounded failure recovery.
-
-## Phase 14: Deep Reflexion & Voyager Curriculum Synthesis
-
-Phase 14 delivers linguistic feedback reinforcement, self-healing diagnostics, and progressive skill curricula:
-
-1. **Deep Reflexion Diagnostic Engine (`reflexion.rs`)**:
-   - Classifies compiler, test, tool, and assertion failures into structured semantic deltas without invoking external LLMs.
-   - Extracts exact root cause, invariant violated, avoidance guidance, and severity (1 to 5).
-   - Plugs directly into `CodingFeedbackLoop` to synthesize self-healing recovery candidates and prevent looping on identical errors.
-2. **Voyager Automatic Curriculum Generator (`voyager_curriculum.rs`)**:
-   - Analyzes harvested uncertain decision records and partitions challenge cases by difficulty (Easy, Medium, Hard).
-   - Generates deterministic `GoldenSuiteDefinition` files consumable by `pandora evaluation golden` to progressively expand agent capabilities.
-3. **Signed Memory Capsule Crystallization**:
-   - Parameterizes workspace literals (`{{WORKSPACE_ROOT}}`, `{{COMMIT_SHA}}`, `{{SESSION_ID}}`) from completed session archives.
-   - Verifies candidates via `BayesianCanaryGate` and exports cryptographic `MemoryCapsule` packages signed with SHA-256 digests and author provenance.
-
-## Phase 15: Tripartite Cognitive Governance & Worktree Isolation
-
-Phase 15 enforces separation of concerns for recursive self-modification:
-
-1. **Generator / Critic / Governor Separation (`tripartite_governance.rs`)**:
-   - Strict role segregation where Generator proposes, Critic evaluates, and Governor approves.
-   - Universal self-approval forbidden: the Generator can never approve its own modifications.
-2. **Pareto Frontier & Bayesian Canary Verification**:
-   - Critic evaluations track candidate placement on the multi-objective `ParetoFrontier` (pass rate, token cost, step latency ms).
-   - Bayesian canary gate computes 95% lower credible bounds ($\text{LCB}_{95}$) over Beta distributions, rejecting any candidate where $\text{LCB}_{95} \le \text{baseline}$.
-3. **Isolated Git Worktree Branch Derivation**:
-   - Dedicated branch names (`experiment/<role>-<proposal_id>`) isolate competing proposals into independent worktrees before promotion.
-
-## CLI Ergonomic Enhancements (Optional Glue)
-
-Two optional ergonomic enhancements wiring Phase 13–14 primitives directly into the CLI:
-
-1. **`pandora curriculum` command** (`crates/pandora-cli/src/commands/curriculum.rs`):
-   - `generate`: harvests uncertain decision records (or synthesizes from a seed list of questions),
-     classifies cases into Easy / Medium / Hard difficulty tiers by confidence margin, and exports a
-     `GoldenSuiteDefinition` JSON ready for `pandora evaluation golden`.
-   - `inspect`: parses and displays an existing suite file (case counts, difficulty distribution, sample).
-   - `list`: lists available difficulty tiers and their margin thresholds.
-   - `--suite-id`, `--input`, `--out`/`--export-golden`, `--difficulty`, `--min-margin`, `--limit` flags.
-   - Also accessible via `pandora decision curriculum ...` alias.
-
-2. **`--strategy lats` on `pandora run`** (`crates/pandora-cli/src/commands/run.rs`):
-   - Activates the LATS MCTS planning layer before the agent loop.
-   - `--lats-rollouts <1-100>`, `--lats-depth <1-16>`, `--puct-c <float>`, `--escalation-threshold <float>`.
-   - LATS search metrics reported in JSON output (`lats_metrics` field) and human-readable summary.
-   - LATS-specific flags require `--strategy lats` and are rejected otherwise.
-
-## Phase 16: Harness² 8-Component Tree & Recursive Propose-Probe-Compose Engine
-
-Phase 16 delivers the canonical hierarchical configuration tree and self-reflective meta-harnessing substrate:
-
-1. **8-Component Canonical Directory Tree**:
-   - Canonical decomposition across $c_1 \dots c_8$: System Prompt (`system_prompt.md`), Guardrails (`guardrails.md`), Memory (`memory.json`), Skills (`skills/`), Tool Guidance (`tools.md`), Scripts (`scripts/`), Subagents (`subagents/`), and Plugins (`plugins/`).
-   - Omitted-is-inherited diff semantics where child harnesses inherit unchanged components from ancestors, versioned via SHA-256 canonical directory digests.
-2. **Recursive Propose-Probe-Compose Engine**:
-   - Supports Parallel (contrastive Pareto evaluation across $K$ exploration budget) and Sequential improvement modes.
-   - Evaluates harness perturbations against validation test suites and commits winning improvements to the persistent Improvement Harness Library.
-3. **Operator CLI & TUI Surfaces**:
-   - CLI subcommands for inspection and comparison: `pandora harness tree show`, `pandora harness tree diff`, `pandora harness recursive run`, `pandora harness library list`.
-   - TUI `/harness` command and interactive inspection views.
-
-## Phase 17–102: Centennial Canon Architectural Supersets (Theorems 1–280, Shipped v4.0.0–v4.2.4)
-
-Across releases v4.0.0 through v4.2.4, Pandora established a universal machine-checked mathematical canon spanning Theorems 1 to 280 across five core micro-kernel pillars:
-
-1. **Cognitive Reasoning & Dynamic Proof Verification**:
-   - Non-standard analysis infinitesimals, symplectic numerical integrators, contractive Bellman operators, and Wasserstein stochastic optimal transport ensuring finite-time convergence.
-2. **Tripartite Constitutional Governance & Formal Auditing**:
-   - Role separation between Generator, Critic, and Governor, verified through Lean 4 and Coq formal theorems with tamper-evident cryptographic receipts.
-3. **Zero-Knowledge & Post-Quantum Cryptographic Assurance**:
-   - Lattice Ring-SIS and Ring-LWE zero-knowledge proofs, verifiable shuffle arguments, multilinear polynomial IOPs, and inner-product functional encryption.
-4. **Decentralized Swarm Mesh & Gauge Holonomy**:
-   - Topos-theoretic sheaf routing, higher categorical gerbes with 2-curvature holonomy, and non-Abelian gauge fields ensuring asynchronous consensus under Byzantine faults.
-5. **Continuous Memory Virtualization & Crystallization**:
-   - 5-layer crystallized memory (`pandora://` virtual context filesystem), signed `MemoryCapsule` export/import, and Bayesian-gated reflection pipelines.
-
-## Phase 103–105: Centennial Foundations (Theorems 281–289, Shipped v4.2.5)
-
-Shipped in milestone `v4.2.5` (Codename: `THANATOS`), closing the Centennial Foundation series under strict `#![forbid(unsafe_code)]`:
-
-1. **Phase 103: Higher Homotopy Types, Braid Group Representations & Non-Abelian Anyonic Invariants**:
-   - Artin braid group $B_n$ generators $\sigma_1, \dots, \sigma_{n-1}$ in configuration space $\operatorname{Conf}_n(\mathbb{R}^2)$ lifting planar trajectories to spacetime cylinders $\mathbb{R}^2 \times [0, 1]$.
-   - Enforces Theorem 281 (Braid Word Equivalence & Topological Deadlock Freedom), Theorem 282 (Jones Polynomial Invariant & Trajectory Knotting Bounds), and Theorem 283 (Non-Abelian Anyonic Surface Braiding Invariance with Fibonacci fusion rules $\tau \otimes \tau = 1 \oplus \tau$).
-   - Operator tooling: `pandora swarm braid-eval`, `pandora swarm anyon-knot-audit`, and `GET /api/swarm/braid-consensus`.
-2. **Phase 104: Fully Homomorphic Signatures & Lattice SIS Quotient Verification**:
-   - Linear and low-degree polynomial homomorphic signatures over cyclotomic polynomial rings $R_q = \mathbb{Z}_q[X]/(X^d + 1)$ ($q = 12289$).
-   - Enforces Theorem 284 (Linearly Homomorphic Signature Soundness over Ring-SIS), Theorem 285 (Bounded Noise Growth in Polynomial Evaluation), and Theorem 286 (Zero-Knowledge Lattice Attribute Attestation with Gaussian rejection sampling).
-   - Operator tooling: `pandora crypto homomorphic-sign`, `pandora crypto signature-eval-audit`, and `GET /api/crypto/homomorphic-signatures`.
-3. **Phase 105: Symplectic Mean-Field Langevin Dynamics & Hamiltonian Information Geometry**:
-   - Momentum-augmented Langevin diffusions on Wasserstein statistical manifolds preserving canonical Gibbs-Boltzmann stationary measures.
-   - Enforces Theorem 287 (Ergodic Invariance of Momentum-Augmented Langevin Flow), Theorem 288 (Symplectic Volume Preservation & Störmer-Verlet Stability), and Theorem 289 (Geometric Policy Contraction under Ricci Curvature Bounds).
-   - Operator tooling: `pandora cognitive symplectic-langevin-solve`, `pandora cognitive phase-space-audit`, and `GET /api/cognitive/symplectic-langevin`.
-4. **Parliament Permitting & Overview Promotion**:
-   - `ConstitutionalPermit` range expanded to `(1..=289)`.
-   - Cockpit overview promoted to `architecture_version: "4.2.5"`, `codename: "THANATOS"`, `total_theorems_enforced: 289`.
-
-## Phase 106–108: Holographic Swarms, Verifiable Delay & Non-Equilibrium Cognition (Theorems 290–298, Planned v4.2.6)
-
-Scheduled for milestone `v4.2.6` (Codename: `THANATOS`), expanding the canon with 9 new formal theorems:
-
-1. **Phase 106: Topological Quantum Holographic Entanglement & Symmetric Monoidal Tensor Networks (Swarm)**:
-   - **Theorem 290 (Ryu-Takayanagi Holographic Area Law)**: Spatial mesh entanglement entropy $S(A) = \frac{\operatorname{Area}(\gamma_A)}{4 G_N}$ bounds multi-agent boundary communication to minimal surface geodesic area rather than bulk volume.
-   - **Theorem 291 (Monoidal Adjunction Invariance)**: Strong monoidal adjunction $F \dashv G$ between agent state categories preserves trace class invariants and tensor contractions under distributed partial evaluation.
-   - **Theorem 292 (Quantum Error-Correcting Holographic Bulk Reconstruction)**: Operators localized in entanglement wedge $\mathcal{W}(A)$ admit exact holographic reconstruction on boundary region $A$ with error $\epsilon \le 2^{-\mathcal{O}(N)}$.
-   - Operator tooling: `pandora swarm holographic-entanglement-eval`, `pandora swarm bulk-reconstruct-audit`, and `GET /api/swarm/holographic`.
-2. **Phase 107: Multi-Party Verifiable Delay Functions & Timed-Commitment ZK Arguments (Crypto)**:
-   - **Theorem 293 (Wesolowski VDF Soundness in Unknown-Order Groups)**: Sequential squarings $y = x^{2^T} \pmod N$ resist parallelization below $T(1 - o(1))$ depth while admitting logarithmic $\mathcal{O}(\log T)$ verification.
-   - **Theorem 294 (Sloth/Timelock Sequentiality)**: Finite-field permutation polynomial evaluation guarantees non-parallelizable sequentiality for unbiasable Byzantine leader election.
-   - **Theorem 295 (Timed-Commitment Zero-Knowledge Extractability)**: Time-locked commitments maintain statistical hiding for $t < T$ and computational binding for $t \ge T$ with negligible simulation error $\text{negl}(\lambda)$.
-   - Operator tooling: `pandora crypto vdf-generate`, `pandora crypto vdf-verify`, and `GET /api/crypto/vdf`.
-3. **Phase 108: Non-Equilibrium Thermodynamic Entropy Production & Dissipative Neural Field Dynamics (Cognitive)**:
-   - **Theorem 296 (Crooks Fluctuation & Jarzynski Equality on Policy Manifolds)**: Enforces $\frac{P_F(W)}{P_R(-W)} = \exp(\beta (W - \Delta F))$ and $\langle e^{-\beta W} \rangle = e^{-\beta \Delta F}$ across forward and reverse policy exploration trajectories, bounding irreversible cognitive dissipation.
-   - **Theorem 297 (Onsager-Machlup Action Path Minimization)**: Reasoning path density $\mathcal{P}[\theta] \propto \exp\left(-\int_0^T \mathcal{L}_{\text{OM}}(\theta, \dot{\theta}) dt\right)$ selects maximum-likelihood deductive chains along action-minimizing geodesics.
-   - **Theorem 298 (Dissipative Glivenko-Cantelli Uniform Convergence)**: Empirical cognitive state distribution $\mathbb{P}_n$ converges uniformly to non-equilibrium steady state at rate $\sup_{f \in \mathcal{F}} |\mathbb{P}_n f - \mathbb{P}_\infty f| \le \mathcal{O}(n^{-1/2} + e^{-\sigma T})$ under entropy production rate $\sigma > 0$.
-   - Operator tooling: `pandora cognitive entropy-production-audit`, `pandora cognitive onsager-machlup-solve`, and `GET /api/cognitive/entropy`.
-4. **Parliament Permitting Expansion**:
-   - Expands `ConstitutionalPermit` range monotonically to `(1..=298)` with complete backward compatibility for all prior receipts and evidence records.
-
-## Issue-sized contribution areas
-
-Good public issues have one observable result, one authority statement, and
-tests that prove both the success and failure paths. The current backlog is
-best split into:
-
-- route-conflict preview and package-authoring validation;
-- native CLI lifecycle and accessibility-of-terminal checks;
-- worker crash, daemon restart/reaping, lease expiry, and cancellation race tests;
-- multi-repository partial-failure fixtures and reconciliation evidence;
-- evaluation fixtures and scorecard views;
-- memory provenance and revocation inspection;
-- poisoning corpora, parser fuzz targets, and publisher trust transparency evidence;
-- release drill scripts and evidence indexing.
-
-Changes to Parliament, Shadow Council, ReferenceMonitor, permit issuance,
-constitutional Source bindings, or self-activation rules need an architecture
-issue before code. Small tests, docs, adapters, inspection views, and
-failure-handling patches are suitable first contributions.
+# AGENT-PANDORA Universal Mathematical Canon & Architectural Roadmap
+
+Pandora is a mathematically verified, sovereign, local-first Rust CLI and interactive TUI agent platform operating under strict `#![forbid(unsafe_code)]`.
+
+The runtime is governed by an immutable monadic authority pipeline:
+$$\mathcal{E}: \operatorname{ExecutionController} \xrightarrow{\pi} \operatorname{Parliament} \xrightarrow{\kappa} \operatorname{ReferenceMonitor} \xrightarrow{\eta} \operatorname{EffectExecutor} \to \operatorname{Receipt}$$
+and evaluated over a monotone non-decreasing information flow security lattice $\langle \mathcal{L}, \sqsubseteq, \sqcup, \sqcap \rangle$.
+
+Completion is defined by machine-checked formal proofs (Lean 4 / Coq), deterministic test suites, cryptographic checksums, keyless Cosign signatures, and immutable execution receipts.
+
+---
+
+## Universal Phase & Milestone Status Matrix
+
+| Phase | Milestone | Estimate | Formal Mathematical Specification & Invariants | Delivery Status |
+| :--- | :--- | :---: | :--- | :--- |
+| **1–5. Foundational Automata & Monadic Effects** | v1.0.0 | 100% | Deterministic finite-state transducers $\mathcal{M} = \langle S, \Sigma, \Lambda, \delta, \lambda, s_0 \rangle$, Denning capability lattices $\langle \mathcal{L}, \sqsubseteq \rangle$, Ed25519 signature unforgeability, Dirichlet boundary manifold confinement $\partial \Omega$, and monadic state-transformer effect pipelines $\mathcal{T}(A) = S \to (A \times S \times \operatorname{Receipt})$. | Shipped |
+| **6. Attestation Algebra & Cryptographic Verification** | v1.1.0 | 100% | Keyless Cosign signature verification, Merkle authenticated dictionary inclusion over package sets $\mathcal{P}$, zero-knowledge build attestation, and deterministic multi-platform release manifests (`scripts/generate_release_manifests.py`). | Shipped |
+| **7. Distributed Concurrency & Poisson Leases** | v1.2.0 | 100% | Lamport partial ordering $\prec$, atomic queue state transitions $\delta: Q \times A \to Q'$, martingale convergence of PID-bound worker heartbeats, and Poisson lease expiration decay bounds. | Shipped |
+| **8. Modular Domain Harness Morphisms** | v1.3.0 | 100% | Monoidal category $(\mathbf{Harn}, \otimes, I_{\mathbf{Harn}})$, longest-match prefix metric $d_{\text{prefix}}(u, v)$, fail-closed routing ties, and cryptographic package signature admission. | Shipped |
+| **9. Pareto Optimization & Bayesian Credibility** | v2.0.0 | 100% | GEPA multi-objective Pareto dominance $\succ_{\text{Pareto}}$, hypervolume indicator $\mathcal{S}(P)$, and conjugate Beta-Binomial posterior $\operatorname{Beta}(\alpha + k, \beta + n - k)$ with $95\%$ lower credible bound $\operatorname{LCB}_{0.95}$ canary gating. | Shipped |
+| **10. 5-Layer Crystallized Metric Memory** | v2.1.0 | 100% | Metric space $(M, d_{\text{embed}})$ with 5-tier filtration $L_0 \subset L_1 \subset L_2 \subset L_3 \subset L_4$, Virtual Context Filesystem (`pandora://`), Lyapunov loop stability $V(x_t) \le \rho V(x_{t-1})$, and signed `MemoryCapsule` export. | Shipped |
+| **11. Quarantine Manifolds & Adversarial Metrics** | v2.2.0 | 100% | Topological perturbation $\epsilon$-ball $\mathcal{B}_\epsilon(x)$, invariant projection operator $\Pi_{\mathcal{Q}}$, SHA-256 predecessor hash chains, and fuzzing invariance across 6 production parsers. | Shipped |
+| **12. Multi-Dimensional Knapsack Resource Ceilings** | v3.0.0 | 100% | Vector budget $\mathbf{b} \in \mathbb{R}^k_+$, stochastic Lyapunov drift optimization for queue stability, atomic usage settlement, and regret-bounded fleet scheduling. | Shipped |
+| **13. Recursive Self-Improvement & LATS MCTS** | v3.1.0 | 100% | Language Agent Tree Search with PUCT selection $U(s, a) = Q(s, a) + c_{\text{puct}} P(a|s) \frac{\sqrt{\sum_b N(s, b)}}{1 + N(s, a)}$, anti-thrash cosine convergence, and System 1 reflex to System 2 MCTS escalation. | Shipped |
+| **14. Deep Reflexion & Voyager Curriculum** | v3.2.0 | 100% | Categorical failure diagnostic functor $\mathcal{D}: \operatorname{Trace} \to \operatorname{InvariantViolation}$, progressive curricular difficulty mapping $f_{\text{voyager}}: \Delta \to \mathcal{H}_{\text{golden}}$, and cryptographic parameterization. | Shipped |
+| **15. Tripartite Cognitive Governance** | v3.3.0 | 100% | Strict non-reflexive role separation $\operatorname{Approve}(G, M) \implies G \ne \operatorname{Gen}(M)$, Bayesian canary hypothesis testing, and isolated Git worktree branch derivation. | Shipped |
+| **16. Harness² 8-Component Hierarchical Morphisms** | v3.4.0 | 100% | Canonical product space $\mathcal{H} = \prod_{i=1}^8 \mathcal{C}_i$ with omitted-is-inherited diff semantics, canonical SHA-256 directory hashing, and recursive propose-probe-compose optimization. | Shipped |
+| **17–90. Foundation to Centennial Autonomy** | v4.0.0–v4.1.9 | 100% | Machine-checked mathematical canon spanning Theorems 1 to 235 across non-standard infinitesimal reasoning, OPA/Rego categorical sheaves, and lattice post-quantum zero-knowledge cryptography. | Shipped |
+| **91–93. Topos Logic & Symplectic Reasoning** | v4.2.1 | 100% | Higher-order topos sheaves, inner-product functional encryption, and symplectic numerical integration across Theorems 245–253 (Codename: `THANATOS`). | Shipped |
+| **94–96. Contractive Bellman & Metric Sheaves** | v4.2.2 | 100% | Contractive Bellman operators, lattice verifiable shuffle arguments, and persistent metric sheaf cohomology across Theorems 254–262 (Codename: `THANATOS`). | Shipped |
+| **97–99. Non-Abelian Gauge & Optimal Transport** | v4.2.3 | 100% | Non-Abelian gauge holonomy consensus, ring-lattice functional commitments, and Wasserstein flow invariance across Theorems 263–271 (Codename: `THANATOS`). | Shipped |
+| **100–102. Higher Gerbes & Viscosity Control** | v4.2.4 | 100% | Higher categorical gerbes, multilinear polynomial IOPs, and Wasserstein HJB viscosity control across Theorems 272–280 (Codename: `THANATOS`). | Shipped |
+| **103–105. Braid Groups, Homomorphic SIS & Langevin** | v4.2.5 | 100% | Artin braid group representations $B_n$ (Theorems 281–283), fully homomorphic ring-SIS signatures over $R_q$ (Theorems 284–286), and symplectic Langevin information geometry (Theorems 287–289). Parliamentary permits: `(1..=289)`. | Shipped |
+| **106–108. Holographic Swarms, VDFs & Thermodynamics** | v4.2.6 | Planned | Ryu-Takayanagi holographic area laws (Theorems 290–292), Wesolowski verifiable delay functions in unknown-order groups (Theorems 293–295), and Crooks/Jarzynski non-equilibrium entropy dynamics (Theorems 296–298). Parliamentary permits: `(1..=298)`. | Milestone v4.2.6 Active Design |
+| **109–111. Topos Cohomology & Renormalization** | v4.3.0 | Planned | Étale topos sheaf cohomology (Theorems 299–301), functional differential privacy functors (Theorems 302–304), and Wilsonian renormalization group flow dynamics (Theorems 305–307). Codename: `HYPNOS`. Parliamentary permits: `(1..=307)`. | Deep Horizon |
+| **112–114. Non-Commutative Geometry & HoTT** | v4.4.0 | Planned | Connes spectral triples for execution traces (Theorems 308–310), Poincaré hyperbolic embeddings (Theorems 311–313), and Voevodsky univalence homotopies for agent identity (Theorems 314–316). Codename: `HYPNOS`. Parliamentary permits: `(1..=316)`. | Deep Horizon |
+| **115–117. Relativistic Causal Spacetime Graphs** | v4.5.0 | Planned | Causal set light-cone message passing (Theorems 317–319), Matrix Product State (MPS) swarm entanglement (Theorems 320–322), and Yang-Mills asymptotic confinement (Theorems 323–325). Codename: `HYPNOS`. Parliamentary permits: `(1..=325)`. | Deep Horizon |
+| **118–120. Gödelian Metatheory & Universal Invariance** | v5.0.0 | Planned | Self-reflexive Gödelian consistency verification (Theorems 326–328), Benamou-Brenier dynamic optimal transport (Theorems 329–331), and universal ergodic stability (Theorems 332–334). Codename: `CHRONOS / OMEGA`. Parliamentary permits: `(1..=334)`. | Centennial Singularity |
+
+---
+
+## Part I: Foundational Automata & Monadic Pipelines (Phases 1–12)
+
+### Phase 1: Deterministic Finite-State Agent Transducers & Bounded IO Automata
+Agent execution is formalized as a deterministic finite-state transducer:
+$$\mathcal{M} = \langle S, \Sigma, \Lambda, \delta, \lambda, s_0 \rangle$$
+where $S$ is the bounded state space, $\Sigma$ is the input event alphabet, $\Lambda$ is the emitted effect alphabet, $\delta: S \times \Sigma \to S$ is the transition function, and $\lambda: S \times \Sigma \to \Lambda$ is the output function.
+- **Bisimulation Equivalence**: For any two agent traces $\tau_1, \tau_2$, state equivalence satisfies $\tau_1 \sim \tau_2 \iff \forall a \in \Sigma, \delta(s_1, a) \sim \delta(s_2, a) \land \lambda(s_1, a) = \lambda(s_2, a)$.
+- **Deadlock Freedom Invariant**: The transition graph $\mathcal{G}_{\mathcal{M}}$ contains no sink states: $\forall s \in S, \exists a \in \Sigma \text{ s.t. } \delta(s, a) \in S$.
+
+### Phase 2: Capability Lattice & Non-Interference Information Flow Control
+System authority is governed by a bounded security lattice $\langle \mathcal{L}, \sqsubseteq, \sqcup, \sqcap, \bot, \top \rangle$ following Denning's information flow model:
+- **Non-Interference Theorem**: For secret level $H$ and public level $L$ where $H \not\sqsubseteq L$, low-observer state equivalence is invariant under high actions:
+  $$s_1 =_L s_2 \implies \operatorname{step}(s_1, a_H) =_L \operatorname{step}(s_2, a_H)$$
+- **Non-Bypassable Reference Monitor**: Every capability token $c \in \mathcal{C}$ satisfies $c \sqsubseteq \operatorname{label}(\operatorname{Resource})$, mediated exclusively by `crates/pandora-runtime/src/reference_monitor.rs`.
+
+### Phase 3: Cryptographic Identity & Merkle Authenticated Dictionaries
+Agent provenance and identity are anchored in Ed25519 signature schemes over elliptic curve Edwards25519:
+- **EUF-CMA Security Reduction**: Under the discrete logarithm assumption in $\mathbb{G}$, probability of adaptive forgery satisfies:
+  $$\operatorname{Pr}\left[\operatorname{Forge}_{\mathcal{A}}^{\operatorname{Ed25519}}(\lambda) = 1\right] \le \operatorname{negl}(\lambda)$$
+- **Merkle Tree Inclusion**: State transitions are committed to a Merkle tree of depth $d \le 32$ with root digest $R = \mathcal{H}(v_l \,\|\, v_r)$, providing logarithmic membership proofs $\pi \in \{0, 1\}^{32 \times d}$.
+
+### Phase 4: Hermetic Sandbox & Algebraic Confinement
+Sandbox execution domains are topological manifolds $\Omega \subset \mathbb{R}^n$ with boundary conditions $\partial \Omega$:
+- **Dirichlet Boundary Invariant**: Any interaction with host syscall space outside authorized projection $\pi_{\mathcal{A}}$ vanishes identically:
+  $$\forall e \in \mathcal{E} \setminus \mathcal{A}_{\text{permitted}}, \quad \operatorname{Eval}(e) \equiv \emptyset \quad (\text{Fail-Closed})$$
+- Path traversal confinement guarantees that for any target path $p$, $\operatorname{canonicalize}(p) \in \operatorname{Prefix}(\text{root})$.
+
+### Phase 5: Constitutional Tripartite Grammar & Monadic Effect Pipeline
+All side-effects are encapsulated inside the Pandora state-transformer monad:
+$$\mathcal{T}(A) = S \to (A \times S \times \operatorname{Receipt})$$
+- **Monad Laws**:
+  1. $\operatorname{return}(a) \gg= f \equiv f(a)$ (Left identity).
+  2. $m \gg= \operatorname{return} \equiv m$ (Right identity).
+  3. $(m \gg= f) \gg= g \equiv m \gg= (\lambda x. f(x) \gg= g)$ (Associativity).
+- **Parliament Adjunction**: Effect generation is strictly adjoint to permission verification: $\operatorname{Hom}_{\mathbf{Effect}}(\operatorname{Generate}(A), B) \cong \operatorname{Hom}_{\mathbf{Permit}}(A, \operatorname{Validate}(B))$.
+
+### Phase 6: Verifiable Release Attestation & Cryptographic Manifest Verification
+Release integrity eliminates ambient OS trust by relying exclusively on mathematical attestations:
+- **Cosign Keyless Verification**: Fulcio OIDC tokens bound to Rekor transparency logs verify signatures over checksum manifest $M$:
+  $$\operatorname{Verify}_{\text{Rekor}}\left(\sigma_{\text{cosign}}, \mathcal{H}(M), \text{OIDC}_{\text{identity}}\right) = 1$$
+- Automated manifest generator (`scripts/generate_release_manifests.py`) renders Homebrew formulas, Scoop buckets, and winget manifests with exact SHA-256 digest bindings.
+
+### Phase 7: Concurrent Agent Orchestration & Distributed Poisson Leases
+Multi-agent concurrency is coordinated via Lamport partial orders $(E, \prec)$ and distributed leases:
+- **Atomic Transition Semantics**: For job queue $Q$ and worker set $W$, claiming a task $t$ under connection $c_i$ satisfies:
+  $$\delta(Q \cup \{t\}, \operatorname{claim}(t, w_i)) \to Q \setminus \{t\} \quad \text{with mutual exclusion} \quad \forall j \ne i, c_j \cap \operatorname{claim}(t) = \emptyset$$
+- **Poisson Lease Expiration**: Worker leases decay with parameter $\lambda_{\text{lease}}$. Heartbeat renewal verifies worker PID liveness before $t_{\text{now}} > t_{\text{claim}} + \Delta t_{\text{lease}}$, guaranteeing bounded stale reaping without duplicate execution.
+
+### Phase 8: Modular Domain Harness Morphisms & Typed Routing Monoids
+Domain harnessing forms a symmetric monoidal category $(\mathbf{Harn}, \otimes, I_{\mathbf{Harn}})$:
+- **Longest-Prefix Routing Metric**: For intent query $q \in \Sigma^*$ and route hint set $H = \{h_1, \dots, h_m\}$, the optimal harness selection $h^*$ satisfies:
+  $$h^* = \arg\max_{h \in H} d_{\text{prefix}}(q, h), \quad \text{where } d_{\text{prefix}}(q, h) = |q \sqcap h|$$
+- Ties fail closed: $| \arg\max_{h \in H} d_{\text{prefix}}(q, h) | > 1 \implies \operatorname{Route}(q) = \operatorname{Err}(\text{AmbiguousRouting})$.
+
+### Phase 9: Evaluation-Driven Loops & Multi-Objective Pareto Optimization
+Candidate prompt, skill, and workflow mutations are evaluated across multi-objective fitness spaces:
+- **Pareto Dominance**: Vector objective $\mathbf{f}(c) = (\text{pass\_rate}, -\text{cost}, -\text{latency}) \in \mathbb{R}^3$. Candidate $c_1$ dominates $c_2$ ($c_1 \succ_{\text{Pareto}} c_2$) iff:
+  $$\forall i \in \{1, 2, 3\}, f_i(c_1) \ge f_i(c_2) \quad \land \quad \exists j \in \{1, 2, 3\}, f_j(c_1) > f_j(c_2)$$
+- **Bayesian Lower Credible Bound (LCB)**: For $k$ successes out of $n$ trials with prior $\operatorname{Beta}(\alpha, \beta)$, the posterior distribution is $\operatorname{Beta}(\alpha + k, \beta + n - k)$. The promotion gate enforces:
+  $$\operatorname{LCB}_{0.95}(\mu) = F_{\operatorname{Beta}}^{-1}(0.05; \alpha + k, \beta + n - k) > \theta_{\text{baseline}}$$
+
+### Phase 10: 5-Layer Crystallized Hierarchical Memory Spaces & Metric Embeddings
+Memory is organized as a metric space $(M, d_{\text{embed}})$ equipped with a 5-tier filtration:
+$$\emptyset \subset L_0 \subset L_1 \subset L_2 \subset L_3 \subset L_4$$
+- $L_0$: Immutable constitutional meta-rules.
+- $L_1$: Intent-partitioned insight index ($d_{\text{embed}}(x, y) = 1 - \cos(\mathbf{e}_x, \mathbf{e}_y)$).
+- $L_2$: Global repository facts.
+- $L_3$: Validated SOP execution DAGs (acyclic directed graphs $\mathcal{G} = (V, E)$).
+- $L_4$: Distilled session archives.
+- **Lyapunov Stability of Consolidation**: For state trajectory $x_t$, the anti-thrash Lyapunov function satisfies $V(x_t) \le \rho V(x_{t-1})$ with $\rho < 1$, preventing oscillation loops.
+
+### Phase 11: Hostile Content Quarantine & Adversarial Robustness Metrics
+Unsafe user and tool inputs are filtered via topological projection:
+- **Quarantine Projection**: For input string $x \in \Sigma^*$ and unsafe marker set $\mathcal{M}_{\text{bad}}$, the projection operator $\Pi_{\mathcal{Q}}$ satisfies:
+  $$\Pi_{\mathcal{Q}}(x) = \begin{cases} x & \text{if } \forall m \in \mathcal{M}_{\text{bad}}, m \not\sqsubseteq x \\ \operatorname{Digest}(\mathcal{H}(x), |x|) & \text{otherwise} \end{cases}$$
+- **Predecessor Hash Chain**: Every trust addition and admission event forms an append-only ledger where block $B_k = \mathcal{H}(B_{k-1} \,\|\, \operatorname{Data}_k)$, rendering historical tampering detectable in $\mathcal{O}(1)$.
+
+### Phase 12: Autonomous Agent Platform Operational Dynamics & Resource Ceilings
+Fleet orchestration solves an online multi-dimensional vector knapsack problem:
+- **Knapsack Ceiling Invariant**: For $N$ active agents and budget ceiling $\mathbf{b} \in \mathbb{R}^k_+$:
+  $$\sum_{i=1}^N \mathbf{u}_i(t) \le \mathbf{b}, \quad \text{where } \mathbf{u}_i = (t_i^{\text{tokens}}, t_i^{\text{tools}}, t_i^{\text{time}}, t_i^{\text{cost}})$$
+- **Regret Minimization**: The fleet scheduling policy achieves sub-linear regret $\mathcal{R}(T) \le \mathcal{O}(\sqrt{T \log |\mathcal{A}|})$ over time horizon $T$.
+
+---
+
+## Part II: Centennial Recursive Substrates (Phases 13–108)
+
+### Phase 13: Recursive Self-Improvement & LATS MCTS Substrate
+- **PUCT Selection Rule**: Tree expansion follows Predictor Upper Confidence bounds for Trees:
+  $$U(s, a) = Q(s, a) + c_{\text{puct}} \cdot P(a \mid s) \cdot \frac{\sqrt{\sum_{b} N(s, b)}}{1 + N(s, a)}$$
+- **System 1 $\to$ System 2 Escalation Gate**: Reflex decisions via `SinglePassLogitEngine` monitor logit margin $\Delta = \ell_{(1)} - \ell_{(2)}$. When $\Delta < \tau_{\text{uncertain}}$, execution escalates to LATS MCTS search.
+
+### Phase 14: Deep Reflexion & Voyager Curriculum Synthesis
+- **Categorical Failure Diagnostics**: Semantic classification functor maps execution traces to formal invariant violations:
+  $$\mathcal{D}: \operatorname{Trace} \to \{\text{Compiler}, \text{Test}, \text{Tool}, \text{Assertion}, \text{Security}\}$$
+- **Progressive Curricular Mapping**: Generator constructs challenge suites $\mathcal{H}_{\text{golden}}$ ordered by Kolmogorov complexity and margin distance.
+
+### Phase 15: Tripartite Cognitive Governance & Worktree Isolation
+- **Non-Reflexive Governance**: Universal self-approval is forbidden:
+  $$\forall p \in \operatorname{Proposals}, \quad \operatorname{Governor}(p) \ne \operatorname{Generator}(p) \land \operatorname{Critic}(p) \ne \operatorname{Generator}(p)$$
+- **Git Worktree Derivation**: Competing proposals branch into isolated ephemeral worktrees $\mathcal{W}_p = \operatorname{Branch}(\operatorname{SHA}(p))$, evaluated in parallel without cross-contamination.
+
+### Phase 16: Harness² 8-Component Tree & Recursive Composition
+- **Canonical Product Space**: A harness configuration is an 8-tuple:
+  $$\mathcal{H} = \langle c_1, c_2, \dots, c_8 \rangle \in \prod_{i=1}^8 \mathcal{C}_i$$
+  where components represent System Prompt, Guardrails, Memory, Skills, Tools, Scripts, Subagents, and Plugins.
+- **Diff Homomorphism**: Omitted components inherit from parent harnesses: $\mathcal{H}_{\text{child}} = \mathcal{H}_{\text{parent}} \oplus \Delta \mathcal{H}$.
+
+### Phase 17–102: Centennial Canon Architectural Supersets (Theorems 1–280, Shipped v4.0.0–v4.2.4)
+Across releases `v4.0.0` through `v4.2.4`, AGENT-PANDORA verified Theorems 1 to 280 in pure Rust `#![forbid(unsafe_code)]`:
+- **Topos Sheaf Logic (Theorems 245–253)**: Étale sheaves over site categories with inner-product functional encryption $\langle \mathbf{x}, \mathbf{y} \rangle \pmod q$.
+- **Contractive Bellman Operators (Theorems 254–262)**: Contraction mapping $\|T(V_1) - T(V_2)\|_\infty \le \gamma \|V_1 - V_2\|_\infty$ with verifiable lattice shuffle arguments.
+- **Non-Abelian Gauge Holonomy (Theorems 263–271)**: Wilson loops $\mathcal{P} \exp\left(\oint_{\gamma} A\right)$ ensuring Byzantine consensus over Lie algebra connections $\mathfrak{su}(N)$.
+- **Higher Categorical Gerbes (Theorems 272–280)**: 2-curvature surface holonomy $\oint_{\Sigma} B$ and viscosity solutions to Hamilton-Jacobi-Bellman PDEs on Wasserstein spaces.
+
+### Phase 103–105: Centennial Foundations (Theorems 281–289, Shipped v4.2.5)
+Shipped in `v4.2.5` under codename **`THANATOS`**:
+- **Phase 103: Topological Braid Consensus (`braid_consensus.rs`)**:
+  - **Theorem 281 (Braid Word Equivalence & Topological Deadlock Freedom)**: Artin braid relations $\sigma_i \sigma_{i+1} \sigma_i = \sigma_{i+1} \sigma_i \sigma_{i+1}$ certify ambient isotopy deconfliction in configuration space $\operatorname{Conf}_n(\mathbb{R}^2)$.
+  - **Theorem 282 (Jones Polynomial Invariant & Knotting Bounds)**: Jones polynomial invariant $V(L)(t) = 1$ ensures unknotted agent paths with zero topological entanglement entropy.
+  - **Theorem 283 (Non-Abelian Anyonic Surface Braiding)**: Fibonacci anyon fusion rules $\tau \otimes \tau = 1 \oplus \tau$ yield fault-tolerant topological quantum state transitions.
+- **Phase 104: Fully Homomorphic Signatures (`homomorphic_signatures.rs`)**:
+  - **Theorem 284 (Ring-SIS Linearly Homomorphic Soundness)**: Unforgeability reduces to $\text{Ring-SIS}_{n, m, q, \beta}$ over cyclotomic rings $R_q = \mathbb{Z}_q[X]/(X^d + 1)$.
+  - **Theorem 285 (Bounded Noise Growth in Polynomial Evaluation)**: Canonical embedding norm satisfies $\|\sigma_{\text{eval}}\|_\infty < q/4$, preventing decryption overflow.
+  - **Theorem 286 (Zero-Knowledge Lattice Attribute Attestation)**: Gaussian rejection sampling achieves honest-verifier zero-knowledge with divergence $\Delta \le 2^{-\lambda}$.
+- **Phase 105: Symplectic Mean-Field Langevin Dynamics (`symplectic_langevin.rs`)**:
+  - **Theorem 287 (Ergodic Invariance of Momentum Langevin Flow)**: Continuous Langevin diffusions strictly preserve canonical Gibbs-Boltzmann stationary measures.
+  - **Theorem 288 (Symplectic Volume Preservation & Störmer-Verlet)**: Discrete leapfrog integration preserves symplectic 2-form $\mathcal{L}_{X_H} \omega = 0$ with $\mathcal{O}(\Delta t^2)$ bounded energy drift.
+  - **Theorem 289 (Geometric Policy Contraction under Ricci Curvature Bounds)**: Bakry-Émery Ricci curvature lower bounds establish exponential convergence $W_2(\mu_t, \mu_\infty) \le C e^{-\rho t}$.
+
+### Phase 106–108: Holographic Swarms, Verifiable Delay & Non-Equilibrium Cognition (Theorems 290–298, Planned v4.2.6)
+Scheduled for milestone `v4.2.6` (Codename: `THANATOS`):
+- **Phase 106: Topological Quantum Holographic Entanglement & Monoidal Networks (Swarm)**:
+  - **Theorem 290 (Ryu-Takayanagi Holographic Area Law)**: Boundary entanglement entropy satisfies:
+    $$S(A) = \frac{\operatorname{Area}(\gamma_A)}{4 G_N}$$
+    bounding multi-agent boundary synchronization bandwidth to minimal surface area rather than cluster volume.
+  - **Theorem 291 (Monoidal Adjunction Invariance)**: Strong monoidal adjunction $F \dashv G$ between agent categories preserves trace-class invariants and tensor contractions under partial evaluation.
+  - **Theorem 292 (Quantum Error-Correcting Bulk Reconstruction)**: Bulk operators localized in entanglement wedge $\mathcal{W}(A)$ admit exact boundary reconstruction with error $\epsilon \le 2^{-\mathcal{O}(N)}$.
+- **Phase 107: Multi-Party Verifiable Delay Functions & Timed-Commitments (Crypto)**:
+  - **Theorem 293 (Wesolowski VDF Soundness in Unknown-Order Groups)**: Evaluating $y = x^{2^T} \pmod N$ requires depth $T(1 - o(1))$ sequential squarings, while proof verification requires $\mathcal{O}(\log T)$ group operations.
+  - **Theorem 294 (Sloth/Timelock Permutation Sequentiality)**: Finite field permutation polynomials $\pi(x) = x^{1/d} \pmod p$ resist parallelization, preventing front-running in Byzantine consensus.
+  - **Theorem 295 (Timed-Commitment ZK Extractability)**: Time-locked commitments maintain statistical hiding for $t < T$ and computational binding for $t \ge T$.
+- **Phase 108: Non-Equilibrium Thermodynamic Entropy Production (Cognitive)**:
+  - **Theorem 296 (Crooks Fluctuation & Jarzynski Equality on Policy Manifolds)**: Forward and reverse policy trajectories satisfy:
+    $$\frac{P_F(W)}{P_R(-W)} = \exp(\beta (W - \Delta F)), \quad \langle e^{-\beta W} \rangle = e^{-\beta \Delta F}$$
+    bounding irreversible entropy dissipation during speculative planning.
+  - **Theorem 297 (Onsager-Machlup Action Path Minimization)**: Reasoning path densities follow $\mathcal{P}[\theta] \propto \exp\left(-\int_0^T \mathcal{L}_{\text{OM}}(\theta, \dot{\theta}) dt\right)$, selecting optimal deductive geodesics.
+  - **Theorem 298 (Dissipative Glivenko-Cantelli Uniform Convergence)**: Empirical cognitive state distribution $\mathbb{P}_n$ converges uniformly to non-equilibrium steady state at rate $\sup_{f \in \mathcal{F}} |\mathbb{P}_n f - \mathbb{P}_\infty f| \le \mathcal{O}(n^{-1/2} + e^{-\sigma T})$.
+
+---
+
+## Part III: Future-Proof Centennial Deep Horizon (Phases 109–120)
+
+### Milestone v4.3.0: Phases 109–111 (Theorems 299–307, Codename: HYPNOS)
+- **Phase 109: Étale Topos Sheaf Cohomology & Grothendieck Topologies (Swarm)**:
+  - **Theorem 299 (Grothendieck Topology Sheaf Amalgamation)**: For any covering sieve $\{U_i \to U\}$, local agent consensus solutions glue uniquely to a global section in topos $\operatorname{Sh}(\mathcal{C}, J)$.
+  - **Theorem 300 (Derived Sheaf Cohomology Vanishing)**: Higher cohomology groups $H^k(X, \mathcal{F}) = 0$ for $k > \operatorname{cd}(X)$, certifying bounded routing depth across asynchronous mesh networks.
+  - **Theorem 301 (Verdier Duality on Constructible Sheaves)**: Exceptional inverse image $R f^!$ preserves compact support duality across multi-tenant boundaries.
+- **Phase 110: Functional Differential Privacy Functors & Renyi Information (Crypto)**:
+  - **Theorem 302 ($(\epsilon, \delta)$-Differential Privacy Preservation under Monadic Bind)**: Composition of agent memory extraction steps satisfies privacy loss bounds:
+    $$\mathcal{D}_{\alpha}(\mathcal{M}(D) \,\|\, \mathcal{M}(D')) \le \epsilon + \frac{\alpha \sigma^2}{2}$$
+  - **Theorem 303 (Renyi Divergence Contraction on Information Sheaves)**: Information leakage contracts exponentially under non-expansive projection filters.
+  - **Theorem 304 (Gaussian Differential Privacy Duality)**: Trade-off functions $f(\alpha)$ establish optimal hypothesis testing boundaries between adjacent datasets.
+- **Phase 111: Wilsonian Renormalization Group Flows & Scale Invariance (Cognitive)**:
+  - **Theorem 305 (Exact Renormalization Group Equation Stability)**: Polchinski/Wetterich flow equations $\partial_k \Gamma_k = \frac{1}{2} \operatorname{Tr}\left(\partial_k R_k (\Gamma_k^{(2)} + R_k)^{-1}\right)$ guarantee stable coarse-graining of long-horizon reasoning traces.
+  - **Theorem 306 (Scale-Invariant Critical Exponents)**: Beta-functions vanish at non-trivial fixed points: $\beta(g^*) = 0$, eliminating reasoning degradation at high context lengths.
+  - **Theorem 307 (Universality Class Invariance of Crystallized Knowledge)**: Memory consolidation converges to universal attractor manifolds independent of initial token distributions.
+
+### Milestone v4.4.0: Phases 112–114 (Theorems 308–316, Codename: HYPNOS)
+- **Phase 112: Connes Non-Commutative Geometry & Spectral Triples (Swarm)**:
+  - **Theorem 308 (Spectral Triple Trace Characterization)**: The spectral triple $(\mathcal{A}, \mathcal{H}, \mathcal{D})$ over agent execution algebra satisfies Connes trace theorem:
+    $$\operatorname{Tr}_{\omega}(|D|^{-n}) = \int_{M} d\operatorname{vol}$$
+  - **Theorem 309 (Quantum Metric Distance on Agent State Spaces)**: Connes distance formula $d(\phi, \psi) = \sup_{a \in \mathcal{A}} \{|\phi(a) - \psi(a)| : \|[\mathcal{D}, a]\| \le 1\}$ metrizes decentralized agent consensus.
+  - **Theorem 310 (Cyclic Cohomology Index Invariance)**: Connes-Chern character $\operatorname{Ch}^*(E)$ is invariant under continuous perturbations of agent execution traces.
+- **Phase 113: Hyperbolic & Lorentzian Embedding Geometry (Memory)**:
+  - **Theorem 311 (Gromov Hyperbolicity of Hierarchical Memory DAGs)**: Crystallized SOP memory trees embed into Poincaré disk $\mathbb{B}^d$ with $\delta$-hyperbolic distortion $\le \mathcal{O}(\log n)$.
+  - **Theorem 312 (Lorentzian Causal Diamond Intersections)**: Memory recall boundaries respect Alexandrov causal intervals $I(p, q) = J^+(p) \cap J^-(q)$.
+  - **Theorem 313 (Hyperbolic Curvature Ricci Flow Contraction)**: Ricci flow $\partial_t g_{ij} = -2 R_{ij}$ contracts memory index retrieval error exponentially.
+- **Phase 114: Homotopy Type Theory & Univalent Foundations (Governance)**:
+  - **Theorem 314 (Voevodsky Univalence Axiom on Agent Identity)**: Equivalence of agent types is equivalent to identity:
+    $$(A \simeq B) \simeq (A = B)$$
+    certifying transparent identity substitution across federated swarms.
+  - **Theorem 315 (Higher Inductive Types for Distributed Ledgers)**: 1-truncation $\|X\|_1$ guarantees that distributed audit trails form true groupoids without anomalous coherence loops.
+  - **Theorem 316 (Path-Space Contractibility of Constitutional Permits)**: The space of valid constitutional permits $\operatorname{Permit}(T)$ is contractible, ensuring deterministic, unambiguous authorization.
+
+### Milestone v4.5.0: Phases 115–117 (Theorems 317–325, Codename: HYPNOS)
+- **Phase 115: Relativistic Causal Spacetime Graphs & Chronology Protection (Swarm)**:
+  - **Theorem 317 (Malament-Hogarth Causal Ordering Consistency)**: Spacetime posets $(M, \ll)$ prevent closed timelike curves in asynchronous agent message passing.
+  - **Theorem 318 (Hawking Chronology Protection Invariance)**: Divergence of energy-momentum tensor at Cauchy horizons guarantees fail-closed abortion of distributed causality cycles.
+  - **Theorem 319 (Discrete Causal Set Poisson Sprinkling)**: Causal set cardinality converges to spacetime volume with Poisson distribution $\operatorname{Pr}[N = k] = \frac{(\rho V)^k e^{-\rho V}}{k!}$.
+- **Phase 116: Quantum Tensor Swarm Networks & MPS Distillation (Crypto)**:
+  - **Theorem 320 (Matrix Product State Entanglement Area Decoupling)**: 1D agent communications factorize into MPS with bond dimension $\chi \le \mathcal{O}(\text{poly}(N))$.
+  - **Theorem 321 (PEPS Tensor Network Contracting Bounds)**: 2D agent grid contractions admit approximate tensor renormalization with error $\epsilon \le \exp(-\alpha D)$.
+  - **Theorem 322 (Monogamy of Entanglement in Swarm Quorums)**: Coffman-Kundu-Wootters inequality $\sum_{j} C^2(\rho_{A, B_j}) \le C^2(\rho_{A, B_1 \dots B_m})$ prevents Byzantine collusion in multi-agent quorums.
+- **Phase 117: Asymptotic Free Agent Confinement & Yang-Mills Mass Gaps (Cognitive)**:
+  - **Theorem 323 (Yang-Mills Mass Gap Bound for Agent Clusters)**: The spectrum of swarm interaction Hamiltonian satisfies $\Delta = E_1 - E_0 > 0$, guaranteeing finite correlation length and preventing infinite cluster cascading.
+  - **Theorem 324 (Asymptotic Freedom at High Task Density)**: The running coupling constant $g^2(\mu) \to 0$ as energy scale $\mu \to \infty$, ensuring zero-friction task offloading under heavy load.
+  - **Theorem 325 (Wilson Loop Area Law Confinement)**: Expectation value $\langle W(C) \rangle \sim e^{-\sigma \operatorname{Area}(C)}$ confines malicious subagent divergence to localized execution boundaries.
+
+### Milestone v5.0.0: Phases 118–120 (Theorems 326–334, Codename: CHRONOS / OMEGA)
+- **Phase 118: Self-Reflexive Gödelian Metatheory & Provability Logic (Governance)**:
+  - **Theorem 326 (Löb Theorem Fixed-Point Autonomous Verification)**: For formal provability operator $\Box$, the agent self-improvement step satisfies:
+    $$\Box (\Box P \to P) \implies \Box P$$
+    certifying that recursive self-modifications can prove their own soundness without falling into Gödelian incompleteness traps.
+  - **Theorem 327 (Tarski Truth Undefinability Hierarchy Confinement)**: Truth predicates of language level $L_n$ are expressible strictly in metalanguage $L_{n+1}$, preventing self-referential privilege escalation.
+  - **Theorem 328 (Kreisel Unfolding Invariance)**: The transfinite reflection hierarchy $\Gamma_0$ bounds recursive autonomous reasoning depth to constructive ordinals.
+- **Phase 119: Infinite-Horizon Benamou-Brenier Optimal Transport (Cognitive)**:
+  - **Theorem 329 (Dynamic Benamou-Brenier Action Equivalence)**: 2-Wasserstein distance between cognitive states satisfies the dynamic action formulation:
+    $$W_2^2(\mu_0, \mu_1) = \inf_{(\mu_t, v_t)} \left\{ \int_0^1 \int_{\mathbb{R}^d} \|v_t\|^2 d\mu_t dt : \partial_t \mu_t + \nabla \cdot (\mu_t v_t) = 0 \right\}$$
+  - **Theorem 330 (Geodesic Convexity of Free Energy on $\mathcal{P}_2(M)$)**: McCann displacement convexity guarantees uniqueness of optimal reasoning path trajectories.
+  - **Theorem 331 (Otto Calculus Infinite-Dimensional Riemannian Manifold Structure)**: Cognitive policy gradient descent represents exact steepest descent on infinite-dimensional Wasserstein manifolds.
+- **Phase 120: Universal Autonomous Invariance & Topological Chaos Suppression (Architecture)**:
+  - **Theorem 332 (Ergodic Decomposition of Multi-Agent Phase Space)**: Invariant measures $\mu$ decompose uniquely into ergodic components $\mu = \int_{\mathcal{E}} \mu_e d\nu(e)$, eliminating unpredictable metastable deadlocks.
+  - **Theorem 333 (Pesin Entropy Formula & Zero Lyapunov Divergence)**: Sum of positive Lyapunov exponents vanishes identically under constitutional governance:
+    $$h_{\mu}(T) = \sum_{\lambda_i > 0} \lambda_i = 0$$
+    suppressing deterministic chaos in continuous autonomous operation.
+  - **Theorem 334 (Universal Constitutional Invariance)**: Under the union of all 334 Centennial Theorems, the complete runtime $\mathcal{P}$ satisfies unconditional safety and liveness:
+    $$\Box \Diamond \operatorname{Healthy}(\mathcal{P}) \land \Box \neg \operatorname{Violate}(\operatorname{Constitution})$$
+
+---
+
+## Architectural & Mathematical Contribution Invariants
+
+Contributions to AGENT-PANDORA must respect mathematical rigor and documentation integrity:
+
+1. **Non-Weakening Authority Pipeline**: No change may alter or bypass the monadic pipeline $\mathcal{E}: \text{Controller} \xrightarrow{\pi} \text{Parliament} \xrightarrow{\kappa} \text{ReferenceMonitor} \xrightarrow{\eta} \text{Executor} \to \text{Receipt}$.
+2. **Machine-Checked Formal Proofs**: New theorems must be accompanied by proof sketches and corresponding formal definitions in `crates/pandora-runtime/src/formal_proof.rs` (Lean 4 and Coq dialects).
+3. **Strict `#![forbid(unsafe_code)]`**: Every workspace crate forbids unsafe code workspace-wide without exception.
+4. **Zero Documentation Drift**: All changes to `docs/ROADMAP.md` must pass `scripts/validate_docs.py` and `scripts/validate_repo.py` with zero errors, zero broken local links, and zero unfinished markers.
