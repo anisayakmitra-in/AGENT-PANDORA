@@ -183,6 +183,11 @@ impl CryptoSubsystem {
         crate::homomorphic_signatures::HomomorphicSignatureEngine::default()
     }
 
+    /// Access the Multi-Party Verifiable Delay Functions & Timed-Commitment ZK Arguments engine (Theorems 293–295).
+    pub fn vdf_timelock(&self) -> crate::vdf_timelock::VdfTimelockEngine {
+        crate::vdf_timelock::VdfTimelockEngine::default()
+    }
+
     /// Returns high-level operational status of the Crypto Subsystem.
     pub fn status(&self) -> CryptoSubsystemStatus {
         let mpc_rep = self.mpc.audit(133742, 3, 5);
@@ -200,7 +205,7 @@ impl CryptoSubsystem {
                 132, 133, 140, 141, 142, 149, 150, 151, 158, 159, 160, 167, 168, 169, 176, 177,
                 178, 185, 186, 187, 194, 195, 196, 203, 204, 205, 212, 213, 214, 221, 222, 223,
                 230, 231, 232, 239, 240, 241, 248, 249, 250, 257, 258, 259, 266, 267, 268, 275,
-                276, 277, 284, 285, 286,
+                276, 277, 284, 285, 286, 293, 294, 295,
             ],
         }
     }

@@ -354,8 +354,8 @@ fn test_cockpit_web_phase97_98_99_endpoints_and_overview() {
     // 4. Test /api/cockpit/overview
     let (status, overview_json) = query_http(port, "/api/cockpit/overview");
     assert_eq!(status, 200);
-    assert_eq!(overview_json["architecture_version"], "4.2.5");
-    assert_eq!(overview_json["total_theorems_enforced"], 289);
+    assert_eq!(overview_json["architecture_version"], "4.2.6");
+    assert_eq!(overview_json["total_theorems_enforced"], 298);
 
     shutdown_handle.store(true, Ordering::SeqCst);
     let _ = server_thread.join();
@@ -367,11 +367,11 @@ fn test_formal_proof_centennial_suite_v423_theorems() {
 
     let lean_rep = engine.verify_centennial_suite(ProofDialect::Lean4);
     assert!(lean_rep.all_proofs_valid);
-    assert_eq!(lean_rep.total_centennial_theorems, 289);
+    assert_eq!(lean_rep.total_centennial_theorems, 298);
 
     let coq_rep = engine.verify_centennial_suite(ProofDialect::Coq);
     assert!(coq_rep.all_proofs_valid);
-    assert_eq!(coq_rep.total_centennial_theorems, 289);
+    assert_eq!(coq_rep.total_centennial_theorems, 298);
 
     // Verify Theorem 263 (Non-Abelian Gauge Holonomy)
     let p263 = engine.export_proof(263, ProofDialect::Lean4);
@@ -413,6 +413,6 @@ fn test_subsystems_v423_and_governance() {
     assert!(cog_status.theorems_enforced.contains(&271));
 
     let overview = OlympusSystemOverview::inspect();
-    assert_eq!(overview.architecture_version, "4.2.5");
-    assert_eq!(overview.total_theorems_enforced, 289);
+    assert_eq!(overview.architecture_version, "4.2.6");
+    assert_eq!(overview.total_theorems_enforced, 298);
 }

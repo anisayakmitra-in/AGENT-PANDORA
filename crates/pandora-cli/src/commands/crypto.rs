@@ -67,8 +67,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "amortized-iop-audit" => amortized_iop_audit(&args[1..]),
         "homomorphic-sign" => homomorphic_sign(&args[1..]),
         "signature-eval-audit" => signature_eval_audit(&args[1..]),
+        "vdf-generate" => vdf_generate(&args[1..]),
+        "vdf-timelock-audit" => vdf_timelock_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit', 'ipfe-eval', 'multi-authority-audit', 'shuffle-prove', 'permutation-audit', 'functional-commit-eval', 'linear-opening-audit', 'sumcheck-prove', 'amortized-iop-audit', 'homomorphic-sign', 'signature-eval-audit'"
+            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit', 'ipfe-eval', 'multi-authority-audit', 'shuffle-prove', 'permutation-audit', 'functional-commit-eval', 'linear-opening-audit', 'sumcheck-prove', 'amortized-iop-audit', 'homomorphic-sign', 'signature-eval-audit', 'vdf-generate', 'vdf-timelock-audit'"
         ))),
     }
 }
@@ -2115,6 +2117,69 @@ fn signature_eval_audit(args: &[String]) -> Result<CommandResult, CliError> {
             "zk_attestation": zk_rep,
             "theorems": [285, 286]
         }),
+        display,
+    ))
+}
+
+fn vdf_generate(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(args, &["delay", "config", "data-dir", "workspace", "json"])?;
+    let delay = parsed
+        .value("delay")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(1024);
+    let rep =
+        pandora_runtime::vdf_timelock::VdfTimelockEngine::default().evaluate_wesolowski_vdf(delay);
+    let display = format!(
+        "Wesolowski VDF Evaluation:\n  Delay T: {}\n  Verification Ops: {}\n  Theorem 293 Verified: {}",
+        rep.delay_parameter_t, rep.verification_ops, rep.theorem_293_vdf_soundness_verified
+    );
+    Ok(success(
+        "crypto vdf-generate",
+        json!({ "wesolowski_vdf": rep, "theorems": [293] }),
+        display,
+    ))
+}
+
+fn vdf_timelock_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "workers",
+            "steps",
+            "lock-duration",
+            "elapsed",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let workers = parsed
+        .value("workers")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(16);
+    let steps = parsed
+        .value("steps")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(64);
+    let lock_t = parsed
+        .value("lock-duration")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(100);
+    let elapsed = parsed
+        .value("elapsed")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(100);
+    let engine = pandora_runtime::vdf_timelock::VdfTimelockEngine::default();
+    let sloth = engine.audit_sloth_timelock(workers, steps);
+    let zk = engine.audit_timed_commitment(lock_t, elapsed);
+    let display = format!(
+        "Sloth Sequentiality & Timed-Commitment ZK Audit:\n  Sequentiality Verified: {}\n  ZK Extractable: {}",
+        sloth.theorem_294_sequentiality_verified, zk.theorem_295_zk_extractable
+    );
+    Ok(success(
+        "crypto vdf-timelock-audit",
+        json!({ "sloth_timelock": sloth, "timed_commitment": zk, "theorems": [294, 295] }),
         display,
     ))
 }

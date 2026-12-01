@@ -15,8 +15,8 @@ recommended install targets.
 
 The canonical published prerelease tags for this line are `v2.0.0-alpha.1`
 through `v2.0.0-alpha.6`, followed by `v2.0.0-beta.1` through `v2.0.0-beta.10`,
-and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, `v4.2.3`, `v4.2.4`, and `v4.2.5`. The active release identity
-is `v4.2.5`.
+and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, `v4.2.3`, `v4.2.4`, `v4.2.5`, and `v4.2.6`. The active release identity
+is `v4.2.6`.
 
 ## Source-bound release scope
 
@@ -32,6 +32,16 @@ other value.
 Release-candidate and stable use the same `cli-only` boundary as alpha and beta.
 No release channel requires a platform signature: binaries are not
 Authenticode- or codesign-signed and are not notarized.
+
+
+## v4.2.6
+
+This release delivers Centennial Phases 106–108 of the architectural roadmap under codename **THANATOS**:
+- **Phase 106: Topological Quantum Holographic Entanglement & Symmetric Monoidal Tensor Networks** (`holographic_swarm.rs`, Theorems 290–292, Ryu-Takayanagi holographic area law, monoidal adjunction invariance, QEC bulk reconstruction, CLI `pandora swarm holographic-entanglement-eval|bulk-reconstruct-audit`, REST `/api/swarm/holographic`).
+- **Phase 107: Multi-Party Verifiable Delay Functions & Timed-Commitment ZK Arguments** (`vdf_timelock.rs`, Theorems 293–295, Wesolowski VDF soundness, Sloth/Timelock sequentiality, timed-commitment ZK extractability, CLI `pandora crypto vdf-generate|vdf-timelock-audit`, REST `/api/crypto/vdf`).
+- **Phase 108: Non-Equilibrium Thermodynamic Entropy Production** (`thermodynamic_entropy.rs`, Theorems 296–298, Crooks fluctuation & Jarzynski equality, Onsager-Machlup action minimization, dissipative Glivenko-Cantelli uniform convergence, CLI `pandora cognitive entropy-production-audit|onsager-machlup-solve`, REST `/api/cognitive/entropy`).
+- **Tripartite Governance & Centennial Suite**: Expanded constitutional permits to `(1..=298)`, updated Parliament assertions to 298 theorems, and machine-checked Lean 4 & Coq formal proofs for Theorems 290, 293, 296.
+- **Cockpit Web Micro-Server REST Endpoints**: Added `/api/swarm/holographic`, `/api/crypto/vdf`, `/api/cognitive/entropy`, and updated `/api/cockpit/overview` (`architecture_version: "4.2.6"`, `codename: "THANATOS"`, `total_theorems_enforced: 298`).
 
 
 ## v4.2.5

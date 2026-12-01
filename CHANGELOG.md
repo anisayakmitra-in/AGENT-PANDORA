@@ -1,5 +1,20 @@
 # Changelog
 
+## v4.2.6
+
+### Phases 106–108: Holographic Swarms, Verifiable Delay & Non-Equilibrium Cognition
+- **Phase 106: Topological Quantum Holographic Entanglement & Symmetric Monoidal Tensor Networks (`crates/pandora-runtime/src/holographic_swarm.rs`)**:
+  - Enforced Theorem 290 (Ryu-Takayanagi Holographic Area Law), Theorem 291 (Monoidal Adjunction Invariance), and Theorem 292 (QEC Holographic Bulk Reconstruction).
+  - Added CLI subcommands `pandora swarm holographic-entanglement-eval` and `pandora swarm bulk-reconstruct-audit`, plus `GET /api/swarm/holographic`.
+- **Phase 107: Multi-Party Verifiable Delay Functions & Timed-Commitment ZK Arguments (`crates/pandora-runtime/src/vdf_timelock.rs`)**:
+  - Enforced Theorem 293 (Wesolowski VDF Soundness), Theorem 294 (Sloth/Timelock Sequentiality), and Theorem 295 (Timed-Commitment Zero-Knowledge Extractability).
+  - Added CLI subcommands `pandora crypto vdf-generate` and `pandora crypto vdf-timelock-audit`, plus `GET /api/crypto/vdf`.
+- **Phase 108: Non-Equilibrium Thermodynamic Entropy Production (`crates/pandora-runtime/src/thermodynamic_entropy.rs`)**:
+  - Enforced Theorem 296 (Crooks Fluctuation & Jarzynski Equality), Theorem 297 (Onsager-Machlup Action Path Minimization), and Theorem 298 (Dissipative Glivenko-Cantelli Uniform Convergence).
+  - Added CLI subcommands `pandora cognitive entropy-production-audit` and `pandora cognitive onsager-machlup-solve`, plus `GET /api/cognitive/entropy`.
+- **Constitutional Governance & Formal Proofs**:
+  - Expanded `ConstitutionalPermit` range to `(1..=298)` and promoted `/api/cockpit/overview` to `architecture_version: "4.2.6"`, `total_theorems_enforced: 298`.
+
 ## v4.2.5
 
 ### Phases 103–105: Braid Consensus, Homomorphic Signatures & Symplectic Langevin

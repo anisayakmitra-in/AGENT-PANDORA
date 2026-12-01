@@ -117,8 +117,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "surface-holonomy-audit" => surface_holonomy_audit(&args[1..]),
         "braid-eval" => braid_eval(&args[1..]),
         "anyon-knot-audit" => anyon_knot_audit(&args[1..]),
+        "holographic-entanglement-eval" => holographic_entanglement_eval(&args[1..]),
+        "bulk-reconstruct-audit" => bulk_reconstruct_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown swarm command '{unknown}'. Available subcommands: connect, status, propose, vote, sync-gradients, pipeline, bft, crdt, gossip, secret-share, mpc-eval, mesh, cross-commit, anneal, qubo-schedule, qec-syndrome, qec-decode, magic-distill, magic-state-audit, anyon-braid, anyon-fuse, tqft-knot, tqft-entropy, berry-curvature, quantum-metric, anyonic-braid, syndrome-fusion, majorana-braid, parity-audit, pt-spectrum-eval, exceptional-audit, hoti-quadrupole-eval, corner-state-audit, anyon-interfere, thermal-hall-audit, moire-flat-band, superfluid-weight-audit, betti-numbers, spectral-cheeger-audit, kan-extension, adjoint-sync, monoidal-action-eval, braided-consensus-audit, topos-eval, sheaf-consistency-audit, sheaf-gluing-eval, coboundary-audit, gauge-holonomy-eval, wilson-loop-audit, gerbe-curvature-eval, surface-holonomy-audit, braid-eval, anyon-knot-audit"
+            "unknown swarm command '{unknown}'. Available subcommands: connect, status, propose, vote, sync-gradients, pipeline, bft, crdt, gossip, secret-share, mpc-eval, mesh, cross-commit, anneal, qubo-schedule, qec-syndrome, qec-decode, magic-distill, magic-state-audit, anyon-braid, anyon-fuse, tqft-knot, tqft-entropy, berry-curvature, quantum-metric, anyonic-braid, syndrome-fusion, majorana-braid, parity-audit, pt-spectrum-eval, exceptional-audit, hoti-quadrupole-eval, corner-state-audit, anyon-interfere, thermal-hall-audit, moire-flat-band, superfluid-weight-audit, betti-numbers, spectral-cheeger-audit, kan-extension, adjoint-sync, monoidal-action-eval, braided-consensus-audit, topos-eval, sheaf-consistency-audit, sheaf-gluing-eval, coboundary-audit, gauge-holonomy-eval, wilson-loop-audit, gerbe-curvature-eval, surface-holonomy-audit, braid-eval, anyon-knot-audit, holographic-entanglement-eval, bulk-reconstruct-audit"
         ))),
     }
 }
@@ -2838,6 +2840,81 @@ fn anyon_knot_audit(args: &[String]) -> Result<CommandResult, CliError> {
             "anyon_braiding": anyon_rep,
             "theorems": [282, 283]
         }),
+        text,
+    ))
+}
+
+fn holographic_entanglement_eval(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "bulk-vertices",
+            "boundary-area",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let bulk_vertices = parsed
+        .value("bulk-vertices")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(16);
+    let boundary_area = parsed
+        .value("boundary-area")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(4);
+    let rep = pandora_runtime::holographic_swarm::HolographicSwarmEngine::default()
+        .evaluate_ryu_takayanagi_area(bulk_vertices, boundary_area);
+    let text = format!(
+        "Ryu-Takayanagi Holographic Area Law:\n  Bulk Vertices: {}\n  Boundary Area: {}\n  Entanglement Entropy: {:.6}\n  Theorem 290 Verified: {}",
+        rep.bulk_vertices,
+        rep.boundary_cut_area,
+        rep.entanglement_entropy,
+        rep.theorem_290_ryu_takayanagi_verified
+    );
+    Ok(success(
+        "swarm holographic-entanglement-eval",
+        json!({ "area_law": rep, "theorems": [290] }),
+        text,
+    ))
+}
+
+fn bulk_reconstruct_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "tensor-rank",
+            "code-distance",
+            "operators",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let rank = parsed
+        .value("tensor-rank")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(4);
+    let dist = parsed
+        .value("code-distance")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(8);
+    let ops = parsed
+        .value("operators")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(3);
+    let engine = pandora_runtime::holographic_swarm::HolographicSwarmEngine::default();
+    let adj = engine.audit_monoidal_adjunction(rank);
+    let bulk = engine.audit_bulk_reconstruction(dist, ops);
+    let text = format!(
+        "Monoidal Adjunction & QEC Bulk Reconstruction Audit:\n  Adjunction Invariant: {}\n  Bulk Reconstructed: {}",
+        adj.theorem_291_adjunction_invariant, bulk.theorem_292_bulk_reconstructed
+    );
+    Ok(success(
+        "swarm bulk-reconstruct-audit",
+        json!({ "monoidal_adjunction": adj, "bulk_reconstruction": bulk, "theorems": [291, 292] }),
         text,
     ))
 }

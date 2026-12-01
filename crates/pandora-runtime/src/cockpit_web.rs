@@ -3812,6 +3812,19 @@ fn handle_connection(
             });
             write_json_response(&mut stream, 200, "OK", &resp)?;
         }
+        ("GET", "/api/swarm/holographic") => {
+            let audit = crate::holographic_swarm::HolographicSwarmEngine::default().audit_full();
+            write_json_response(&mut stream, 200, "OK", &serde_json::json!(audit))?;
+        }
+        ("GET", "/api/crypto/vdf") => {
+            let audit = crate::vdf_timelock::VdfTimelockEngine::default().audit_full();
+            write_json_response(&mut stream, 200, "OK", &serde_json::json!(audit))?;
+        }
+        ("GET", "/api/cognitive/entropy") => {
+            let audit =
+                crate::thermodynamic_entropy::ThermodynamicEntropyEngine::default().audit_full();
+            write_json_response(&mut stream, 200, "OK", &serde_json::json!(audit))?;
+        }
         ("GET", "/api/events") | ("GET", "/events") => {
             let headers = "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/3.0.10\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-transform\r\nConnection: keep-alive\r\nAccess-Control-Allow-Origin: *\r\nX-Accel-Buffering: no\r\n\r\n";
             stream.write_all(headers.as_bytes())?;

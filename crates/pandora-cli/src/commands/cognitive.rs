@@ -63,8 +63,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "nash-flow-audit" => nash_flow_audit(&args[1..]),
         "symplectic-langevin-solve" => symplectic_langevin_solve(&args[1..]),
         "phase-space-audit" => phase_space_audit(&args[1..]),
+        "entropy-production-audit" => entropy_production_audit(&args[1..]),
+        "onsager-machlup-solve" => onsager_machlup_solve(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown cognitive subcommand '{unknown}'. Available: 'status', 'speculate', 'synthesize', 'audit', 'do-calculus', 'counterfactual', 'vcg-auction', 'shapley-credit', 'mckean-vlasov', 'swarm-hjb', 'jump-diffuse', 'hjb-ide-control', 'symplectic-step', 'energy-audit', 'mfg-master-solve', 'lions-derivative', 'jump-simulate', 'generator-audit', 'jarzynski-eval', 'free-energy-audit', 'hamiltonian-eval', 'casimir-audit', 'koopman-decompose', 'spectral-stability-audit', 'tur-bound-eval', 'dissipation-audit', 'info-geo-dual', 'natural-gradient-eval', 'sheaf-gluing-check', 'cohomology-obstruction', 'conformal-coverage', 'pac-risk-audit', 'grammar-mask-eval', 'pushdown-depth-audit', 'symplectic-step-eval', 'crooks-fluc-audit', 'mdp-contract-eval', 'stopping-bound-audit', 'transport-sinkhorn-eval', 'wasserstein-flow-audit', 'mean-field-solve', 'nash-flow-audit', 'symplectic-langevin-solve', 'phase-space-audit'"
+            "unknown cognitive subcommand '{unknown}'. Available: 'status', 'speculate', 'synthesize', 'audit', 'do-calculus', 'counterfactual', 'vcg-auction', 'shapley-credit', 'mckean-vlasov', 'swarm-hjb', 'jump-diffuse', 'hjb-ide-control', 'symplectic-step', 'energy-audit', 'mfg-master-solve', 'lions-derivative', 'jump-simulate', 'generator-audit', 'jarzynski-eval', 'free-energy-audit', 'hamiltonian-eval', 'casimir-audit', 'koopman-decompose', 'spectral-stability-audit', 'tur-bound-eval', 'dissipation-audit', 'info-geo-dual', 'natural-gradient-eval', 'sheaf-gluing-check', 'cohomology-obstruction', 'conformal-coverage', 'pac-risk-audit', 'grammar-mask-eval', 'pushdown-depth-audit', 'symplectic-step-eval', 'crooks-fluc-audit', 'mdp-contract-eval', 'stopping-bound-audit', 'transport-sinkhorn-eval', 'wasserstein-flow-audit', 'mean-field-solve', 'nash-flow-audit', 'symplectic-langevin-solve', 'phase-space-audit', 'entropy-production-audit', 'onsager-machlup-solve'"
         ))),
     }
 }
@@ -2161,6 +2163,69 @@ fn phase_space_audit(args: &[String]) -> Result<CommandResult, CliError> {
             "ricci_contraction": ricci_rep,
             "theorems": [288, 289]
         }),
+        display,
+    ))
+}
+
+fn entropy_production_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(args, &["beta", "config", "data-dir", "workspace", "json"])?;
+    let beta = parsed
+        .value("beta")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(1.0);
+    let rep = pandora_runtime::thermodynamic_entropy::ThermodynamicEntropyEngine::default()
+        .evaluate_crooks_jarzynski(&[1.0, 1.1, 0.9], beta);
+    let display = format!(
+        "Crooks/Jarzynski Non-Equilibrium Entropy Audit:\n  Delta F: {:.6}\n  Residual: {:.6e}\n  Theorem 296 Verified: {}",
+        rep.free_energy_delta_f, rep.jarzynski_residual, rep.theorem_296_crooks_jarzynski_verified
+    );
+    Ok(success(
+        "cognitive entropy-production-audit",
+        json!({ "crooks_jarzynski": rep, "theorems": [296] }),
+        display,
+    ))
+}
+
+fn onsager_machlup_solve(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "steps",
+            "samples",
+            "sigma",
+            "horizon",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let steps = parsed
+        .value("steps")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(16);
+    let samples = parsed
+        .value("samples")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(1024);
+    let sigma = parsed
+        .value("sigma")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.5);
+    let horizon = parsed
+        .value("horizon")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(10.0);
+    let engine = pandora_runtime::thermodynamic_entropy::ThermodynamicEntropyEngine::default();
+    let om = engine.audit_onsager_machlup(steps, 0.25);
+    let gc = engine.audit_dissipative_glivenko_cantelli(samples, sigma, horizon);
+    let display = format!(
+        "Onsager-Machlup & Dissipative Glivenko-Cantelli:\n  Action Minimized: {}\n  Uniform Convergence: {}",
+        om.theorem_297_action_minimized, gc.theorem_298_uniform_convergence
+    );
+    Ok(success(
+        "cognitive onsager-machlup-solve",
+        json!({ "onsager_machlup": om, "glivenko_cantelli": gc, "theorems": [297, 298] }),
         display,
     ))
 }

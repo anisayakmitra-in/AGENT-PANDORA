@@ -1,4 +1,4 @@
-# Project: AGENT-PANDORA (v4.2.5 Release: THANATOS - Braid Consensus, Homomorphic Signatures & Symplectic Langevin)
+# Project: AGENT-PANDORA (v4.2.6 Release: THANATOS - Holographic Swarms, Verifiable Delay & Non-Equilibrium Cognition)
 
 ## Architecture
 AGENT-PANDORA is an autonomous software engineering agent across 7 workspace crates:
