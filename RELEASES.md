@@ -15,8 +15,8 @@ recommended install targets.
 
 The canonical published prerelease tags for this line are `v2.0.0-alpha.1`
 through `v2.0.0-alpha.6`, followed by `v2.0.0-beta.1` through `v2.0.0-beta.10`,
-and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, `v4.2.3`, `v4.2.4`, `v4.2.5`, and `v4.2.6`. The active release identity
-is `v4.2.6`.
+and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, `v4.2.3`, `v4.2.4`, `v4.2.5`, `v4.2.6`, and `v4.2.7`. The active release identity
+is `v4.2.7`.
 
 ## Source-bound release scope
 
@@ -32,6 +32,16 @@ other value.
 Release-candidate and stable use the same `cli-only` boundary as alpha and beta.
 No release channel requires a platform signature: binaries are not
 Authenticode- or codesign-signed and are not notarized.
+
+
+## v4.2.7
+
+This release delivers Centennial Phases 109–111 of the architectural roadmap under codename **THANATOS**:
+- **Phase 109: Étale Topos Sheaf Cohomology & Grothendieck Topologies** (`etale_topos.rs`, Theorems 299–301, Grothendieck topology sheaf amalgamation, derived cohomology vanishing, Verdier duality, CLI `pandora swarm etale-sheaf-eval|verdier-cohomology-audit`, REST `/api/swarm/etale-topos`).
+- **Phase 110: Functional Differential Privacy Functors & Renyi Information** (`differential_privacy.rs`, Theorems 302–304, $(\epsilon, \delta)$-DP composition, Renyi divergence contraction, Gaussian DP duality, CLI `pandora crypto dp-functor-eval|renyi-privacy-audit`, REST `/api/crypto/differential-privacy`).
+- **Phase 111: Wilsonian Renormalization Group Flows & Scale Invariance** (`renormalization_flow.rs`, Theorems 305–307, Wetterich ERG flow stability, scale-invariant fixed points, universality attractors, CLI `pandora cognitive rg-flow-solve|fixed-point-audit`, REST `/api/cognitive/renormalization`).
+- **Tripartite Governance & Centennial Suite**: Expanded constitutional permits to `(1..=307)`, updated Parliament assertions to 307 theorems, and machine-checked Lean 4 & Coq formal proofs for Theorems 299, 302, 305.
+- **Cockpit Web Micro-Server REST Endpoints**: Added `/api/swarm/etale-topos`, `/api/crypto/differential-privacy`, `/api/cognitive/renormalization`, and updated `/api/cockpit/overview` (`architecture_version: "4.2.7"`, `codename: "THANATOS"`, `total_theorems_enforced: 307`).
 
 
 ## v4.2.6

@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-NEXT_VERSION = "4.2.6"
+NEXT_VERSION = "4.2.7"
 NEXT_TAG = f"v{NEXT_VERSION}"
 CONSUMED_TAG = "v3.0.6"
 
@@ -36,7 +36,7 @@ class NextBetaIdentityTests(unittest.TestCase):
                 document = json.loads(manifest_path.read_text(encoding="utf-8"))
                 self.assertEqual(
                     document["compatibility"]["runtime"],
-                    "pandora^3.0",
+                    "pandora^4.0",
                 )
 
         for fixture in (
@@ -47,7 +47,7 @@ class NextBetaIdentityTests(unittest.TestCase):
                 document = json.loads(fixture.read_text(encoding="utf-8"))
                 self.assertEqual(
                     document["compatibility"]["runtime"],
-                    "pandora^3.0",
+                    "pandora^4.0",
                 )
 
     def test_release_identity_accepts_next_and_rejects_consumed_tag(self) -> None:

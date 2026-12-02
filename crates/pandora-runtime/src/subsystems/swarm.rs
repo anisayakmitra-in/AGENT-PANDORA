@@ -171,6 +171,11 @@ impl SwarmSubsystem {
         crate::holographic_swarm::HolographicSwarmEngine::default()
     }
 
+    /// Access the Étale Topos Sheaf Cohomology & Grothendieck Topologies engine (Theorems 299–301).
+    pub fn etale_topos(&self) -> crate::etale_topos::EtaleToposEngine {
+        crate::etale_topos::EtaleToposEngine::default()
+    }
+
     /// Returns high-level operational status of the Swarm Subsystem.
     pub fn status(&self) -> SwarmSubsystemStatus {
         let mut counter = PnCounter::new();
@@ -189,7 +194,7 @@ impl SwarmSubsystem {
                 137, 138, 139, 146, 147, 148, 155, 156, 157, 164, 165, 166, 173, 174, 175, 182,
                 183, 184, 191, 192, 193, 200, 201, 202, 209, 210, 211, 218, 219, 220, 227, 228,
                 229, 236, 237, 238, 245, 246, 247, 260, 261, 262, 263, 264, 265, 272, 273, 274,
-                281, 282, 283, 290, 291, 292,
+                281, 282, 283, 290, 291, 292, 299, 300, 301,
             ],
         }
     }

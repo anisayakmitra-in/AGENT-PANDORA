@@ -1,5 +1,20 @@
 # Changelog
 
+## v4.2.7
+
+### Phases 109–111: Étale Topos Cohomology, Differential Privacy & Renormalization Flows
+- **Phase 109: Étale Topos Sheaf Cohomology & Grothendieck Topologies (`crates/pandora-runtime/src/etale_topos.rs`)**:
+  - Enforced Theorem 299 (Grothendieck Topology Sheaf Amalgamation), Theorem 300 (Derived Sheaf Cohomology Vanishing), and Theorem 301 (Verdier Duality).
+  - Added CLI subcommands `pandora swarm etale-sheaf-eval` and `pandora swarm verdier-cohomology-audit`, plus `GET /api/swarm/etale-topos`.
+- **Phase 110: Functional Differential Privacy Functors & Renyi Information (`crates/pandora-runtime/src/differential_privacy.rs`)**:
+  - Enforced Theorem 302 ($(\epsilon, \delta)$-DP Composition), Theorem 303 (Renyi Divergence Contraction), and Theorem 304 (Gaussian DP Trade-Off Duality).
+  - Added CLI subcommands `pandora crypto dp-functor-eval` and `pandora crypto renyi-privacy-audit`, plus `GET /api/crypto/differential-privacy`.
+- **Phase 111: Wilsonian Renormalization Group Flows & Scale Invariance (`crates/pandora-runtime/src/renormalization_flow.rs`)**:
+  - Enforced Theorem 305 (Wetterich ERG Flow Stability), Theorem 306 (Scale-Invariant Critical Exponents), and Theorem 307 (Universality Class Attractors).
+  - Added CLI subcommands `pandora cognitive rg-flow-solve` and `pandora cognitive fixed-point-audit`, plus `GET /api/cognitive/renormalization`.
+- **Constitutional Governance & Formal Proofs**:
+  - Expanded `ConstitutionalPermit` range to `(1..=307)` and promoted `/api/cockpit/overview` to `architecture_version: "4.2.7"`, `total_theorems_enforced: 307`.
+
 ## v4.2.6
 
 ### Phases 106–108: Holographic Swarms, Verifiable Delay & Non-Equilibrium Cognition

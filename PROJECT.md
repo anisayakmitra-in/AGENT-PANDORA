@@ -1,4 +1,4 @@
-# Project: AGENT-PANDORA (v4.2.6 Release: THANATOS - Holographic Swarms, Verifiable Delay & Non-Equilibrium Cognition)
+# Project: AGENT-PANDORA (v4.2.7 Release: THANATOS - Étale Topos Cohomology, Differential Privacy & Renormalization Flows)
 
 ## Architecture
 AGENT-PANDORA is an autonomous software engineering agent across 7 workspace crates:

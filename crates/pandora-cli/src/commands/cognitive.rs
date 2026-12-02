@@ -65,8 +65,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "phase-space-audit" => phase_space_audit(&args[1..]),
         "entropy-production-audit" => entropy_production_audit(&args[1..]),
         "onsager-machlup-solve" => onsager_machlup_solve(&args[1..]),
+        "rg-flow-solve" => rg_flow_solve(&args[1..]),
+        "fixed-point-audit" => fixed_point_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown cognitive subcommand '{unknown}'. Available: 'status', 'speculate', 'synthesize', 'audit', 'do-calculus', 'counterfactual', 'vcg-auction', 'shapley-credit', 'mckean-vlasov', 'swarm-hjb', 'jump-diffuse', 'hjb-ide-control', 'symplectic-step', 'energy-audit', 'mfg-master-solve', 'lions-derivative', 'jump-simulate', 'generator-audit', 'jarzynski-eval', 'free-energy-audit', 'hamiltonian-eval', 'casimir-audit', 'koopman-decompose', 'spectral-stability-audit', 'tur-bound-eval', 'dissipation-audit', 'info-geo-dual', 'natural-gradient-eval', 'sheaf-gluing-check', 'cohomology-obstruction', 'conformal-coverage', 'pac-risk-audit', 'grammar-mask-eval', 'pushdown-depth-audit', 'symplectic-step-eval', 'crooks-fluc-audit', 'mdp-contract-eval', 'stopping-bound-audit', 'transport-sinkhorn-eval', 'wasserstein-flow-audit', 'mean-field-solve', 'nash-flow-audit', 'symplectic-langevin-solve', 'phase-space-audit', 'entropy-production-audit', 'onsager-machlup-solve'"
+            "unknown cognitive subcommand '{unknown}'. Available: 'status', 'speculate', 'synthesize', 'audit', 'do-calculus', 'counterfactual', 'vcg-auction', 'shapley-credit', 'mckean-vlasov', 'swarm-hjb', 'jump-diffuse', 'hjb-ide-control', 'symplectic-step', 'energy-audit', 'mfg-master-solve', 'lions-derivative', 'jump-simulate', 'generator-audit', 'jarzynski-eval', 'free-energy-audit', 'hamiltonian-eval', 'casimir-audit', 'koopman-decompose', 'spectral-stability-audit', 'tur-bound-eval', 'dissipation-audit', 'info-geo-dual', 'natural-gradient-eval', 'sheaf-gluing-check', 'cohomology-obstruction', 'conformal-coverage', 'pac-risk-audit', 'grammar-mask-eval', 'pushdown-depth-audit', 'symplectic-step-eval', 'crooks-fluc-audit', 'mdp-contract-eval', 'stopping-bound-audit', 'transport-sinkhorn-eval', 'wasserstein-flow-audit', 'mean-field-solve', 'nash-flow-audit', 'symplectic-langevin-solve', 'phase-space-audit', 'entropy-production-audit', 'onsager-machlup-solve', 'rg-flow-solve', 'fixed-point-audit'"
         ))),
     }
 }
@@ -2226,6 +2228,78 @@ fn onsager_machlup_solve(args: &[String]) -> Result<CommandResult, CliError> {
     Ok(success(
         "cognitive onsager-machlup-solve",
         json!({ "onsager_machlup": om, "glivenko_cantelli": gc, "theorems": [297, 298] }),
+        display,
+    ))
+}
+
+fn rg_flow_solve(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "cutoff",
+            "residual",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let cutoff = parsed
+        .value("cutoff")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(1.0);
+    let residual = parsed
+        .value("residual")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.01);
+    let rep = pandora_runtime::renormalization_flow::RenormalizationFlowEngine::default()
+        .evaluate_erg_flow(cutoff, residual);
+    let display = format!(
+        "Wetterich ERG Flow Evaluation:\n  Cutoff Scale k: {:.6}\n  Theorem 305 Stable: {}",
+        rep.cutoff_scale_k, rep.theorem_305_erg_stable
+    );
+    Ok(success(
+        "cognitive rg-flow-solve",
+        json!({ "erg_stability": rep, "theorems": [305] }),
+        display,
+    ))
+}
+
+fn fixed_point_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "coupling",
+            "beta-val",
+            "trajectories",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let coupling = parsed
+        .value("coupling")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.5);
+    let beta_val = parsed
+        .value("beta-val")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.0);
+    let trajectories = parsed
+        .value("trajectories")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(16);
+    let engine = pandora_runtime::renormalization_flow::RenormalizationFlowEngine::default();
+    let fp = engine.audit_fixed_point(coupling, beta_val);
+    let univ = engine.audit_universality(trajectories);
+    let display = format!(
+        "Scale-Invariant Fixed Point & Universality Audit:\n  Fixed Point Reached: {}\n  Universality Holds: {}",
+        fp.theorem_306_fixed_point_reached, univ.theorem_307_universality_holds
+    );
+    Ok(success(
+        "cognitive fixed-point-audit",
+        json!({ "fixed_point": fp, "universality_attractor": univ, "theorems": [306, 307] }),
         display,
     ))
 }

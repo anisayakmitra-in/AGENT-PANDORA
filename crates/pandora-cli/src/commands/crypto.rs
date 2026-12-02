@@ -69,8 +69,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "signature-eval-audit" => signature_eval_audit(&args[1..]),
         "vdf-generate" => vdf_generate(&args[1..]),
         "vdf-timelock-audit" => vdf_timelock_audit(&args[1..]),
+        "dp-functor-eval" => dp_functor_eval(&args[1..]),
+        "renyi-privacy-audit" => renyi_privacy_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit', 'ipfe-eval', 'multi-authority-audit', 'shuffle-prove', 'permutation-audit', 'functional-commit-eval', 'linear-opening-audit', 'sumcheck-prove', 'amortized-iop-audit', 'homomorphic-sign', 'signature-eval-audit', 'vdf-generate', 'vdf-timelock-audit'"
+            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit', 'ipfe-eval', 'multi-authority-audit', 'shuffle-prove', 'permutation-audit', 'functional-commit-eval', 'linear-opening-audit', 'sumcheck-prove', 'amortized-iop-audit', 'homomorphic-sign', 'signature-eval-audit', 'vdf-generate', 'vdf-timelock-audit', 'dp-functor-eval', 'renyi-privacy-audit'"
         ))),
     }
 }
@@ -2180,6 +2182,88 @@ fn vdf_timelock_audit(args: &[String]) -> Result<CommandResult, CliError> {
     Ok(success(
         "crypto vdf-timelock-audit",
         json!({ "sloth_timelock": sloth, "timed_commitment": zk, "theorems": [294, 295] }),
+        display,
+    ))
+}
+
+fn dp_functor_eval(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "epsilon",
+            "alpha",
+            "sigma",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let eps = parsed
+        .value("epsilon")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.5);
+    let alpha = parsed
+        .value("alpha")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(2.0);
+    let sigma = parsed
+        .value("sigma")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(1.0);
+    let rep = pandora_runtime::differential_privacy::DifferentialPrivacyEngine::default()
+        .evaluate_dp_composition(eps, alpha, sigma);
+    let display = format!(
+        "Differential Privacy Functor Composition:\n  Renyi Bound: {:.6}\n  Theorem 302 Composed: {}",
+        rep.composed_renyi_bound, rep.theorem_302_dp_composed
+    );
+    Ok(success(
+        "crypto dp-functor-eval",
+        json!({ "dp_composition": rep, "theorems": [302] }),
+        display,
+    ))
+}
+
+fn renyi_privacy_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "divergence",
+            "contraction",
+            "mu",
+            "type-i-alpha",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let div = parsed
+        .value("divergence")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(1.0);
+    let coeff = parsed
+        .value("contraction")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.6);
+    let mu = parsed
+        .value("mu")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(1.0);
+    let alpha = parsed
+        .value("type-i-alpha")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.05);
+    let engine = pandora_runtime::differential_privacy::DifferentialPrivacyEngine::default();
+    let rc = engine.audit_renyi_contraction(div, coeff);
+    let gd = engine.audit_gaussian_duality(mu, alpha);
+    let display = format!(
+        "Renyi Contraction & Gaussian DP Duality Audit:\n  Contracted: {}\n  GDP Dual Holds: {}",
+        rc.theorem_303_renyi_contracted, gd.theorem_304_gdp_dual_holds
+    );
+    Ok(success(
+        "crypto renyi-privacy-audit",
+        json!({ "renyi_contraction": rc, "gaussian_duality": gd, "theorems": [303, 304] }),
         display,
     ))
 }

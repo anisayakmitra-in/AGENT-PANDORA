@@ -45,7 +45,7 @@ impl TestEnv {
         fs::create_dir_all(&data).expect("create data dir");
 
         let default_config = serde_json::json!({
-            "version": "4.2.6",
+            "version": "4.2.7",
             "active_model": "thanatos-supercluster",
             "max_tool_iterations": 10,
             "cost_limit_dollars": 5.0,
@@ -368,8 +368,8 @@ fn test_cockpit_web_phase103_104_105_endpoints_and_overview() {
     // 4. Test /api/cockpit/overview
     let (status, overview_json) = query_http(port, "/api/cockpit/overview");
     assert_eq!(status, 200);
-    assert_eq!(overview_json["architecture_version"], "4.2.6");
-    assert_eq!(overview_json["total_theorems_enforced"], 298);
+    assert_eq!(overview_json["architecture_version"], "4.2.7");
+    assert_eq!(overview_json["total_theorems_enforced"], 307);
 
     shutdown_handle.store(true, Ordering::SeqCst);
     let _ = server_thread.join();
@@ -381,11 +381,11 @@ fn test_formal_proof_centennial_suite_v425_theorems() {
 
     let lean_rep = engine.verify_centennial_suite(ProofDialect::Lean4);
     assert!(lean_rep.all_proofs_valid);
-    assert_eq!(lean_rep.total_centennial_theorems, 298);
+    assert_eq!(lean_rep.total_centennial_theorems, 307);
 
     let coq_rep = engine.verify_centennial_suite(ProofDialect::Coq);
     assert!(coq_rep.all_proofs_valid);
-    assert_eq!(coq_rep.total_centennial_theorems, 298);
+    assert_eq!(coq_rep.total_centennial_theorems, 307);
 
     // Verify Theorem 281 (Braid Word Equivalence)
     let p281 = engine.export_proof(281, ProofDialect::Lean4);
@@ -424,6 +424,6 @@ fn test_subsystems_v425_and_governance() {
     assert!(cog_status.theorems_enforced.contains(&289));
 
     let overview = OlympusSystemOverview::inspect();
-    assert_eq!(overview.architecture_version, "4.2.6");
-    assert_eq!(overview.total_theorems_enforced, 298);
+    assert_eq!(overview.architecture_version, "4.2.7");
+    assert_eq!(overview.total_theorems_enforced, 307);
 }

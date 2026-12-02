@@ -92,7 +92,7 @@ fn test_e2e_phase25_zk_execution_attestation_and_polynomial_soundness() {
         "zk",
         "prove",
         "--patch-cert",
-        "PANDORA_PATCH_CERT_V1:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "PANDORA_PATCH_CERT_V1:e3b0c44307fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "--holdout-count",
         "8",
         "--tests-passed",

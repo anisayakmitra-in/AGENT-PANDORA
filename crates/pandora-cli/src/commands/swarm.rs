@@ -119,8 +119,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "anyon-knot-audit" => anyon_knot_audit(&args[1..]),
         "holographic-entanglement-eval" => holographic_entanglement_eval(&args[1..]),
         "bulk-reconstruct-audit" => bulk_reconstruct_audit(&args[1..]),
+        "etale-sheaf-eval" => etale_sheaf_eval(&args[1..]),
+        "verdier-cohomology-audit" => verdier_cohomology_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown swarm command '{unknown}'. Available subcommands: connect, status, propose, vote, sync-gradients, pipeline, bft, crdt, gossip, secret-share, mpc-eval, mesh, cross-commit, anneal, qubo-schedule, qec-syndrome, qec-decode, magic-distill, magic-state-audit, anyon-braid, anyon-fuse, tqft-knot, tqft-entropy, berry-curvature, quantum-metric, anyonic-braid, syndrome-fusion, majorana-braid, parity-audit, pt-spectrum-eval, exceptional-audit, hoti-quadrupole-eval, corner-state-audit, anyon-interfere, thermal-hall-audit, moire-flat-band, superfluid-weight-audit, betti-numbers, spectral-cheeger-audit, kan-extension, adjoint-sync, monoidal-action-eval, braided-consensus-audit, topos-eval, sheaf-consistency-audit, sheaf-gluing-eval, coboundary-audit, gauge-holonomy-eval, wilson-loop-audit, gerbe-curvature-eval, surface-holonomy-audit, braid-eval, anyon-knot-audit, holographic-entanglement-eval, bulk-reconstruct-audit"
+            "unknown swarm command '{unknown}'. Available subcommands: connect, status, propose, vote, sync-gradients, pipeline, bft, crdt, gossip, secret-share, mpc-eval, mesh, cross-commit, anneal, qubo-schedule, qec-syndrome, qec-decode, magic-distill, magic-state-audit, anyon-braid, anyon-fuse, tqft-knot, tqft-entropy, berry-curvature, quantum-metric, anyonic-braid, syndrome-fusion, majorana-braid, parity-audit, pt-spectrum-eval, exceptional-audit, hoti-quadrupole-eval, corner-state-audit, anyon-interfere, thermal-hall-audit, moire-flat-band, superfluid-weight-audit, betti-numbers, spectral-cheeger-audit, kan-extension, adjoint-sync, monoidal-action-eval, braided-consensus-audit, topos-eval, sheaf-consistency-audit, sheaf-gluing-eval, coboundary-audit, gauge-holonomy-eval, wilson-loop-audit, gerbe-curvature-eval, surface-holonomy-audit, braid-eval, anyon-knot-audit, holographic-entanglement-eval, bulk-reconstruct-audit, etale-sheaf-eval, verdier-cohomology-audit"
         ))),
     }
 }
@@ -2915,6 +2917,78 @@ fn bulk_reconstruct_audit(args: &[String]) -> Result<CommandResult, CliError> {
     Ok(success(
         "swarm bulk-reconstruct-audit",
         json!({ "monoidal_adjunction": adj, "bulk_reconstruction": bulk, "theorems": [291, 292] }),
+        text,
+    ))
+}
+
+fn etale_sheaf_eval(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "sieves",
+            "consistency",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let sieves = parsed
+        .value("sieves")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(4);
+    let consistency = parsed
+        .value("consistency")
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(1.0);
+    let rep = pandora_runtime::etale_topos::EtaleToposEngine::default()
+        .evaluate_grothendieck_amalgamation(sieves, consistency);
+    let text = format!(
+        "Étale Topos Sheaf Amalgamation:\n  Covering Sieves: {}\n  Theorem 299 Glued: {}",
+        rep.covering_sieves, rep.theorem_299_sheaf_glued
+    );
+    Ok(success(
+        "swarm etale-sheaf-eval",
+        json!({ "sheaf_amalgamation": rep, "theorems": [299] }),
+        text,
+    ))
+}
+
+fn verdier_cohomology_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(
+        args,
+        &[
+            "degree",
+            "cd",
+            "boundaries",
+            "config",
+            "data-dir",
+            "workspace",
+            "json",
+        ],
+    )?;
+    let degree = parsed
+        .value("degree")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(4);
+    let cd = parsed
+        .value("cd")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(3);
+    let boundaries = parsed
+        .value("boundaries")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(3);
+    let engine = pandora_runtime::etale_topos::EtaleToposEngine::default();
+    let coh = engine.audit_cohomology_vanishing(degree, cd);
+    let ver = engine.audit_verdier_duality(boundaries);
+    let text = format!(
+        "Derived Cohomology & Verdier Duality Audit:\n  Cohomology Vanishes: {}\n  Verdier Preserved: {}",
+        coh.theorem_300_cohomology_vanishes, ver.theorem_301_verdier_dual_preserved
+    );
+    Ok(success(
+        "swarm verdier-cohomology-audit",
+        json!({ "cohomology_vanishing": coh, "verdier_duality": ver, "theorems": [300, 301] }),
         text,
     ))
 }
