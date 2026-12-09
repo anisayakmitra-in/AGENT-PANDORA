@@ -31,7 +31,7 @@ crossterm = "0.29"
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 rusqlite = { version = "0.41", features = ["bundled", "fallible_uint"] }
-ed25519-dalek = { version = "2.1", features = ["std"] }
+ed25519-dalek = "3.0"
 getrandom = "0.4"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
