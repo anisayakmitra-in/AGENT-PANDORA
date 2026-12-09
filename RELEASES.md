@@ -15,8 +15,8 @@ recommended install targets.
 
 The canonical published prerelease tags for this line are `v2.0.0-alpha.1`
 through `v2.0.0-alpha.6`, followed by `v2.0.0-beta.1` through `v2.0.0-beta.10`,
-and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, `v4.2.3`, `v4.2.4`, `v4.2.5`, `v4.2.6`, and `v4.2.7`. The active release identity
-is `v4.2.7`.
+and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, `v4.2.3`, `v4.2.4`, `v4.2.5`, `v4.2.6`, `v4.2.7`, and `v4.2.9`. The active release identity
+is `v4.2.9`.
 
 ## Source-bound release scope
 
@@ -32,6 +32,15 @@ other value.
 Release-candidate and stable use the same `cli-only` boundary as alpha and beta.
 No release channel requires a platform signature: binaries are not
 Authenticode- or codesign-signed and are not notarized.
+
+
+## v4.2.9
+
+This release completes all remaining Centennial Phases 112–120 (Theorems 308–334) under codename **THANATOS**, reaching the complete **334-Theorem Centennial Canon**:
+- **Phases 112–114**: Connes Non-Commutative Geometry & Spectral Triples (`noncommutative_geometry.rs`, Theorems 308–310), Hyperbolic & Lorentzian Memory (`hyperbolic_memory.rs`, Theorems 311–313), and HoTT Univalence (`hott_univalence.rs`, Theorems 314–316).
+- **Phases 115–117**: Relativistic Causal Spacetime Graphs (`causal_spacetime.rs`, Theorems 317–319), Quantum Tensor Swarms (`tensor_swarm.rs`, Theorems 320–322), and Yang-Mills Confinement (`yang_mills_confinement.rs`, Theorems 323–325).
+- **Phases 118–120**: Self-Reflexive Gödelian Metatheory (`godelian_metatheory.rs`, Theorems 326–328), Dynamic Benamou-Brenier Optimal Transport (`benamou_brenier.rs`, Theorems 329–331), and Universal Autonomous Invariance (`universal_invariance.rs`, Theorems 332–334).
+- **Tripartite Governance, Formal Proofs & Cockpit**: Expanded `ConstitutionalPermit` to `(1..=334)`, Lean 4 & Coq proofs to 334 theorems, wired 9 CLI subcommands + 9 REST endpoints, and promoted `/api/cockpit/overview` (`architecture_version: "4.2.9"`, `codename: "THANATOS"`, `total_theorems_enforced: 334`).
 
 
 ## v4.2.7

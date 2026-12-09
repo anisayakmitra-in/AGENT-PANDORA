@@ -62,6 +62,16 @@ impl GovernanceSubsystem {
         crate::tripartite_governance::BicameralSynthesisEnclave::new(1)
     }
 
+    /// Access the HoTT & Univalence engine (Theorems 314–316).
+    pub fn hott_univalence(&self) -> crate::hott_univalence::HottUnivalenceEngine {
+        crate::hott_univalence::HottUnivalenceEngine
+    }
+
+    /// Access the Self-Reflexive Gödelian Metatheory engine (Theorems 326–328).
+    pub fn godelian_metatheory(&self) -> crate::godelian_metatheory::GodelianMetatheoryEngine {
+        crate::godelian_metatheory::GodelianMetatheoryEngine
+    }
+
     /// Conducts a complete bicameral quadratic vote and issues a constitutional permit if ratified.
     pub fn vote_and_ratify(
         &self,
@@ -101,7 +111,9 @@ impl GovernanceSubsystem {
             ],
             max_memory_quota_mb: self.memory_quota_mb,
             max_kill_latency_bound_ms: self.kill_latency_bound_ms,
-            theorems_enforced: vec![74, 75, 76, 104, 105, 106, 137, 140, 143],
+            theorems_enforced: vec![
+                74, 75, 76, 104, 105, 106, 137, 140, 143, 314, 315, 316, 326, 327, 328,
+            ],
         }
     }
 }

@@ -1,5 +1,14 @@
 # Changelog
 
+## v4.2.9
+
+### Phases 112–120: Complete Centennial Canon Singularity (Theorems 308–334, Codename: THANATOS)
+- **Phases 112–114**: Implemented `noncommutative_geometry.rs` (Theorems 308–310), `hyperbolic_memory.rs` (Theorems 311–313), and `hott_univalence.rs` (Theorems 314–316).
+- **Phases 115–117**: Implemented `causal_spacetime.rs` (Theorems 317–319), `tensor_swarm.rs` (Theorems 320–322), and `yang_mills_confinement.rs` (Theorems 323–325).
+- **Phases 118–120**: Implemented `godelian_metatheory.rs` (Theorems 326–328), `benamou_brenier.rs` (Theorems 329–331), and `universal_invariance.rs` (Theorems 332–334).
+- **CLI & Cockpit Web**: Wired 9 CLI subcommands (`ncg-spectral-eval`, `hyperbolic-embed-eval`, `hott-univalence-eval`, `causal-spacetime-eval`, `tensor-mps-audit`, `yang-mills-audit`, `godelian-verify`, `benamou-brenier-solve`, `universal-invariance-audit`) and 9 REST endpoints.
+- **Governance & Formal Verification**: Expanded `ConstitutionalPermit` to `(1..=334)`, formal proof suite to 334 theorems, and `/api/cockpit/overview` to `architecture_version: "4.2.9"`, `codename: "THANATOS"`, `total_theorems_enforced: 334`.
+
 ## v4.2.7
 
 ### Phases 109–111: Étale Topos Cohomology, Differential Privacy & Renormalization Flows

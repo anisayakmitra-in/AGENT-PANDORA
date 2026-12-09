@@ -24,8 +24,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "invariant-check" => invariant_check(&args[1..]),
         "bicameral-vote" => bicameral_vote(&args[1..]),
         "shadow-veto-check" => shadow_veto_check(&args[1..]),
+        "hott-univalence-eval" => hott_univalence_eval(&args[1..]),
+        "godelian-verify" => godelian_verify(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown governance subcommand '{unknown}'. Available: 'status', 'audit', 'heal', 'invariant-check', 'bicameral-vote', 'shadow-veto-check'"
+            "unknown governance subcommand '{unknown}'. Available: 'status', 'audit', 'heal', 'invariant-check', 'bicameral-vote', 'shadow-veto-check', 'hott-univalence-eval', 'godelian-verify'"
         ))),
     }
 }
@@ -233,5 +235,25 @@ fn shadow_veto_check(args: &[String]) -> Result<CommandResult, CliError> {
             "vetoed": vetoed,
         }),
         display,
+    ))
+}
+
+fn hott_univalence_eval(args: &[String]) -> Result<CommandResult, CliError> {
+    let _ = parse_options(args, &["config", "data-dir", "workspace", "json"])?;
+    let audit = pandora_runtime::hott_univalence::HottUnivalenceEngine.audit_full();
+    Ok(success(
+        "governance hott-univalence-eval",
+        json!({ "audit": audit, "theorems": audit.theorems_enforced }),
+        format!("HoTT Univalence Audit: {:?}", audit.theorems_enforced),
+    ))
+}
+
+fn godelian_verify(args: &[String]) -> Result<CommandResult, CliError> {
+    let _ = parse_options(args, &["config", "data-dir", "workspace", "json"])?;
+    let audit = pandora_runtime::godelian_metatheory::GodelianMetatheoryEngine.audit_full();
+    Ok(success(
+        "governance godelian-verify",
+        json!({ "audit": audit, "theorems": audit.theorems_enforced }),
+        format!("Godelian Metatheory Audit: {:?}", audit.theorems_enforced),
     ))
 }

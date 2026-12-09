@@ -143,7 +143,7 @@ fn test_governance_bicameral_quadratic_voting_and_shadow_veto() {
     ]);
     assert_eq!(vote_res["proposal_id"], "prop-upgrade-55");
     assert!(vote_res["bicameral_margin"].as_f64().unwrap() > 0.0);
-    assert_eq!(vote_res["theorems_enforced"].as_array().unwrap().len(), 307);
+    assert_eq!(vote_res["theorems_enforced"].as_array().unwrap().len(), 334);
 
     // 3. Shadow Council Red-Team Checks
     let safe_check = env.run_success(&[

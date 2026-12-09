@@ -3839,6 +3839,43 @@ fn handle_connection(
                 crate::renormalization_flow::RenormalizationFlowEngine::default().audit_full();
             write_json_response(&mut stream, 200, "OK", &serde_json::json!(audit))?;
         }
+        ("GET", "/api/swarm/ncg") => {
+            let audit = crate::noncommutative_geometry::NonCommutativeGeometryEngine::default()
+                .audit_full();
+            write_json_response(&mut stream, 200, "OK", &serde_json::json!(audit))?;
+        }
+        ("GET", "/api/memory/hyperbolic") => {
+            let audit = crate::hyperbolic_memory::HyperbolicMemoryEngine::default().audit_full();
+            write_json_response(&mut stream, 200, "OK", &serde_json::json!(audit))?;
+        }
+        ("GET", "/api/governance/hott") => {
+            let audit = crate::hott_univalence::HottUnivalenceEngine.audit_full();
+            write_json_response(&mut stream, 200, "OK", &serde_json::json!(audit))?;
+        }
+        ("GET", "/api/swarm/causal-spacetime") => {
+            let audit = crate::causal_spacetime::CausalSpacetimeEngine.audit_full();
+            write_json_response(&mut stream, 200, "OK", &serde_json::json!(audit))?;
+        }
+        ("GET", "/api/crypto/tensor-swarm") => {
+            let audit = crate::tensor_swarm::TensorSwarmEngine.audit_full();
+            write_json_response(&mut stream, 200, "OK", &serde_json::json!(audit))?;
+        }
+        ("GET", "/api/cognitive/yang-mills") => {
+            let audit = crate::yang_mills_confinement::YangMillsConfinementEngine.audit_full();
+            write_json_response(&mut stream, 200, "OK", &serde_json::json!(audit))?;
+        }
+        ("GET", "/api/governance/godelian") => {
+            let audit = crate::godelian_metatheory::GodelianMetatheoryEngine.audit_full();
+            write_json_response(&mut stream, 200, "OK", &serde_json::json!(audit))?;
+        }
+        ("GET", "/api/cognitive/benamou-brenier") => {
+            let audit = crate::benamou_brenier::BenamouBrenierEngine.audit_full();
+            write_json_response(&mut stream, 200, "OK", &serde_json::json!(audit))?;
+        }
+        ("GET", "/api/cognitive/universal-invariance") => {
+            let audit = crate::universal_invariance::UniversalInvarianceEngine.audit_full();
+            write_json_response(&mut stream, 200, "OK", &serde_json::json!(audit))?;
+        }
         ("GET", "/api/events") | ("GET", "/events") => {
             let headers = "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/3.0.10\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-transform\r\nConnection: keep-alive\r\nAccess-Control-Allow-Origin: *\r\nX-Accel-Buffering: no\r\n\r\n";
             stream.write_all(headers.as_bytes())?;

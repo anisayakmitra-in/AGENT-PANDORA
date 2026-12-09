@@ -176,6 +176,18 @@ impl SwarmSubsystem {
         crate::etale_topos::EtaleToposEngine::default()
     }
 
+    /// Access Connes Non-Commutative Geometry & Spectral Triples engine (Theorems 308–310).
+    pub fn noncommutative_geometry(
+        &self,
+    ) -> crate::noncommutative_geometry::NonCommutativeGeometryEngine {
+        crate::noncommutative_geometry::NonCommutativeGeometryEngine::default()
+    }
+
+    /// Access Relativistic Causal Spacetime Graphs engine (Theorems 317–319).
+    pub fn causal_spacetime(&self) -> crate::causal_spacetime::CausalSpacetimeEngine {
+        crate::causal_spacetime::CausalSpacetimeEngine
+    }
+
     /// Returns high-level operational status of the Swarm Subsystem.
     pub fn status(&self) -> SwarmSubsystemStatus {
         let mut counter = PnCounter::new();
@@ -194,7 +206,7 @@ impl SwarmSubsystem {
                 137, 138, 139, 146, 147, 148, 155, 156, 157, 164, 165, 166, 173, 174, 175, 182,
                 183, 184, 191, 192, 193, 200, 201, 202, 209, 210, 211, 218, 219, 220, 227, 228,
                 229, 236, 237, 238, 245, 246, 247, 260, 261, 262, 263, 264, 265, 272, 273, 274,
-                281, 282, 283, 290, 291, 292, 299, 300, 301,
+                281, 282, 283, 290, 291, 292, 299, 300, 301, 308, 309, 310, 317, 318, 319,
             ],
         }
     }

@@ -56,6 +56,7 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "holographic-recall" => holographic_recall(&args[1..]),
         "spike-train" => spike_train(&args[1..]),
         "temporal-decay" => temporal_decay(&args[1..]),
+        "hyperbolic-embed-eval" => hyperbolic_embed_eval(&args[1..]),
         "curator" => super::curator::execute(&args[1..]),
         unknown => Err(CliError::usage(format!(
             "unknown memory command '{unknown}'"
@@ -3283,6 +3284,16 @@ fn mesh_sync(args: &[String]) -> Result<CommandResult, CliError> {
             sync_result.rejected.len(),
             sync_result.promoted.len()
         ),
+    ))
+}
+
+fn hyperbolic_embed_eval(args: &[String]) -> Result<CommandResult, CliError> {
+    let _ = parse_options(args, &["config", "data-dir", "workspace", "json"])?;
+    let audit = pandora_runtime::hyperbolic_memory::HyperbolicMemoryEngine::default().audit_full();
+    Ok(success(
+        "memory hyperbolic-embed-eval",
+        json!({ "audit": audit, "theorems": audit.theorems_enforced }),
+        format!("Hyperbolic Memory Audit: {:?}", audit.theorems_enforced),
     ))
 }
 

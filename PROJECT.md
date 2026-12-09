@@ -1,4 +1,4 @@
-# Project: AGENT-PANDORA (v4.2.7 Release: THANATOS - Étale Topos Cohomology, Differential Privacy & Renormalization Flows)
+# Project: AGENT-PANDORA (v4.2.9 Release: THANATOS - Full 120-Phase Centennial Singularity, Theorems 1–334)
 
 ## Architecture
 AGENT-PANDORA is an autonomous software engineering agent across 7 workspace crates:

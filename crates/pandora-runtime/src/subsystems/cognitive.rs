@@ -183,6 +183,23 @@ impl CognitiveSubsystem {
         crate::renormalization_flow::RenormalizationFlowEngine::default()
     }
 
+    /// Access Yang-Mills Confinement & Mass Gap engine (Theorems 323–325).
+    pub fn yang_mills_confinement(
+        &self,
+    ) -> crate::yang_mills_confinement::YangMillsConfinementEngine {
+        crate::yang_mills_confinement::YangMillsConfinementEngine
+    }
+
+    /// Access Dynamic Benamou-Brenier Optimal Transport engine (Theorems 329–331).
+    pub fn benamou_brenier(&self) -> crate::benamou_brenier::BenamouBrenierEngine {
+        crate::benamou_brenier::BenamouBrenierEngine
+    }
+
+    /// Access Universal Autonomous Invariance engine (Theorems 332–334).
+    pub fn universal_invariance(&self) -> crate::universal_invariance::UniversalInvarianceEngine {
+        crate::universal_invariance::UniversalInvarianceEngine
+    }
+
     /// Returns high-level operational status of the Cognitive Subsystem.
     pub fn status(&mut self) -> CognitiveSubsystemStatus {
         let draft = vec![0.8, 0.7, 0.6, 0.9];
@@ -205,7 +222,8 @@ impl CognitiveSubsystem {
                 134, 135, 136, 143, 144, 145, 152, 153, 154, 161, 162, 163, 170, 171, 172, 179,
                 180, 181, 188, 189, 190, 197, 198, 199, 206, 207, 208, 215, 216, 217, 224, 225,
                 226, 233, 234, 235, 242, 243, 244, 251, 252, 253, 254, 255, 256, 269, 270, 271,
-                278, 279, 280, 287, 288, 289, 296, 297, 298, 305, 306, 307,
+                278, 279, 280, 287, 288, 289, 296, 297, 298, 305, 306, 307, 323, 324, 325, 329,
+                330, 331, 332, 333, 334,
             ],
         }
     }

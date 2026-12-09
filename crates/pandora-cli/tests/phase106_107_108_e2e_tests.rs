@@ -28,7 +28,7 @@ impl TestEnv {
         fs::create_dir_all(root.join("workspace")).expect("create workspace");
         fs::create_dir_all(root.join("data")).expect("create data");
         let default_config = serde_json::json!({
-            "version": "4.2.7",
+            "version": "4.2.9",
             "active_model": "thanatos-supercluster",
             "max_tool_iterations": 10,
             "cost_limit_dollars": 5.0,
@@ -142,8 +142,8 @@ fn test_phase106_107_108_cli_and_cockpit_rest() {
 
     let (st, ov) = query_http(port, "/api/cockpit/overview");
     assert_eq!(st, 200);
-    assert_eq!(ov["architecture_version"], "4.2.7");
-    assert_eq!(ov["total_theorems_enforced"], 307);
+    assert_eq!(ov["architecture_version"], "4.2.9");
+    assert_eq!(ov["total_theorems_enforced"], 334);
 
     shutdown_handle.store(true, Ordering::SeqCst);
     let _ = server_thread.join();

@@ -67,8 +67,11 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "onsager-machlup-solve" => onsager_machlup_solve(&args[1..]),
         "rg-flow-solve" => rg_flow_solve(&args[1..]),
         "fixed-point-audit" => fixed_point_audit(&args[1..]),
+        "yang-mills-audit" => yang_mills_audit(&args[1..]),
+        "benamou-brenier-solve" => benamou_brenier_solve(&args[1..]),
+        "universal-invariance-audit" => universal_invariance_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown cognitive subcommand '{unknown}'. Available: 'status', 'speculate', 'synthesize', 'audit', 'do-calculus', 'counterfactual', 'vcg-auction', 'shapley-credit', 'mckean-vlasov', 'swarm-hjb', 'jump-diffuse', 'hjb-ide-control', 'symplectic-step', 'energy-audit', 'mfg-master-solve', 'lions-derivative', 'jump-simulate', 'generator-audit', 'jarzynski-eval', 'free-energy-audit', 'hamiltonian-eval', 'casimir-audit', 'koopman-decompose', 'spectral-stability-audit', 'tur-bound-eval', 'dissipation-audit', 'info-geo-dual', 'natural-gradient-eval', 'sheaf-gluing-check', 'cohomology-obstruction', 'conformal-coverage', 'pac-risk-audit', 'grammar-mask-eval', 'pushdown-depth-audit', 'symplectic-step-eval', 'crooks-fluc-audit', 'mdp-contract-eval', 'stopping-bound-audit', 'transport-sinkhorn-eval', 'wasserstein-flow-audit', 'mean-field-solve', 'nash-flow-audit', 'symplectic-langevin-solve', 'phase-space-audit', 'entropy-production-audit', 'onsager-machlup-solve', 'rg-flow-solve', 'fixed-point-audit'"
+            "unknown cognitive subcommand '{unknown}'. Available: 'status', 'speculate', 'synthesize', 'audit', 'do-calculus', 'counterfactual', 'vcg-auction', 'shapley-credit', 'mckean-vlasov', 'swarm-hjb', 'jump-diffuse', 'hjb-ide-control', 'symplectic-step', 'energy-audit', 'mfg-master-solve', 'lions-derivative', 'jump-simulate', 'generator-audit', 'jarzynski-eval', 'free-energy-audit', 'hamiltonian-eval', 'casimir-audit', 'koopman-decompose', 'spectral-stability-audit', 'tur-bound-eval', 'dissipation-audit', 'info-geo-dual', 'natural-gradient-eval', 'sheaf-gluing-check', 'cohomology-obstruction', 'conformal-coverage', 'pac-risk-audit', 'grammar-mask-eval', 'pushdown-depth-audit', 'symplectic-step-eval', 'crooks-fluc-audit', 'mdp-contract-eval', 'stopping-bound-audit', 'transport-sinkhorn-eval', 'wasserstein-flow-audit', 'mean-field-solve', 'nash-flow-audit', 'symplectic-langevin-solve', 'phase-space-audit', 'entropy-production-audit', 'onsager-machlup-solve', 'rg-flow-solve', 'fixed-point-audit', 'yang-mills-audit', 'benamou-brenier-solve', 'universal-invariance-audit'"
         ))),
     }
 }
@@ -2301,5 +2304,44 @@ fn fixed_point_audit(args: &[String]) -> Result<CommandResult, CliError> {
         "cognitive fixed-point-audit",
         json!({ "fixed_point": fp, "universality_attractor": univ, "theorems": [306, 307] }),
         display,
+    ))
+}
+
+fn yang_mills_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let _ = parse_options(args, &["config", "data-dir", "workspace", "json"])?;
+    let audit = pandora_runtime::yang_mills_confinement::YangMillsConfinementEngine.audit_full();
+    Ok(success(
+        "cognitive yang-mills-audit",
+        json!({ "audit": audit, "theorems": audit.theorems_enforced }),
+        format!(
+            "Yang-Mills Confinement Audit: {:?}",
+            audit.theorems_enforced
+        ),
+    ))
+}
+
+fn benamou_brenier_solve(args: &[String]) -> Result<CommandResult, CliError> {
+    let _ = parse_options(args, &["config", "data-dir", "workspace", "json"])?;
+    let audit = pandora_runtime::benamou_brenier::BenamouBrenierEngine.audit_full();
+    Ok(success(
+        "cognitive benamou-brenier-solve",
+        json!({ "audit": audit, "theorems": audit.theorems_enforced }),
+        format!(
+            "Benamou-Brenier Optimal Transport: {:?}",
+            audit.theorems_enforced
+        ),
+    ))
+}
+
+fn universal_invariance_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let _ = parse_options(args, &["config", "data-dir", "workspace", "json"])?;
+    let audit = pandora_runtime::universal_invariance::UniversalInvarianceEngine.audit_full();
+    Ok(success(
+        "cognitive universal-invariance-audit",
+        json!({ "audit": audit, "theorems": audit.theorems_enforced }),
+        format!(
+            "Universal Autonomous Invariance: {:?}",
+            audit.theorems_enforced
+        ),
     ))
 }

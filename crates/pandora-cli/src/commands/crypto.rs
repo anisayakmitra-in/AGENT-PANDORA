@@ -71,8 +71,9 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "vdf-timelock-audit" => vdf_timelock_audit(&args[1..]),
         "dp-functor-eval" => dp_functor_eval(&args[1..]),
         "renyi-privacy-audit" => renyi_privacy_audit(&args[1..]),
+        "tensor-mps-audit" => tensor_mps_audit(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit', 'ipfe-eval', 'multi-authority-audit', 'shuffle-prove', 'permutation-audit', 'functional-commit-eval', 'linear-opening-audit', 'sumcheck-prove', 'amortized-iop-audit', 'homomorphic-sign', 'signature-eval-audit', 'vdf-generate', 'vdf-timelock-audit', 'dp-functor-eval', 'renyi-privacy-audit'"
+            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit', 'ipfe-eval', 'multi-authority-audit', 'shuffle-prove', 'permutation-audit', 'functional-commit-eval', 'linear-opening-audit', 'sumcheck-prove', 'amortized-iop-audit', 'homomorphic-sign', 'signature-eval-audit', 'vdf-generate', 'vdf-timelock-audit', 'dp-functor-eval', 'renyi-privacy-audit', 'tensor-mps-audit'"
         ))),
     }
 }
@@ -2265,5 +2266,15 @@ fn renyi_privacy_audit(args: &[String]) -> Result<CommandResult, CliError> {
         "crypto renyi-privacy-audit",
         json!({ "renyi_contraction": rc, "gaussian_duality": gd, "theorems": [303, 304] }),
         display,
+    ))
+}
+
+fn tensor_mps_audit(args: &[String]) -> Result<CommandResult, CliError> {
+    let _ = parse_options(args, &["config", "data-dir", "workspace", "json"])?;
+    let audit = pandora_runtime::tensor_swarm::TensorSwarmEngine.audit_full();
+    Ok(success(
+        "crypto tensor-mps-audit",
+        json!({ "audit": audit, "theorems": audit.theorems_enforced }),
+        format!("Tensor Swarm MPS Audit: {:?}", audit.theorems_enforced),
     ))
 }

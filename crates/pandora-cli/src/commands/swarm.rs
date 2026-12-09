@@ -121,8 +121,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "bulk-reconstruct-audit" => bulk_reconstruct_audit(&args[1..]),
         "etale-sheaf-eval" => etale_sheaf_eval(&args[1..]),
         "verdier-cohomology-audit" => verdier_cohomology_audit(&args[1..]),
+        "ncg-spectral-eval" => ncg_spectral_eval(&args[1..]),
+        "causal-spacetime-eval" => causal_spacetime_eval(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown swarm command '{unknown}'. Available subcommands: connect, status, propose, vote, sync-gradients, pipeline, bft, crdt, gossip, secret-share, mpc-eval, mesh, cross-commit, anneal, qubo-schedule, qec-syndrome, qec-decode, magic-distill, magic-state-audit, anyon-braid, anyon-fuse, tqft-knot, tqft-entropy, berry-curvature, quantum-metric, anyonic-braid, syndrome-fusion, majorana-braid, parity-audit, pt-spectrum-eval, exceptional-audit, hoti-quadrupole-eval, corner-state-audit, anyon-interfere, thermal-hall-audit, moire-flat-band, superfluid-weight-audit, betti-numbers, spectral-cheeger-audit, kan-extension, adjoint-sync, monoidal-action-eval, braided-consensus-audit, topos-eval, sheaf-consistency-audit, sheaf-gluing-eval, coboundary-audit, gauge-holonomy-eval, wilson-loop-audit, gerbe-curvature-eval, surface-holonomy-audit, braid-eval, anyon-knot-audit, holographic-entanglement-eval, bulk-reconstruct-audit, etale-sheaf-eval, verdier-cohomology-audit"
+            "unknown swarm command '{unknown}'. Available subcommands: connect, status, propose, vote, sync-gradients, pipeline, bft, crdt, gossip, secret-share, mpc-eval, mesh, cross-commit, anneal, qubo-schedule, qec-syndrome, qec-decode, magic-distill, magic-state-audit, anyon-braid, anyon-fuse, tqft-knot, tqft-entropy, berry-curvature, quantum-metric, anyonic-braid, syndrome-fusion, majorana-braid, parity-audit, pt-spectrum-eval, exceptional-audit, hoti-quadrupole-eval, corner-state-audit, anyon-interfere, thermal-hall-audit, moire-flat-band, superfluid-weight-audit, betti-numbers, spectral-cheeger-audit, kan-extension, adjoint-sync, monoidal-action-eval, braided-consensus-audit, topos-eval, sheaf-consistency-audit, sheaf-gluing-eval, coboundary-audit, gauge-holonomy-eval, wilson-loop-audit, gerbe-curvature-eval, surface-holonomy-audit, braid-eval, anyon-knot-audit, holographic-entanglement-eval, bulk-reconstruct-audit, etale-sheaf-eval, verdier-cohomology-audit, ncg-spectral-eval, causal-spacetime-eval"
         ))),
     }
 }
@@ -2990,6 +2992,27 @@ fn verdier_cohomology_audit(args: &[String]) -> Result<CommandResult, CliError> 
         "swarm verdier-cohomology-audit",
         json!({ "cohomology_vanishing": coh, "verdier_duality": ver, "theorems": [300, 301] }),
         text,
+    ))
+}
+
+fn ncg_spectral_eval(args: &[String]) -> Result<CommandResult, CliError> {
+    let _ = parse_options(args, &["config", "data-dir", "workspace", "json"])?;
+    let audit = pandora_runtime::noncommutative_geometry::NonCommutativeGeometryEngine::default()
+        .audit_full();
+    Ok(success(
+        "swarm ncg-spectral-eval",
+        json!({ "audit": audit, "theorems": audit.theorems_enforced }),
+        format!("NCG Spectral Triple Audit: {:?}", audit.theorems_enforced),
+    ))
+}
+
+fn causal_spacetime_eval(args: &[String]) -> Result<CommandResult, CliError> {
+    let _ = parse_options(args, &["config", "data-dir", "workspace", "json"])?;
+    let audit = pandora_runtime::causal_spacetime::CausalSpacetimeEngine.audit_full();
+    Ok(success(
+        "swarm causal-spacetime-eval",
+        json!({ "audit": audit, "theorems": audit.theorems_enforced }),
+        format!("Causal Spacetime Audit: {:?}", audit.theorems_enforced),
     ))
 }
 
