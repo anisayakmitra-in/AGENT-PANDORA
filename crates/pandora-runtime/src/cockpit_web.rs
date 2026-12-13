@@ -2258,7 +2258,7 @@ pub struct CockpitWebConfig {
 impl Default for CockpitWebConfig {
     fn default() -> Self {
         Self {
-            bind_addr: "0.0.0.0".to_string(),
+            bind_addr: "127.0.0.1".to_string(),
             port: 8080,
             initial_layout: CockpitLayout::TwelvePanel,
             sse_tick_interval_ms: DEFAULT_SSE_TICK_MS,
@@ -2602,11 +2602,32 @@ impl CockpitWebServer {
     /// Run the blocking accept loop until `shutdown()` is invoked.
     pub fn run(&self) -> IoResult<()> {
         let mut last_tick = std::time::Instant::now();
+        const MAX_CONCURRENT_CONNECTIONS: usize = 64;
+        struct ActiveConnGuard(Arc<std::sync::atomic::AtomicUsize>);
+        impl Drop for ActiveConnGuard {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::Relaxed);
+            }
+        }
+
+        let active_connections = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let tick_duration = Duration::from_millis(self.config.sse_tick_interval_ms.max(50));
 
         while !self.shutdown_flag.load(Ordering::Relaxed) {
             match self.listener.accept() {
-                Ok((stream, _peer)) => {
+                Ok((mut stream, _peer)) => {
+                    if active_connections
+                        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                            (n < MAX_CONCURRENT_CONNECTIONS).then_some(n + 1)
+                        })
+                        .is_err()
+                    {
+                        let _ = stream.write_all(
+                            b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        );
+                        continue;
+                    }
+                    let conn_guard = ActiveConnGuard(Arc::clone(&active_connections));
                     let controller = Arc::clone(&self.controller);
                     let approval_store = self.approval_store.clone();
                     let approvals_map = Arc::clone(&self.approvals_map);
@@ -2619,6 +2640,7 @@ impl CockpitWebServer {
                     let recent_alerts = Arc::clone(&self.recent_alerts);
                     let local_port = self.local_addr.port();
                     thread::spawn(move || {
+                        let _guard = conn_guard;
                         let _ = handle_connection(
                             stream,
                             controller,
@@ -2765,14 +2787,22 @@ fn handle_connection(
 
     match (method.as_str(), path) {
         ("OPTIONS", _) => {
-            let resp = "HTTP/1.1 204 No Content\r\nServer: pandora-cockpit-web/3.0.10\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            let resp = concat!(
+                "HTTP/1.1 204 No Content\r\nServer: pandora-cockpit-web/",
+                env!("CARGO_PKG_VERSION"),
+                "\r\nAccess-Control-Allow-Origin: http://127.0.0.1\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
             stream.write_all(resp.as_bytes())?;
             stream.flush()?;
         }
         ("GET", "/") | ("GET", "/index.html") => {
             let html_bytes = DASHBOARD_HTML.as_bytes();
             let headers = format!(
-                "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/3.0.10\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+                concat!(
+                    "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/",
+                    env!("CARGO_PKG_VERSION"),
+                    "\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: http://127.0.0.1\r\nConnection: close\r\n\r\n"
+                ),
                 html_bytes.len()
             );
             stream.write_all(headers.as_bytes())?;
@@ -3877,7 +3907,11 @@ fn handle_connection(
             write_json_response(&mut stream, 200, "OK", &serde_json::json!(audit))?;
         }
         ("GET", "/api/events") | ("GET", "/events") => {
-            let headers = "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/3.0.10\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-transform\r\nConnection: keep-alive\r\nAccess-Control-Allow-Origin: *\r\nX-Accel-Buffering: no\r\n\r\n";
+            let headers = concat!(
+                "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/",
+                env!("CARGO_PKG_VERSION"),
+                "\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-transform\r\nConnection: keep-alive\r\nAccess-Control-Allow-Origin: http://127.0.0.1\r\nX-Accel-Buffering: no\r\n\r\n"
+            );
             stream.write_all(headers.as_bytes())?;
             let snap_val = CockpitWebServer::current_snapshot_json(&controller);
             let now_ms = current_epoch_ms();
@@ -3895,7 +3929,11 @@ fn handle_connection(
         ("GET", "/manifest.webmanifest") => {
             let manifest_bytes = PWA_MANIFEST_JSON.as_bytes();
             let headers = format!(
-                "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/3.0.10\r\nContent-Type: application/manifest+json; charset=utf-8\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+                concat!(
+                    "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/",
+                    env!("CARGO_PKG_VERSION"),
+                    "\r\nContent-Type: application/manifest+json; charset=utf-8\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: http://127.0.0.1\r\nConnection: close\r\n\r\n"
+                ),
                 manifest_bytes.len()
             );
             stream.write_all(headers.as_bytes())?;
@@ -3905,7 +3943,11 @@ fn handle_connection(
         ("GET", "/sw.js") => {
             let sw_bytes = SERVICE_WORKER_JS.as_bytes();
             let headers = format!(
-                "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/3.0.10\r\nContent-Type: application/javascript; charset=utf-8\r\nCache-Control: no-cache\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+                concat!(
+                    "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/",
+                    env!("CARGO_PKG_VERSION"),
+                    "\r\nContent-Type: application/javascript; charset=utf-8\r\nCache-Control: no-cache\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: http://127.0.0.1\r\nConnection: close\r\n\r\n"
+                ),
                 sw_bytes.len()
             );
             stream.write_all(headers.as_bytes())?;
@@ -4653,7 +4695,8 @@ fn write_json_response(
     let body_str = serde_json::to_string(payload)
         .map_err(|e| IoError::new(ErrorKind::InvalidData, e.to_string()))?;
     let resp = format!(
-        "HTTP/1.1 {status_code} {reason}\r\nServer: pandora-cockpit-web/3.0.10\r\nContent-Type: application/json\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n{}",
+        "HTTP/1.1 {status_code} {reason}\r\nServer: pandora-cockpit-web/{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: http://127.0.0.1\r\nConnection: close\r\n\r\n{}",
+        env!("CARGO_PKG_VERSION"),
         body_str.len(),
         body_str
     );

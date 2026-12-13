@@ -867,3 +867,22 @@ fn test_service_worker_offline_telemetry_and_manifest_enhancements() {
     assert!(h_body.contains("sync_response"));
     assert!(h_body.contains("OFFLINE STORE"));
 }
+
+#[test]
+fn cockpit_web_defaults_to_loopback_and_restricts_cors_and_server_header() {
+    assert_eq!(CockpitWebConfig::default().bind_addr, "127.0.0.1");
+
+    let srv = Running::start();
+    let mut stream = TcpStream::connect(format!("127.0.0.1:{}", srv.port)).unwrap();
+    stream
+        .write_all(b"GET /api/snapshot HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .unwrap();
+    let mut raw = String::new();
+    stream.read_to_string(&mut raw).unwrap();
+    let headers = raw.split("\r\n\r\n").next().unwrap_or("");
+    assert!(!headers.contains("Access-Control-Allow-Origin: *"));
+    assert!(headers.contains(&format!(
+        "pandora-cockpit-web/{}",
+        env!("CARGO_PKG_VERSION")
+    )));
+}

@@ -521,7 +521,10 @@ pub(crate) fn web(args: &[String]) -> Result<CommandResult, CliError> {
         .transpose()?
         .unwrap_or(8080);
 
-    let bind_addr = parsed.value("bind").unwrap_or("0.0.0.0").to_string();
+    let bind_addr = parsed
+        .value("bind")
+        .map(str::to_string)
+        .unwrap_or_else(|| CockpitWebConfig::default().bind_addr);
     let layout_str = parsed.value("panels").unwrap_or("12");
     let layout = CockpitLayout::parse(layout_str).ok_or_else(|| {
         CliError::usage(format!(
