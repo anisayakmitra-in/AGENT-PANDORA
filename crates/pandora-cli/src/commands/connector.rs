@@ -85,7 +85,7 @@ fn authorize(args: &[String]) -> Result<CommandResult, CliError> {
 
     let provider_raw = parsed.value("provider").ok_or_else(|| {
         CliError::usage(
-            "connector authorize requires --provider <github|linear|notion|asana|custom>",
+            "connector authorize requires --provider <github|linear|notion|asana|google|custom>",
         )
     })?;
 

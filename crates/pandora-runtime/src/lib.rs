@@ -69,6 +69,7 @@ pub mod gepa;
 pub mod gerbe_consensus;
 pub mod github_client;
 pub mod godelian_metatheory;
+pub mod google_workspace;
 pub mod grammar_mask;
 pub mod graph_intelligence;
 pub mod hardware_autopilot;
@@ -391,6 +392,10 @@ pub use gepa::{
     GepaReflectiveMutator,
 };
 pub use github_client::{GitHubPackageClient, GitHubPackageDownload, GitHubPackageError};
+pub use google_workspace::{
+    GoogleOAuthToken, GoogleWorkspaceClient, GoogleWorkspaceConfig, GoogleWorkspaceError,
+    google_workspace_mcp_config_snippet,
+};
 pub use grammar_mask::{
     GrammarKind, GrammarMaskEngine, GrammarMaskResult, GrammarSynthesisReport, PushdownFrame,
 };

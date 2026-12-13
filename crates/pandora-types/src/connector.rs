@@ -8,6 +8,7 @@ pub enum ConnectorProvider {
     Linear,
     Notion,
     Asana,
+    Google,
     Custom,
 }
 
@@ -18,6 +19,7 @@ impl ConnectorProvider {
             Self::Linear => "linear",
             Self::Notion => "notion",
             Self::Asana => "asana",
+            Self::Google => "google",
             Self::Custom => "custom",
         }
     }
@@ -28,8 +30,26 @@ impl ConnectorProvider {
             Self::Linear => "https://linear.app/oauth/authorize",
             Self::Notion => "https://api.notion.com/v1/oauth/authorize",
             Self::Asana => "https://app.asana.com/-/oauth_authorize",
+            Self::Google => "https://accounts.google.com/o/oauth2/v2/auth",
             Self::Custom => "https://oauth.example.com/authorize",
         }
+    }
+
+    pub fn default_token_endpoint(&self) -> Option<&'static str> {
+        match self {
+            Self::Google => Some("https://oauth2.googleapis.com/token"),
+            _ => None,
+        }
+    }
+
+    pub fn default_google_scopes() -> &'static [&'static str] {
+        &[
+            "https://www.googleapis.com/auth/gmail.readonly",
+            "https://www.googleapis.com/auth/calendar.readonly",
+            "https://www.googleapis.com/auth/drive.readonly",
+            "https://www.googleapis.com/auth/documents.readonly",
+            "https://www.googleapis.com/auth/spreadsheets.readonly",
+        ]
     }
 }
 
@@ -42,6 +62,7 @@ impl std::str::FromStr for ConnectorProvider {
             "linear" => Ok(Self::Linear),
             "notion" => Ok(Self::Notion),
             "asana" => Ok(Self::Asana),
+            "google" => Ok(Self::Google),
             "custom" => Ok(Self::Custom),
             _ => Err(()),
         }

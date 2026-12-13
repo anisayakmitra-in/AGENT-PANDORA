@@ -42,6 +42,7 @@ mod evolution;
 mod feedback;
 mod fleet;
 pub(crate) mod gepa;
+pub(crate) mod google;
 pub(crate) mod governance;
 mod graph;
 pub(crate) mod hardware;
@@ -141,6 +142,7 @@ pub(crate) const ROOT_COMMANDS: &[&str] = &[
     "uninstall",
     "doctor",
     "policy",
+    "google",
     "cron",
     "prompt",
     "dsrs",
@@ -272,6 +274,7 @@ pub fn execute(raw_args: Vec<String>) -> Result<CommandResult, CliError> {
         "kanban" => kanban::execute(&args[1..]),
         "peer" => peer::execute(&args[1..]),
         "connector" => connector::execute(&args[1..]),
+        "google" => google::execute(&args[1..]),
         "reasoning" => reasoning::execute(&args[1..]),
         "policy" => policy::execute(&args[1..]),
         "cron" => cron::execute(&args[1..]),
@@ -591,7 +594,7 @@ pub(crate) fn session_error(error: SessionError) -> CliError {
 }
 
 fn usage() -> &'static str {
-    r#"usage: pandora <help|setup|run|service|auth|secret|backup|chat|curriculum|decision|tui|harness|slash|session|job|subagent|skill|package|registry|runtime|memory|approval|provider|mcp|tool|orchestration|operations|strategies|evaluation|evolution|feedback|rollout|efficiency|fleet|graph|completions|migrate|update|uninstall|doctor|policy|cron|prompt|dsrs|gepa|prp|branch|pr|lsp|release> [options]
+    r#"usage: pandora <help|setup|run|service|auth|secret|backup|chat|curriculum|decision|tui|harness|slash|session|job|subagent|skill|package|registry|runtime|memory|approval|provider|mcp|tool|orchestration|operations|strategies|evaluation|evolution|feedback|rollout|efficiency|fleet|graph|completions|migrate|update|uninstall|doctor|policy|google|cron|prompt|dsrs|gepa|prp|branch|pr|lsp|release> [options]
 
 commands:
   help (or --help)
@@ -651,6 +654,7 @@ commands:
   pr create [--task <task-id>] [--title <title>] [--body <body>] | status [--task <task-id>]
   lsp status|servers|definition|references|type-definition|diagnostics
   release manifests [--output <dir>] [--version <ver>]
+  google auth --client-id <id> | exchange --session <id> --client-id <id> --code <code> | gmail list|read|send | calendar list|create | drive search | docs read | sheets read | mcp-template
   doctor"#
 }
 

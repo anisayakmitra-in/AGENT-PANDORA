@@ -109,7 +109,17 @@ impl ConnectorEngine {
         let mut url =
             Url::parse(endpoint).map_err(|e| ConnectorError::InvalidUrl(e.to_string()))?;
 
-        let scope_param = scopes.join(" ");
+        let effective_scopes: Vec<String> =
+            if scopes.is_empty() && provider == ConnectorProvider::Google {
+                ConnectorProvider::default_google_scopes()
+                    .iter()
+                    .map(|s| (*s).to_string())
+                    .collect()
+            } else {
+                scopes.to_vec()
+            };
+
+        let scope_param = effective_scopes.join(" ");
         url.query_pairs_mut()
             .append_pair("response_type", "code")
             .append_pair("client_id", client_id)
@@ -117,6 +127,12 @@ impl ConnectorEngine {
             .append_pair("state", &pkce.state)
             .append_pair("code_challenge", &pkce.code_challenge)
             .append_pair("code_challenge_method", &pkce.code_challenge_method);
+
+        if provider == ConnectorProvider::Google {
+            url.query_pairs_mut()
+                .append_pair("access_type", "offline")
+                .append_pair("prompt", "consent");
+        }
 
         if !scope_param.is_empty() {
             url.query_pairs_mut().append_pair("scope", &scope_param);
@@ -131,7 +147,7 @@ impl ConnectorEngine {
             authorization_url: url.to_string(),
             pkce,
             redirect_uri: redirect_uri.to_string(),
-            scopes: scopes.to_vec(),
+            scopes: effective_scopes,
             created_at: now,
             expires_at: now + 600, // 10 minute authorization window
         };
@@ -301,5 +317,36 @@ mod tests {
 
         let list_after = ConnectorEngine::list_connectors(&store).unwrap();
         assert!(list_after.is_empty());
+    }
+
+    #[test]
+    fn test_google_connector_pkce_offline_defaults() {
+        let temp = new_temp_dir("google_connector_test").unwrap();
+        let db_path = temp.join("sessions.db");
+        let store = SessionStore::open(&db_path).unwrap();
+
+        let session = ConnectorEngine::create_authorization_session(
+            &store,
+            ConnectorProvider::Google,
+            "google_client_123",
+            "http://127.0.0.1:8080/callback",
+            &[],
+        )
+        .unwrap();
+
+        assert!(
+            session
+                .authorization_url
+                .starts_with("https://accounts.google.com/o/oauth2/v2/auth")
+        );
+        assert!(session.authorization_url.contains("access_type=offline"));
+        assert!(session.authorization_url.contains("prompt=consent"));
+        assert!(session.authorization_url.contains("gmail.readonly"));
+        assert!(session.authorization_url.contains("calendar.readonly"));
+        assert!(session.authorization_url.contains("drive.readonly"));
+        assert_eq!(
+            ConnectorProvider::Google.default_token_endpoint(),
+            Some("https://oauth2.googleapis.com/token")
+        );
     }
 }
