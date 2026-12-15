@@ -2315,6 +2315,27 @@ impl AgentLoop {
                 break;
             }
         }
+        let agents_roots = [
+            std::path::PathBuf::from("."),
+            std::path::PathBuf::from(session.workspace_id().as_str()),
+        ];
+        for root in &agents_roots {
+            if let Ok(Some(agents_md)) =
+                crate::skill_engine::SkillEngine::load_project_agents_md(root)
+            {
+                fragments.push(context_fragment(
+                    "project.agents_md",
+                    ContextSource::Retrieved,
+                    ContextTrust::Verified,
+                    ContextClassification::Internal,
+                    3,
+                    &agents_md,
+                    "agents_md",
+                    "AGENTS.md",
+                )?);
+                break;
+            }
+        }
         if let Some(l1_evidence) = l1_evidence {
             if !l1_evidence.matches(session, provider.manifest().id().as_str()) {
                 return Err(AgentLoopError::InvalidL1Evidence);

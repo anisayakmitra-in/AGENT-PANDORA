@@ -918,4 +918,19 @@ fn cockpit_web_serves_a2a_agent_card_and_handles_rpc() {
     assert_eq!(rpc_resp["jsonrpc"], "2.0");
     assert_eq!(rpc_resp["id"], "req-1");
     assert_eq!(rpc_resp["result"]["id"], "pandora-test-node");
+
+    let (wmcp_status, wmcp_body) = srv.request("GET", "/api/webmcp/tools", "");
+    assert_eq!(wmcp_status, 200);
+    let wmcp: Value = serde_json::from_str(&wmcp_body).unwrap();
+    assert_eq!(wmcp["protocol"], "webmcp");
+    assert!(
+        wmcp["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["name"] == "pandora_get_snapshot")
+    );
+    let (html_status, html_body) = srv.request("GET", "/", "");
+    assert_eq!(html_status, 200);
+    assert!(html_body.contains("modelContext"));
 }

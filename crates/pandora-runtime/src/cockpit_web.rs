@@ -579,6 +579,40 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                 }
             });
         }
+
+        if ("modelContext" in navigator && typeof navigator.modelContext.registerTool === "function") {
+            const webMcpTools = [
+                {
+                    name: "pandora_get_snapshot",
+                    description: "Fetch current Pandora Cockpit 12-panel telemetry snapshot",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/snapshot")).json()
+                },
+                {
+                    name: "pandora_switch_layout",
+                    description: "Switch Pandora Cockpit panel layout",
+                    inputSchema: { type: "object", required: ["layout"], properties: { layout: { type: "string" } } },
+                    execute: async (args) => (await fetch("/api/action/layout", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(args || {})
+                    })).json()
+                },
+                {
+                    name: "pandora_approve_proposal",
+                    description: "Approve or reject a pending Pandora proposal",
+                    inputSchema: { type: "object", required: ["proposal_id", "decision"], properties: { proposal_id: { type: "string" }, decision: { type: "string" } } },
+                    execute: async (args) => (await fetch("/api/action/approve", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(args || {})
+                    })).json()
+                }
+            ];
+            for (const t of webMcpTools) {
+                try { navigator.modelContext.registerTool(t); } catch (_) {}
+            }
+        }
     </script>
 </body>
 </html>"##;
@@ -3913,6 +3947,32 @@ fn handle_connection(
                 format!("http://127.0.0.1:{local_port}/a2a"),
             ];
             write_json_response(&mut stream, 200, "OK", &serde_json::json!(card))?;
+        }
+        ("GET", "/api/webmcp/tools") => {
+            let tools = json!({
+                "protocol": "webmcp",
+                "tools": [
+                    {
+                        "name": "pandora_get_snapshot",
+                        "description": "Fetch current Pandora Cockpit 12-panel telemetry snapshot",
+                        "method": "GET",
+                        "endpoint": "/api/snapshot"
+                    },
+                    {
+                        "name": "pandora_switch_layout",
+                        "description": "Switch Pandora Cockpit panel layout",
+                        "method": "POST",
+                        "endpoint": "/api/action/layout"
+                    },
+                    {
+                        "name": "pandora_approve_proposal",
+                        "description": "Approve or reject a pending Pandora proposal",
+                        "method": "POST",
+                        "endpoint": "/api/action/approve"
+                    }
+                ]
+            });
+            write_json_response(&mut stream, 200, "OK", &tools)?;
         }
         ("POST", "/a2a") => match serde_json::from_slice::<pandora_types::A2aRpcRequest>(&body) {
             Ok(rpc_req) => {
