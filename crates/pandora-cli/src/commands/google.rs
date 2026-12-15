@@ -1,5 +1,9 @@
 use super::{load_config_storage, parse_options, require_config_file, session_store};
 use crate::output::{CliError, CommandResult, success};
+use pandora_provider::{
+    AdkClient, AdkContent, AdkPart, AdkRunRequest, GeminiInteractionsClient,
+    build_live_setup_message, gemini_live_websocket_url, model_response_from_adk_events,
+};
 use pandora_runtime::{
     ConnectorEngine, GoogleWorkspaceClient, GoogleWorkspaceConfig, accept_loopback_oauth_callback,
     bind_loopback_callback_listener, google_workspace_mcp_config_snippet,
@@ -31,7 +35,7 @@ fn make_client(explicit_token: Option<&str>) -> Result<GoogleWorkspaceClient, Cl
 pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
     let sub = args.first().ok_or_else(|| {
         CliError::usage(
-            "google requires 'auth', 'exchange', 'gmail', 'calendar', 'drive', 'docs', 'sheets', 'tasks', 'contacts', 'knowledge', or 'mcp-template'",
+            "google requires 'auth', 'exchange', 'gmail', 'calendar', 'drive', 'docs', 'sheets', 'tasks', 'contacts', 'knowledge', 'interact', 'adk', 'live-setup', or 'mcp-template'",
         )
     })?;
     match sub.as_str() {
@@ -45,6 +49,9 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "tasks" => tasks(&args[1..]),
         "contacts" => contacts(&args[1..]),
         "knowledge" => knowledge(&args[1..]),
+        "interact" => interact(&args[1..]),
+        "adk" => adk(&args[1..]),
+        "live-setup" => live_setup(&args[1..]),
         "mcp-template" => mcp_template(),
         other => Err(CliError::usage(format!(
             "unknown google subcommand '{other}'"
@@ -536,6 +543,84 @@ fn knowledge(args: &[String]) -> Result<CommandResult, CliError> {
     emit_json("google knowledge", res)
 }
 
+fn interact(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(args, &["prompt", "model", "prev", "key"])?;
+    let prompt = parsed
+        .value("prompt")
+        .ok_or_else(|| CliError::usage("google interact requires --prompt <TEXT>"))?;
+    let model = parsed.value("model").unwrap_or("gemini-2.5-flash");
+    let key = parsed
+        .value("key")
+        .map(str::to_string)
+        .or_else(|| std::env::var("PANDORA_GEMINI_API_KEY").ok())
+        .filter(|k| !k.trim().is_empty())
+        .ok_or_else(|| {
+            CliError::usage("google interact requires --key <API_KEY> or PANDORA_GEMINI_API_KEY")
+        })?;
+    let client = GeminiInteractionsClient::new(key).map_err(google_err)?;
+    let res = client
+        .create_interaction(model, prompt, parsed.value("prev"))
+        .map_err(google_err)?;
+    emit_json("google interact", res)
+}
+
+fn adk(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(args, &["url", "prompt", "app", "user", "session"])?;
+    let url = parsed
+        .value("url")
+        .ok_or_else(|| CliError::usage("google adk requires --url <ADK_BASE_URL>"))?;
+    let prompt = parsed
+        .value("prompt")
+        .ok_or_else(|| CliError::usage("google adk requires --prompt <TEXT>"))?;
+    let req = AdkRunRequest {
+        app_name: parsed.value("app").unwrap_or("pandora").to_string(),
+        user_id: parsed.value("user").unwrap_or("operator").to_string(),
+        session_id: parsed.value("session").unwrap_or("default").to_string(),
+        new_message: AdkContent {
+            role: "user".to_string(),
+            parts: vec![AdkPart {
+                text: prompt.to_string(),
+            }],
+        },
+    };
+    let client = AdkClient::new(url).map_err(google_err)?;
+    let events = client.run_turn(&req).map_err(google_err)?;
+    let model_resp = model_response_from_adk_events(&events).map_err(google_err)?;
+    emit_json(
+        "google adk",
+        json!({
+            "text": model_resp.text(),
+            "events": events,
+        }),
+    )
+}
+
+fn live_setup(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(args, &["model", "system", "modalities"])?;
+    let model = parsed.value("model").unwrap_or("gemini-2.5-flash");
+    let mods: Vec<&str> = parsed
+        .value("modalities")
+        .map(|s| {
+            s.split(',')
+                .map(str::trim)
+                .filter(|m| !m.is_empty())
+                .collect()
+        })
+        .unwrap_or_else(|| vec!["TEXT", "AUDIO"]);
+    let setup = build_live_setup_message(model, parsed.value("system"), &mods, &[]);
+    let ws_configured = std::env::var("PANDORA_GEMINI_API_KEY")
+        .ok()
+        .is_some_and(|k| gemini_live_websocket_url(&k).is_ok());
+    emit_json(
+        "google live-setup",
+        json!({
+            "websocket_endpoint": "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent",
+            "api_key_configured": ws_configured,
+            "setup_frame": setup,
+        }),
+    )
+}
+
 fn mcp_template() -> Result<CommandResult, CliError> {
     let snippet = google_workspace_mcp_config_snippet();
     emit_json("google mcp-template", snippet)
@@ -551,9 +636,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn google_cli_mcp_template_and_unknown_subcommand() {
+    fn google_cli_mcp_template_live_setup_and_unknown_subcommand() {
         let ok = execute(&["mcp-template".to_string()]).unwrap();
         assert_eq!(ok.command, "google mcp-template");
+        let live = execute(&[
+            "live-setup".to_string(),
+            "--model".to_string(),
+            "gemini-2.5-flash".to_string(),
+            "--modalities".to_string(),
+            "TEXT,AUDIO".to_string(),
+        ])
+        .unwrap();
+        assert_eq!(live.command, "google live-setup");
+        assert_eq!(
+            live.data["setup_frame"]["setup"]["model"],
+            "models/gemini-2.5-flash"
+        );
         let Err(err) = execute(&["unknown-op".to_string()]) else {
             panic!("expected unknown subcommand error");
         };
