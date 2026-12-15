@@ -209,6 +209,18 @@ impl SkillEngine {
         Ok(engine)
     }
 
+    /// Discovers project-local skills under `<workspace_root>/.agents/skills`, if present.
+    pub fn discover_project_skills(
+        workspace_root: impl AsRef<Path>,
+    ) -> Result<Option<Self>, SkillError> {
+        let skills_dir = workspace_root.as_ref().join(".agents").join("skills");
+        if !skills_dir.exists() {
+            return Ok(None);
+        }
+        validate_regular_directory(&skills_dir)?;
+        Self::discover(skills_dir).map(Some)
+    }
+
     pub fn install_from(&self, source: impl AsRef<Path>) -> Result<SkillRecord, SkillError> {
         let (source, manifest) = self.validated_source(source.as_ref())?;
         let destination = self.root.join(manifest.id().as_str());
@@ -1115,5 +1127,24 @@ Always run cargo test.
         .unwrap();
         let loaded = SkillEngine::load_project_agents_md(&dir).unwrap().unwrap();
         assert!(loaded.contains("Always run cargo test."));
+    }
+
+    #[test]
+    fn discovers_project_skills_under_dot_agents_skills() {
+        let dir = crate::test_support::new_temp_dir("dot_agents_skills_test").unwrap();
+        assert!(
+            SkillEngine::discover_project_skills(&dir)
+                .unwrap()
+                .is_none()
+        );
+        let skill_dir = dir.join(".agents").join("skills").join("demo");
+        fs::create_dir_all(&skill_dir).unwrap();
+        fs::write(
+            skill_dir.join("SKILL.md"),
+            "---\nid: demo\nversion: 0.1.0\nname: Demo Skill\ndescription: A project skill\npublisher: pandora\nresources: workspace.read\n---\n# Demo\n",
+        )
+        .unwrap();
+        let engine = SkillEngine::discover_project_skills(&dir).unwrap().unwrap();
+        assert_eq!(engine.list().unwrap().len(), 1);
     }
 }

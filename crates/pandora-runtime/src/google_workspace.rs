@@ -853,9 +853,11 @@ pub fn load_or_refresh_google_token_vault(
     Ok(stored.access_token)
 }
 
-pub fn resolve_google_access_token(
+pub fn resolve_google_access_token_with_vault(
     explicit_token: Option<&str>,
     token_store_path: Option<&Path>,
+    vault_data_dir: Option<&Path>,
+    vault_passphrase: Option<&str>,
     config: &GoogleWorkspaceConfig,
 ) -> Result<String, GoogleWorkspaceError> {
     if let Some(tok) = explicit_token.map(str::trim).filter(|t| !t.is_empty()) {
@@ -867,12 +869,37 @@ pub fn resolve_google_access_token(
             return Ok(trimmed.to_string());
         }
     }
+    if let (Some(data_dir), Some(pass)) = (
+        vault_data_dir,
+        vault_passphrase.map(str::trim).filter(|p| !p.is_empty()),
+    ) && let Ok(tok) = load_or_refresh_google_token_vault(data_dir, pass, config, None)
+    {
+        return Ok(tok);
+    }
     if let Some(path) = token_store_path
         && path.exists()
     {
         return load_or_refresh_google_token(path, config, None);
     }
     Err(GoogleWorkspaceError::MissingToken)
+}
+
+pub fn resolve_google_access_token(
+    explicit_token: Option<&str>,
+    token_store_path: Option<&Path>,
+    config: &GoogleWorkspaceConfig,
+) -> Result<String, GoogleWorkspaceError> {
+    let vault_dir = token_store_path.and_then(|p| p.parent());
+    let env_pass = std::env::var("PANDORA_GOOGLE_VAULT_PASSPHRASE")
+        .ok()
+        .or_else(|| std::env::var("PANDORA_MASTER_KEY").ok());
+    resolve_google_access_token_with_vault(
+        explicit_token,
+        token_store_path,
+        vault_dir,
+        env_pass.as_deref(),
+        config,
+    )
 }
 
 /// Binds a local loopback listener for capturing an OAuth2 authorization code callback.
@@ -1755,6 +1782,15 @@ mod tests {
         save_google_token_vault(&data_dir, passphrase, "client-v", &expired).unwrap();
         let fresh = load_or_refresh_google_token_vault(&data_dir, passphrase, &cfg, None).unwrap();
         assert_eq!(fresh, "ya29.vault_fresh");
+        let resolved = resolve_google_access_token_with_vault(
+            None,
+            None,
+            Some(&data_dir),
+            Some(passphrase),
+            &cfg,
+        )
+        .unwrap();
+        assert_eq!(resolved, "ya29.vault_fresh");
         let captured = handle.join().unwrap();
         assert_eq!(captured.len(), 1);
         assert!(captured[0].contains("refresh_token=1%2F%2Fvault-refresh"));

@@ -7,7 +7,8 @@ use pandora_provider::{
 use pandora_runtime::{
     ConnectorEngine, GoogleWorkspaceClient, GoogleWorkspaceConfig, accept_loopback_oauth_callback,
     bind_loopback_callback_listener, google_workspace_mcp_config_snippet,
-    resolve_google_access_token, save_google_token, search_developer_knowledge,
+    resolve_google_access_token, save_google_token, save_google_token_vault,
+    search_developer_knowledge, skill_engine::SkillEngine,
 };
 use pandora_types::{ConnectorProvider, ConnectorSession};
 use serde_json::{Value, json};
@@ -52,6 +53,7 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "interact" => interact(&args[1..]),
         "adk" => adk(&args[1..]),
         "live-setup" => live_setup(&args[1..]),
+        "doctor" => doctor(),
         "mcp-template" => mcp_template(),
         other => Err(CliError::usage(format!(
             "unknown google subcommand '{other}'"
@@ -64,6 +66,7 @@ fn finish_google_exchange(
     session: &ConnectorSession,
     client_secret: Option<&str>,
     code: &str,
+    vault_passphrase: Option<&str>,
 ) -> Result<CommandResult, CliError> {
     let token = GoogleWorkspaceClient::exchange_authorization_code(
         &GoogleWorkspaceConfig::default(),
@@ -76,7 +79,20 @@ fn finish_google_exchange(
     .map_err(google_err)?;
 
     let token_path = default_token_path();
-    save_google_token(&token_path, &session.client_id, &token).map_err(google_err)?;
+    let stored_location =
+        if let Some(pass) = vault_passphrase.map(str::trim).filter(|p| !p.is_empty()) {
+            save_google_token_vault(
+                std::path::Path::new(".pandora"),
+                pass,
+                &session.client_id,
+                &token,
+            )
+            .map_err(google_err)?;
+            ".pandora/secret-vaults (encrypted)".to_string()
+        } else {
+            save_google_token(&token_path, &session.client_id, &token).map_err(google_err)?;
+            token_path.display().to_string()
+        };
 
     let record = ConnectorEngine::complete_authorization(
         store,
@@ -93,14 +109,29 @@ fn finish_google_exchange(
             "token_type": token.token_type,
             "expires_in": token.expires_in,
             "has_refresh_token": token.refresh_token.is_some(),
-            "token_store": token_path.display().to_string(),
+            "token_store": stored_location,
         }),
         format!(
             "Google OAuth connected (connector: {}). Token saved to {}.",
-            record.connector_id,
-            token_path.display()
+            record.connector_id, stored_location
         ),
     ))
+}
+
+fn resolve_vault_passphrase(vault_flag: bool, explicit_pass: Option<&str>) -> Option<String> {
+    if let Some(pass) = explicit_pass {
+        let trimmed = pass.trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_string());
+        }
+    }
+    if vault_flag {
+        return std::env::var("PANDORA_GOOGLE_VAULT_PASSPHRASE")
+            .ok()
+            .or_else(|| std::env::var("PANDORA_MASTER_KEY").ok())
+            .filter(|p| !p.trim().is_empty());
+    }
+    None
 }
 
 fn auth(args: &[String]) -> Result<CommandResult, CliError> {
@@ -116,6 +147,8 @@ fn auth(args: &[String]) -> Result<CommandResult, CliError> {
             "scopes",
             "listen",
             "timeout",
+            "vault",
+            "vault-passphrase",
         ],
     )?;
     let config = load_config_storage(&parsed)?;
@@ -169,7 +202,15 @@ fn auth(args: &[String]) -> Result<CommandResult, CliError> {
             Duration::from_secs(timeout_secs),
         )
         .map_err(google_err)?;
-        return finish_google_exchange(&store, &session, parsed.value("client-secret"), &code);
+        let vault_pass =
+            resolve_vault_passphrase(parsed.has_flag("vault"), parsed.value("vault-passphrase"));
+        return finish_google_exchange(
+            &store,
+            &session,
+            parsed.value("client-secret"),
+            &code,
+            vault_pass.as_deref(),
+        );
     }
 
     let text = format!(
@@ -194,6 +235,8 @@ fn exchange(args: &[String]) -> Result<CommandResult, CliError> {
             "client-id",
             "client-secret",
             "code",
+            "vault",
+            "vault-passphrase",
         ],
     )?;
     let config = load_config_storage(&parsed)?;
@@ -215,7 +258,15 @@ fn exchange(args: &[String]) -> Result<CommandResult, CliError> {
             CliError::execution(format!("session '{session_id}' not found"), json!({}))
         })?;
 
-    finish_google_exchange(&store, &session, parsed.value("client-secret"), code)
+    let vault_pass =
+        resolve_vault_passphrase(parsed.has_flag("vault"), parsed.value("vault-passphrase"));
+    finish_google_exchange(
+        &store,
+        &session,
+        parsed.value("client-secret"),
+        code,
+        vault_pass.as_deref(),
+    )
 }
 
 fn gmail(args: &[String]) -> Result<CommandResult, CliError> {
@@ -621,6 +672,48 @@ fn live_setup(args: &[String]) -> Result<CommandResult, CliError> {
     )
 }
 
+fn doctor() -> Result<CommandResult, CliError> {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let token_file_exists = default_token_path().exists();
+    let env_token_set = std::env::var("PANDORA_GOOGLE_ACCESS_TOKEN")
+        .ok()
+        .is_some_and(|v| !v.trim().is_empty());
+    let dev_knowledge_key_set = std::env::var("DEVELOPERKNOWLEDGE_API_KEY")
+        .ok()
+        .is_some_and(|v| !v.trim().is_empty());
+    let gemini_key_set = std::env::var("PANDORA_GEMINI_API_KEY")
+        .ok()
+        .or_else(|| std::env::var("GEMINI_API_KEY").ok())
+        .is_some_and(|v| !v.trim().is_empty());
+    let vault_pass_set = std::env::var("PANDORA_GOOGLE_VAULT_PASSPHRASE")
+        .ok()
+        .or_else(|| std::env::var("PANDORA_MASTER_KEY").ok())
+        .is_some_and(|v| !v.trim().is_empty());
+    let agents_md_present = SkillEngine::load_project_agents_md(&cwd)
+        .ok()
+        .flatten()
+        .is_some();
+    let dot_agents_skills_count = SkillEngine::discover_project_skills(&cwd)
+        .ok()
+        .flatten()
+        .and_then(|e| e.list().ok())
+        .map(|v| v.len())
+        .unwrap_or(0);
+
+    emit_json(
+        "google doctor",
+        json!({
+            "google_workspace_token_file": token_file_exists,
+            "google_access_token_env": env_token_set,
+            "google_vault_passphrase_env": vault_pass_set,
+            "developer_knowledge_api_key_env": dev_knowledge_key_set,
+            "gemini_api_key_env": gemini_key_set,
+            "project_agents_md_present": agents_md_present,
+            "project_dot_agents_skills_count": dot_agents_skills_count,
+        }),
+    )
+}
+
 fn mcp_template() -> Result<CommandResult, CliError> {
     let snippet = google_workspace_mcp_config_snippet();
     emit_json("google mcp-template", snippet)
@@ -652,6 +745,8 @@ mod tests {
             live.data["setup_frame"]["setup"]["model"],
             "models/gemini-2.5-flash"
         );
+        let doc = execute(&["doctor".to_string()]).unwrap();
+        assert_eq!(doc.command, "google doctor");
         let Err(err) = execute(&["unknown-op".to_string()]) else {
             panic!("expected unknown subcommand error");
         };
