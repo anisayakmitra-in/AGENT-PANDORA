@@ -225,20 +225,25 @@ pub fn generate_pairing_qr_svg(payload: &str) -> String {
     let bytes = payload.as_bytes();
     let spec = QR_VERSIONS_M
         .iter()
-        .find(|v| bytes.len() <= v.data_capacity)
+        .find(|v| {
+            let header_bits = 4 + if v.version <= 9 { 8 } else { 16 };
+            header_bits + bytes.len() * 8 <= v.data_capacity * 8
+        })
         .unwrap_or(&QR_VERSIONS_M[QR_VERSIONS_M.len() - 1]);
 
     let (exp, log) = init_gf_tables();
 
     // 1. Bitstream assembly
+    let count_bits = if spec.version <= 9 { 8 } else { 16 };
+    let max_payload_bytes = (spec.data_capacity * 8 - 4 - count_bits) / 8;
+    let bounded_bytes = &bytes[..bytes.len().min(max_payload_bytes)];
     let mut bits = Vec::with_capacity(spec.data_capacity * 8);
     // Byte mode indicator: 0100
     push_bits(&mut bits, 0b0100, 4);
     // Character count indicator
-    let count_bits = if spec.version <= 9 { 8 } else { 16 };
-    push_bits(&mut bits, bytes.len() as u32, count_bits);
+    push_bits(&mut bits, bounded_bytes.len() as u32, count_bits);
     // Payload data
-    for &b in bytes {
+    for &b in bounded_bytes {
         push_bits(&mut bits, b as u32, 8);
     }
     // Terminator

@@ -214,11 +214,40 @@ impl SkillEngine {
         workspace_root: impl AsRef<Path>,
     ) -> Result<Option<Self>, SkillError> {
         let skills_dir = workspace_root.as_ref().join(".agents").join("skills");
-        if !skills_dir.exists() {
-            return Ok(None);
+        match fs::symlink_metadata(&skills_dir) {
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
         }
         validate_regular_directory(&skills_dir)?;
         Self::discover(skills_dir).map(Some)
+    }
+
+    /// Inspects project-local skills under `<workspace_root>/.agents/skills` without creating
+    /// `.pandora-state` or `.pandora-removed` directories.
+    pub fn inspect_project_skills(
+        workspace_root: impl AsRef<Path>,
+    ) -> Result<Vec<SkillRecord>, SkillError> {
+        let skills_dir = workspace_root.as_ref().join(".agents").join("skills");
+        match fs::symlink_metadata(&skills_dir) {
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error.into()),
+        }
+        validate_regular_directory(&skills_dir)?;
+        let display_root = if skills_dir.is_absolute() {
+            skills_dir
+        } else {
+            std::env::current_dir()?.join(skills_dir)
+        };
+        let root = fs::canonicalize(&display_root)?;
+        let engine = Self {
+            display_root,
+            state_root: root.join(".pandora-state"),
+            removed_root: root.join(".pandora-removed"),
+            root,
+        };
+        engine.load_records()
     }
 
     pub fn install_from(&self, source: impl AsRef<Path>) -> Result<SkillRecord, SkillError> {
@@ -348,10 +377,11 @@ impl SkillEngine {
         workspace_root: impl AsRef<Path>,
     ) -> Result<Option<String>, SkillError> {
         let path = workspace_root.as_ref().join("AGENTS.md");
-        if !path.exists() {
-            return Ok(None);
-        }
-        let metadata = fs::symlink_metadata(&path)?;
+        let metadata = match fs::symlink_metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
         if metadata.file_type().is_symlink() {
             return Err(SkillError::SymlinkRejected);
         }

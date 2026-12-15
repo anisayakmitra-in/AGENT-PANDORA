@@ -1,8 +1,9 @@
 use crate::client::{
-    MessageRole, ModelRequest, ModelResponse, Provider, ProviderError, TokenUsage,
+    MessageRole, ModelRequest, ModelResponse, ProviderError, TokenUsage, read_limited,
+    validate_endpoint,
 };
-use crate::manifest::ProviderManifest;
 use reqwest::blocking::Client;
+use reqwest::redirect::Policy;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -13,33 +14,21 @@ const GEMINI_LIVE_WS_BASE: &str = "wss://generativelanguage.googleapis.com/ws/go
 const GEMINI_INTERACTIONS_DEFAULT_URL: &str =
     "https://generativelanguage.googleapis.com/v1beta/interactions";
 
-fn validate_endpoint(raw: &str) -> Result<Url, ProviderError> {
-    let url = Url::parse(raw)
-        .map_err(|e| ProviderError::InvalidRequest(format!("invalid endpoint URL '{raw}': {e}")))?;
-    let is_loopback = matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "::1"));
-    if url.scheme() == "https" || (url.scheme() == "http" && is_loopback) {
-        Ok(url)
-    } else {
-        Err(ProviderError::UnsupportedEndpoint)
-    }
-}
-
 fn build_http_client() -> Result<Client, ProviderError> {
-    Client::builder()
+    crate::proxy::proxy_client_builder()
+        .redirect(Policy::none())
         .timeout(Duration::from_secs(DEFAULT_TIMEOUT_SECS))
         .build()
         .map_err(|_| ProviderError::Transport)
 }
 
-/// Builds the authenticated WebSocket URL for the Gemini Multimodal Live API (`BidiGenerateContent`).
+/// Validates the Gemini Multimodal Live API WebSocket endpoint (without putting the API key in query strings).
 pub fn gemini_live_websocket_url(api_key: &str) -> Result<String, ProviderError> {
     let clean = api_key.trim();
     if clean.is_empty() {
         return Err(ProviderError::CredentialUnavailable);
     }
-    let mut url =
-        Url::parse(GEMINI_LIVE_WS_BASE).map_err(|_| ProviderError::UnsupportedEndpoint)?;
-    url.query_pairs_mut().append_pair("key", clean);
+    let url = Url::parse(GEMINI_LIVE_WS_BASE).map_err(|_| ProviderError::UnsupportedEndpoint)?;
     Ok(url.to_string())
 }
 
@@ -78,63 +67,6 @@ pub fn build_live_setup_message(
         }
     }
     json!({ "setup": setup })
-}
-
-/// Builds a Gemini Live API `clientContent` turn payload.
-pub fn build_live_client_content(text: &str, turn_complete: bool) -> Value {
-    json!({
-        "clientContent": {
-            "turns": [{
-                "role": "user",
-                "parts": [{ "text": text }]
-            }],
-            "turnComplete": turn_complete
-        }
-    })
-}
-
-/// Parsed event from a Gemini Live API server JSON frame.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-pub enum GeminiLiveServerEvent {
-    SetupComplete,
-    TextDelta(String),
-    TurnComplete,
-    Interrupted,
-    ToolCall(Value),
-    Unknown(Value),
-}
-
-pub fn parse_live_server_event(raw_json: &str) -> Result<GeminiLiveServerEvent, ProviderError> {
-    let val: Value = serde_json::from_str(raw_json).map_err(|_| ProviderError::InvalidResponse)?;
-    if val.get("setupComplete").is_some() {
-        return Ok(GeminiLiveServerEvent::SetupComplete);
-    }
-    if let Some(tool_call) = val.get("toolCall") {
-        return Ok(GeminiLiveServerEvent::ToolCall(tool_call.clone()));
-    }
-    if let Some(server_content) = val.get("serverContent") {
-        if server_content
-            .get("interrupted")
-            .and_then(Value::as_bool)
-            .unwrap_or(false)
-        {
-            return Ok(GeminiLiveServerEvent::Interrupted);
-        }
-        if let Some(text) = server_content
-            .pointer("/modelTurn/parts/0/text")
-            .and_then(Value::as_str)
-        {
-            return Ok(GeminiLiveServerEvent::TextDelta(text.to_string()));
-        }
-        if server_content
-            .get("turnComplete")
-            .and_then(Value::as_bool)
-            .unwrap_or(false)
-        {
-            return Ok(GeminiLiveServerEvent::TurnComplete);
-        }
-    }
-    Ok(GeminiLiveServerEvent::Unknown(val))
 }
 
 /// Client for the stateful Gemini Interactions API (`/v1beta/interactions`).
@@ -191,11 +123,11 @@ impl GeminiInteractionsClient {
             .send()
             .map_err(|_| ProviderError::Transport)?;
         let status = resp.status().as_u16();
-        let body = resp.text().map_err(|_| ProviderError::Transport)?;
+        let bytes = read_limited(resp)?;
         if !(200..300).contains(&status) {
             return Err(ProviderError::HttpStatus { status });
         }
-        serde_json::from_str(&body).map_err(|_| ProviderError::InvalidResponse)
+        serde_json::from_slice(&bytes).map_err(|_| ProviderError::InvalidResponse)
     }
 }
 
@@ -229,27 +161,47 @@ pub struct AdkEvent {
     pub content: Option<AdkContent>,
 }
 
-/// Converts a Pandora `ModelRequest` into an ADK `/run` payload using the last user message.
+/// Formats all messages in a `ModelRequest` into a single prompt string preserving system
+/// instructions and prior conversation turns.
+pub fn format_request_transcript(request: &ModelRequest) -> String {
+    let msgs = request.messages();
+    if msgs.len() == 1 && matches!(msgs[0].role(), MessageRole::User) {
+        return msgs[0].content().to_string();
+    }
+    msgs.iter()
+        .map(|m| {
+            let role = match m.role() {
+                MessageRole::System => "system",
+                MessageRole::User => "user",
+                MessageRole::Assistant => "assistant",
+                MessageRole::Tool => "tool",
+            };
+            format!("[{role}]: {}", m.content())
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// Converts a Pandora `ModelRequest` into an ADK `/run` payload preserving `session_id` and full context.
 pub fn adk_request_from_model_request(
     app_name: &str,
     user_id: &str,
-    session_id: &str,
     request: &ModelRequest,
 ) -> AdkRunRequest {
-    let text = request
-        .messages()
-        .iter()
-        .rev()
-        .find(|m| matches!(m.role(), MessageRole::User))
-        .map(|m| m.content().to_string())
-        .unwrap_or_default();
     AdkRunRequest {
         app_name: app_name.to_string(),
         user_id: user_id.to_string(),
-        session_id: session_id.to_string(),
+        session_id: request
+            .trace()
+            .session_id()
+            .map(|s| s.as_str())
+            .unwrap_or("default")
+            .to_string(),
         new_message: AdkContent {
             role: "user".to_string(),
-            parts: vec![AdkPart { text }],
+            parts: vec![AdkPart {
+                text: format_request_transcript(request),
+            }],
         },
     }
 }
@@ -269,39 +221,6 @@ pub fn model_response_from_adk_events(events: &[AdkEvent]) -> Result<ModelRespon
     Ok(ModelResponse::new(text, Vec::new(), TokenUsage::default()))
 }
 
-/// Client for invoking Google ADK (`adk.dev`) agent HTTP servers (`POST /run`).
-pub struct AdkClient {
-    http: Client,
-    base_url: String,
-}
-
-impl AdkClient {
-    pub fn new(base_url: impl Into<String>) -> Result<Self, ProviderError> {
-        let base = base_url.into();
-        validate_endpoint(&base)?;
-        Ok(Self {
-            http: build_http_client()?,
-            base_url: base,
-        })
-    }
-
-    pub fn run_turn(&self, request: &AdkRunRequest) -> Result<Vec<AdkEvent>, ProviderError> {
-        let url = format!("{}/run", self.base_url.trim_end_matches('/'));
-        let resp = self
-            .http
-            .post(&url)
-            .json(request)
-            .send()
-            .map_err(|_| ProviderError::Transport)?;
-        let status = resp.status().as_u16();
-        let body = resp.text().map_err(|_| ProviderError::Transport)?;
-        if !(200..300).contains(&status) {
-            return Err(ProviderError::HttpStatus { status });
-        }
-        serde_json::from_str(&body).map_err(|_| ProviderError::InvalidResponse)
-    }
-}
-
 /// Extracts a `ModelResponse` from a Gemini Interactions JSON payload.
 pub fn model_response_from_interaction_bytes(bytes: &[u8]) -> Result<ModelResponse, ProviderError> {
     let val: Value = serde_json::from_slice(bytes).map_err(|_| ProviderError::InvalidResponse)?;
@@ -319,96 +238,51 @@ pub fn model_response_from_interaction_bytes(bytes: &[u8]) -> Result<ModelRespon
     Ok(ModelResponse::new(text, Vec::new(), TokenUsage::default()))
 }
 
-/// First-class `Provider` adapter wrapping a Google ADK (`adk.dev`) HTTP agent.
-pub struct AdkProvider {
-    manifest: ProviderManifest,
-    client: AdkClient,
+/// Client for invoking Google ADK (`adk.dev`) agent HTTP servers (`POST /run`).
+pub struct AdkClient {
+    http: Client,
+    base_url: String,
+    api_key: Option<String>,
 }
 
-impl AdkProvider {
-    pub fn new(manifest: ProviderManifest) -> Result<Self, ProviderError> {
-        let client = AdkClient::new(manifest.base_url())?;
-        Ok(Self { manifest, client })
+impl AdkClient {
+    pub fn new(base_url: impl Into<String>) -> Result<Self, ProviderError> {
+        let base = base_url.into();
+        validate_endpoint(&base)?;
+        Ok(Self {
+            http: build_http_client()?,
+            base_url: base,
+            api_key: None,
+        })
     }
-}
 
-impl Provider for AdkProvider {
-    fn manifest(&self) -> &ProviderManifest {
-        &self.manifest
+    pub fn with_api_key(mut self, api_key: impl Into<String>) -> Self {
+        let k = api_key.into().trim().to_string();
+        self.api_key = (!k.is_empty()).then_some(k);
+        self
     }
 
-    fn complete(&self, request: ModelRequest) -> Result<ModelResponse, ProviderError> {
-        request.validate()?;
-        if request.provider_id() != self.manifest.id() {
-            return Err(ProviderError::InvalidRequest(
-                "request provider does not match AdkProvider".to_string(),
-            ));
+    pub fn run_turn(&self, request: &AdkRunRequest) -> Result<Vec<AdkEvent>, ProviderError> {
+        let url = format!("{}/run", self.base_url.trim_end_matches('/'));
+        let mut req = self.http.post(&url).json(request);
+        if let Some(key) = &self.api_key {
+            req = req.bearer_auth(key);
         }
-        let adk_req = adk_request_from_model_request(
-            self.manifest.id().as_str(),
-            "operator",
-            "default",
-            &request,
-        );
-        let events = self.client.run_turn(&adk_req)?;
-        model_response_from_adk_events(&events)
-    }
-}
-
-/// First-class `Provider` adapter wrapping the Gemini Interactions API.
-pub struct GeminiInteractionsProvider {
-    manifest: ProviderManifest,
-    client: GeminiInteractionsClient,
-}
-
-impl GeminiInteractionsProvider {
-    pub fn new(
-        manifest: ProviderManifest,
-        api_key: impl Into<String>,
-    ) -> Result<Self, ProviderError> {
-        let base = manifest.base_url().trim_end_matches('/');
-        let endpoint = if base.ends_with("/interactions") {
-            base.to_string()
-        } else {
-            format!("{base}/interactions")
-        };
-        let client = GeminiInteractionsClient::with_endpoint(api_key, endpoint)?;
-        Ok(Self { manifest, client })
-    }
-}
-
-impl Provider for GeminiInteractionsProvider {
-    fn manifest(&self) -> &ProviderManifest {
-        &self.manifest
-    }
-
-    fn complete(&self, request: ModelRequest) -> Result<ModelResponse, ProviderError> {
-        request.validate()?;
-        if request.provider_id() != self.manifest.id() {
-            return Err(ProviderError::InvalidRequest(
-                "request provider does not match GeminiInteractionsProvider".to_string(),
-            ));
+        let resp = req.send().map_err(|_| ProviderError::Transport)?;
+        let status = resp.status().as_u16();
+        let bytes = read_limited(resp)?;
+        if !(200..300).contains(&status) {
+            return Err(ProviderError::HttpStatus { status });
         }
-        let input = request
-            .messages()
-            .iter()
-            .rev()
-            .find(|m| matches!(m.role(), MessageRole::User))
-            .map(|m| m.content().to_string())
-            .unwrap_or_default();
-        let val = self
-            .client
-            .create_interaction(request.model_id().as_str(), &input, None)?;
-        let bytes = serde_json::to_vec(&val).map_err(|_| ProviderError::InvalidResponse)?;
-        model_response_from_interaction_bytes(&bytes)
+        serde_json::from_slice(&bytes).map_err(|_| ProviderError::InvalidResponse)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::client::ChatMessage;
-    use crate::manifest::{ModelId, ProviderId};
+    use crate::client::{ChatMessage, HttpProvider, Provider};
+    use crate::manifest::{ModelId, ProviderId, ProviderManifest};
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::thread;
@@ -433,11 +307,11 @@ mod tests {
     }
 
     #[test]
-    fn gemini_live_url_setup_and_event_parsing() {
+    fn gemini_live_url_and_setup_message() {
         assert!(gemini_live_websocket_url("   ").is_err());
         let ws = gemini_live_websocket_url("test-key").unwrap();
         assert!(ws.starts_with("wss://generativelanguage.googleapis.com/"));
-        assert!(ws.contains("key=test-key"));
+        assert!(!ws.contains("test-key"));
 
         let setup = build_live_setup_message(
             "gemini-2.5-flash",
@@ -450,75 +324,38 @@ mod tests {
             setup["setup"]["generationConfig"]["responseModalities"],
             json!(["TEXT", "AUDIO"])
         );
-
-        let turn = build_live_client_content("hello", true);
-        assert_eq!(turn["clientContent"]["turnComplete"], true);
-
-        assert_eq!(
-            parse_live_server_event(r#"{"setupComplete":{}}"#).unwrap(),
-            GeminiLiveServerEvent::SetupComplete
-        );
-        assert_eq!(
-            parse_live_server_event(r#"{"serverContent":{"modelTurn":{"parts":[{"text":"hi"}]}}}"#)
-                .unwrap(),
-            GeminiLiveServerEvent::TextDelta("hi".to_string())
-        );
-        assert_eq!(
-            parse_live_server_event(r#"{"serverContent":{"interrupted":true}}"#).unwrap(),
-            GeminiLiveServerEvent::Interrupted
-        );
     }
 
     #[test]
-    fn gemini_interactions_and_adk_run_roundtrip() {
-        let (int_url, int_handle) = spawn_mock_server(r#"{"id":"inter_1","status":"completed"}"#);
-        let client =
-            GeminiInteractionsClient::with_endpoint("key-123", format!("{int_url}/interactions"))
-                .unwrap();
-        let res = client
-            .create_interaction("gemini-2.5-flash", "Summarize", Some("inter_0"))
-            .unwrap();
-        assert_eq!(res["id"], "inter_1");
-        let int_req = int_handle.join().unwrap();
-        assert!(int_req.contains("POST /interactions"));
-        assert!(int_req.contains("previous_interaction_id"));
-
+    fn gemini_interactions_and_adk_http_provider_preserve_context_and_session() {
         let (adk_url, adk_handle) = spawn_mock_server(
-            r#"[{"id":"ev1","author":"pandora_adk","content":{"role":"model","parts":[{"text":"Done from ADK"}]}}]"#,
-        );
-        let adk = AdkClient::new(adk_url).unwrap();
-        let model_req = ModelRequest::new(
-            ProviderId::new("adk").unwrap(),
-            ModelId::new("gemini-2.5-flash").unwrap(),
-            vec![ChatMessage::user("Deploy service").unwrap()],
-        )
-        .unwrap();
-        let adk_req = adk_request_from_model_request("pandora", "u1", "s1", &model_req);
-        let events = adk.run_turn(&adk_req).unwrap();
-        let model_resp = model_response_from_adk_events(&events).unwrap();
-        assert_eq!(model_resp.text(), "Done from ADK");
-        let raw_adk_req = adk_handle.join().unwrap();
-        assert!(raw_adk_req.contains("POST /run"));
-    }
-
-    #[test]
-    fn adk_and_interactions_providers_implement_provider_trait() {
-        let (adk_url, adk_handle) = spawn_mock_server(
-            r#"[{"id":"e1","author":"adk","content":{"role":"model","parts":[{"text":"Via Provider"}]}}]"#,
+            r#"[{"id":"e1","author":"adk","content":{"role":"model","parts":[{"text":"Via HttpProvider"}]}}]"#,
         );
         let adk_manifest =
             ProviderManifest::google_adk("google-adk", adk_url, "gemini-2.5-flash", "ADK_KEY")
                 .unwrap();
-        let adk_provider = AdkProvider::new(adk_manifest).unwrap();
+        let adk_provider = HttpProvider::new(adk_manifest, "").unwrap();
         let req = ModelRequest::new(
             ProviderId::new("google-adk").unwrap(),
             ModelId::new("gemini-2.5-flash").unwrap(),
-            vec![ChatMessage::user("Ping").unwrap()],
+            vec![
+                ChatMessage::system("Follow rules.").unwrap(),
+                ChatMessage::user("Deploy service").unwrap(),
+            ],
         )
         .unwrap();
+        let expected_session = req
+            .trace()
+            .session_id()
+            .map(|s| s.as_str())
+            .unwrap_or("default")
+            .to_string();
         let resp = adk_provider.complete(req).unwrap();
-        assert_eq!(resp.text(), "Via Provider");
-        let _ = adk_handle.join().unwrap();
+        assert_eq!(resp.text(), "Via HttpProvider");
+        let raw_adk_req = adk_handle.join().unwrap();
+        assert!(raw_adk_req.contains("POST /run"));
+        assert!(raw_adk_req.contains(&expected_session));
+        assert!(raw_adk_req.contains("Follow rules."));
 
         let (int_url, int_handle) =
             spawn_mock_server(r#"{"id":"i1","outputs":[{"text":"Interaction OK"}]}"#);
@@ -531,15 +368,20 @@ mod tests {
             "PANDORA_GEMINI_API_KEY",
         )
         .unwrap();
-        let int_provider = GeminiInteractionsProvider::new(int_manifest, "key-xyz").unwrap();
+        let int_provider = HttpProvider::new(int_manifest, "key-xyz").unwrap();
         let req2 = ModelRequest::new(
             ProviderId::new("gemini-int").unwrap(),
             ModelId::new("gemini-2.5-flash").unwrap(),
-            vec![ChatMessage::user("Hello").unwrap()],
+            vec![
+                ChatMessage::system("Sys").unwrap(),
+                ChatMessage::user("Hello").unwrap(),
+            ],
         )
         .unwrap();
         let resp2 = int_provider.complete(req2).unwrap();
         assert_eq!(resp2.text(), "Interaction OK");
-        let _ = int_handle.join().unwrap();
+        let raw_int_req = int_handle.join().unwrap();
+        assert!(raw_int_req.contains("POST /interactions"));
+        assert!(raw_int_req.contains("[system]: Sys"));
     }
 }

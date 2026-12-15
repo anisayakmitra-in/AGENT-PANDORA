@@ -693,6 +693,13 @@ impl SecretValue {
         Ok(Self(value))
     }
 
+    fn new_optional(value: String) -> Result<Self, ProviderError> {
+        if value.chars().any(char::is_control) {
+            return Err(ProviderError::CredentialUnavailable);
+        }
+        Ok(Self(value))
+    }
+
     fn expose(&self) -> &str {
         &self.0
     }
@@ -726,7 +733,11 @@ impl HttpProvider {
         api_key: impl Into<String>,
     ) -> Result<Self, ProviderError> {
         validate_endpoint(manifest.base_url())?;
-        let api_key = SecretValue::new(api_key.into())?;
+        let api_key = if manifest.protocol() == ProviderProtocol::GoogleAdk {
+            SecretValue::new_optional(api_key.into())?
+        } else {
+            SecretValue::new(api_key.into())?
+        };
         let client = crate::proxy::proxy_client_builder()
             .redirect(Policy::none())
             .timeout(DEFAULT_TIMEOUT)
@@ -819,23 +830,20 @@ impl Provider for HttpProvider {
                 let payload = crate::google_adk_live::adk_request_from_model_request(
                     self.manifest.id().as_str(),
                     "operator",
-                    "default",
                     &request,
                 );
-                self.client
+                let mut req = self
+                    .client
                     .post(self.endpoint(request.model_id()))
                     .timeout(request.timeout())
-                    .json(&payload)
-                    .send()
+                    .json(&payload);
+                if !self.api_key.expose().trim().is_empty() {
+                    req = req.bearer_auth(self.api_key.expose().trim());
+                }
+                req.send()
             }
             ProviderProtocol::GeminiInteractions => {
-                let input = request
-                    .messages()
-                    .iter()
-                    .rev()
-                    .find(|m| matches!(m.role(), MessageRole::User))
-                    .map(|m| m.content().to_string())
-                    .unwrap_or_default();
+                let input = crate::google_adk_live::format_request_transcript(&request);
                 let payload = serde_json::json!({
                     "model": request.model_id().as_str(),
                     "input": input,
@@ -870,7 +878,7 @@ impl Provider for HttpProvider {
     }
 }
 
-fn validate_endpoint(base_url: &str) -> Result<(), ProviderError> {
+pub(crate) fn validate_endpoint(base_url: &str) -> Result<(), ProviderError> {
     let url = reqwest::Url::parse(base_url).map_err(|_| ProviderError::UnsupportedEndpoint)?;
     if url.username() != ""
         || url.password().is_some()
@@ -897,7 +905,7 @@ fn is_loopback_host(host: Option<&str>) -> bool {
             .unwrap_or(false)
 }
 
-fn read_limited(mut response: Response) -> Result<Vec<u8>, ProviderError> {
+pub(crate) fn read_limited(mut response: Response) -> Result<Vec<u8>, ProviderError> {
     if response
         .content_length()
         .is_some_and(|length| length > MAX_RESPONSE_BYTES)

@@ -7,8 +7,8 @@ use pandora_provider::{
 use pandora_runtime::{
     ConnectorEngine, GoogleWorkspaceClient, GoogleWorkspaceConfig, accept_loopback_oauth_callback,
     bind_loopback_callback_listener, google_token_status, google_workspace_mcp_config_snippet,
-    resolve_google_access_token, revoke_google_token, save_google_token, save_google_token_vault,
-    search_developer_knowledge, skill_engine::SkillEngine,
+    resolve_google_access_token_with_vault, revoke_google_token, save_google_token,
+    save_google_token_vault, search_developer_knowledge, skill_engine::SkillEngine,
 };
 use pandora_types::{ConnectorProvider, ConnectorSession};
 use serde_json::{Value, json};
@@ -23,10 +23,22 @@ fn default_token_path() -> PathBuf {
     PathBuf::from(".pandora").join("google-token.json")
 }
 
-fn make_client(explicit_token: Option<&str>) -> Result<GoogleWorkspaceClient, CliError> {
-    let token = resolve_google_access_token(
+fn make_client(
+    explicit_token: Option<&str>,
+    vault_flag: bool,
+    vault_pass: Option<&str>,
+) -> Result<GoogleWorkspaceClient, CliError> {
+    let pass = resolve_vault_passphrase(vault_flag, vault_pass)?;
+    let env_pass = pass.or_else(|| {
+        std::env::var("PANDORA_GOOGLE_VAULT_PASSPHRASE")
+            .ok()
+            .or_else(|| std::env::var("PANDORA_MASTER_KEY").ok())
+    });
+    let token = resolve_google_access_token_with_vault(
         explicit_token,
         Some(&default_token_path()),
+        Some(std::path::Path::new(".pandora")),
+        env_pass.as_deref(),
         &GoogleWorkspaceConfig::default(),
     )
     .map_err(|e| CliError::usage(e.to_string()))?;
@@ -36,7 +48,7 @@ fn make_client(explicit_token: Option<&str>) -> Result<GoogleWorkspaceClient, Cl
 pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
     let sub = args.first().ok_or_else(|| {
         CliError::usage(
-            "google requires 'auth', 'exchange', 'gmail', 'calendar', 'drive', 'docs', 'sheets', 'tasks', 'contacts', 'knowledge', 'interact', 'adk', 'live-setup', or 'mcp-template'",
+            "google requires 'auth', 'exchange', 'gmail', 'calendar', 'drive', 'docs', 'sheets', 'tasks', 'contacts', 'knowledge', 'interact', 'adk', 'live-setup', 'status', 'revoke', 'doctor', or 'mcp-template'",
         )
     })?;
     match sub.as_str() {
@@ -120,20 +132,36 @@ fn finish_google_exchange(
     ))
 }
 
-fn resolve_vault_passphrase(vault_flag: bool, explicit_pass: Option<&str>) -> Option<String> {
+fn resolve_vault_passphrase(
+    vault_flag: bool,
+    explicit_pass: Option<&str>,
+) -> Result<Option<String>, CliError> {
     if let Some(pass) = explicit_pass {
         let trimmed = pass.trim();
         if !trimmed.is_empty() {
-            return Some(trimmed.to_string());
+            return Ok(Some(trimmed.to_string()));
         }
     }
     if vault_flag {
-        return std::env::var("PANDORA_GOOGLE_VAULT_PASSPHRASE")
+        let env_pass = std::env::var("PANDORA_GOOGLE_VAULT_PASSPHRASE")
             .ok()
             .or_else(|| std::env::var("PANDORA_MASTER_KEY").ok())
             .filter(|p| !p.trim().is_empty());
+        return env_pass.map(Some).ok_or_else(|| {
+            CliError::usage(
+                "google --vault requires --vault-passphrase <PASS> or PANDORA_GOOGLE_VAULT_PASSPHRASE / PANDORA_MASTER_KEY",
+            )
+        });
     }
-    None
+    Ok(None)
+}
+
+fn gemini_api_key_from_env() -> Option<String> {
+    std::env::var("PANDORA_GEMINI_API_KEY")
+        .ok()
+        .or_else(|| std::env::var("GEMINI_API_KEY").ok())
+        .map(|k| k.trim().to_string())
+        .filter(|k| !k.is_empty())
 }
 
 fn auth(args: &[String]) -> Result<CommandResult, CliError> {
@@ -205,7 +233,7 @@ fn auth(args: &[String]) -> Result<CommandResult, CliError> {
         )
         .map_err(google_err)?;
         let vault_pass =
-            resolve_vault_passphrase(parsed.has_flag("vault"), parsed.value("vault-passphrase"));
+            resolve_vault_passphrase(parsed.has_flag("vault"), parsed.value("vault-passphrase"))?;
         return finish_google_exchange(
             &store,
             &session,
@@ -247,9 +275,6 @@ fn exchange(args: &[String]) -> Result<CommandResult, CliError> {
     let session_id = parsed
         .value("session")
         .ok_or_else(|| CliError::usage("google exchange requires --session <ID>"))?;
-    let _client_id = parsed
-        .value("client-id")
-        .ok_or_else(|| CliError::usage("google exchange requires --client-id <ID>"))?;
     let code = parsed
         .value("code")
         .ok_or_else(|| CliError::usage("google exchange requires --code <AUTH_CODE>"))?;
@@ -261,7 +286,7 @@ fn exchange(args: &[String]) -> Result<CommandResult, CliError> {
         })?;
 
     let vault_pass =
-        resolve_vault_passphrase(parsed.has_flag("vault"), parsed.value("vault-passphrase"));
+        resolve_vault_passphrase(parsed.has_flag("vault"), parsed.value("vault-passphrase"))?;
     finish_google_exchange(
         &store,
         &session,
@@ -277,28 +302,49 @@ fn gmail(args: &[String]) -> Result<CommandResult, CliError> {
         .ok_or_else(|| CliError::usage("google gmail requires 'list', 'read', or 'send'"))?;
     match sub.as_str() {
         "list" => {
-            let parsed = parse_options(&args[1..], &["token", "query", "max"])?;
+            let parsed = parse_options(
+                &args[1..],
+                &["token", "query", "max", "vault", "vault-passphrase"],
+            )?;
             let max = parsed
                 .value("max")
                 .and_then(|v| v.parse::<u32>().ok())
                 .unwrap_or(10);
-            let res = make_client(parsed.value("token"))?
-                .gmail_list_messages(parsed.value("query"), max)
-                .map_err(google_err)?;
+            let res = make_client(
+                parsed.value("token"),
+                parsed.has_flag("vault"),
+                parsed.value("vault-passphrase"),
+            )?
+            .gmail_list_messages(parsed.value("query"), max)
+            .map_err(google_err)?;
             emit_json("google gmail list", res)
         }
         "read" => {
-            let parsed = parse_options(&args[1..], &["token", "id"])?;
+            let parsed = parse_options(&args[1..], &["token", "id", "vault", "vault-passphrase"])?;
             let id = parsed
                 .value("id")
                 .ok_or_else(|| CliError::usage("google gmail read requires --id <MESSAGE_ID>"))?;
-            let res = make_client(parsed.value("token"))?
-                .gmail_get_message(id)
-                .map_err(google_err)?;
+            let res = make_client(
+                parsed.value("token"),
+                parsed.has_flag("vault"),
+                parsed.value("vault-passphrase"),
+            )?
+            .gmail_get_message(id)
+            .map_err(google_err)?;
             emit_json("google gmail read", res)
         }
         "send" => {
-            let parsed = parse_options(&args[1..], &["token", "to", "subject", "body"])?;
+            let parsed = parse_options(
+                &args[1..],
+                &[
+                    "token",
+                    "to",
+                    "subject",
+                    "body",
+                    "vault",
+                    "vault-passphrase",
+                ],
+            )?;
             let to = parsed
                 .value("to")
                 .ok_or_else(|| CliError::usage("google gmail send requires --to <EMAIL>"))?;
@@ -308,15 +354,28 @@ fn gmail(args: &[String]) -> Result<CommandResult, CliError> {
             let body = parsed
                 .value("body")
                 .ok_or_else(|| CliError::usage("google gmail send requires --body <BODY>"))?;
-            let res = make_client(parsed.value("token"))?
-                .gmail_send_message(to, subject, body)
-                .map_err(google_err)?;
+            let res = make_client(
+                parsed.value("token"),
+                parsed.has_flag("vault"),
+                parsed.value("vault-passphrase"),
+            )?
+            .gmail_send_message(to, subject, body)
+            .map_err(google_err)?;
             emit_json("google gmail send", res)
         }
         "reply" => {
             let parsed = parse_options(
                 &args[1..],
-                &["token", "to", "subject", "body", "thread-id", "in-reply-to"],
+                &[
+                    "token",
+                    "to",
+                    "subject",
+                    "body",
+                    "thread-id",
+                    "in-reply-to",
+                    "vault",
+                    "vault-passphrase",
+                ],
             )?;
             let to = parsed
                 .value("to")
@@ -330,13 +389,27 @@ fn gmail(args: &[String]) -> Result<CommandResult, CliError> {
             let thread_id = parsed
                 .value("thread-id")
                 .ok_or_else(|| CliError::usage("google gmail reply requires --thread-id <ID>"))?;
-            let res = make_client(parsed.value("token"))?
-                .gmail_reply_message(to, subject, body, thread_id, parsed.value("in-reply-to"))
-                .map_err(google_err)?;
+            let res = make_client(
+                parsed.value("token"),
+                parsed.has_flag("vault"),
+                parsed.value("vault-passphrase"),
+            )?
+            .gmail_reply_message(to, subject, body, thread_id, parsed.value("in-reply-to"))
+            .map_err(google_err)?;
             emit_json("google gmail reply", res)
         }
         "draft" => {
-            let parsed = parse_options(&args[1..], &["token", "to", "subject", "body"])?;
+            let parsed = parse_options(
+                &args[1..],
+                &[
+                    "token",
+                    "to",
+                    "subject",
+                    "body",
+                    "vault",
+                    "vault-passphrase",
+                ],
+            )?;
             let to = parsed
                 .value("to")
                 .ok_or_else(|| CliError::usage("google gmail draft requires --to <EMAIL>"))?;
@@ -346,19 +419,27 @@ fn gmail(args: &[String]) -> Result<CommandResult, CliError> {
             let body = parsed
                 .value("body")
                 .ok_or_else(|| CliError::usage("google gmail draft requires --body <BODY>"))?;
-            let res = make_client(parsed.value("token"))?
-                .gmail_create_draft(to, subject, body)
-                .map_err(google_err)?;
+            let res = make_client(
+                parsed.value("token"),
+                parsed.has_flag("vault"),
+                parsed.value("vault-passphrase"),
+            )?
+            .gmail_create_draft(to, subject, body)
+            .map_err(google_err)?;
             emit_json("google gmail draft", res)
         }
         "archive" => {
-            let parsed = parse_options(&args[1..], &["token", "id"])?;
+            let parsed = parse_options(&args[1..], &["token", "id", "vault", "vault-passphrase"])?;
             let id = parsed.value("id").ok_or_else(|| {
                 CliError::usage("google gmail archive requires --id <MESSAGE_ID>")
             })?;
-            let res = make_client(parsed.value("token"))?
-                .gmail_modify_labels(id, &[], &["INBOX".to_string()])
-                .map_err(google_err)?;
+            let res = make_client(
+                parsed.value("token"),
+                parsed.has_flag("vault"),
+                parsed.value("vault-passphrase"),
+            )?
+            .gmail_modify_labels(id, &[], &["INBOX".to_string()])
+            .map_err(google_err)?;
             emit_json("google gmail archive", res)
         }
         other => Err(CliError::usage(format!(
@@ -373,15 +454,29 @@ fn calendar(args: &[String]) -> Result<CommandResult, CliError> {
         .ok_or_else(|| CliError::usage("google calendar requires 'list' or 'create'"))?;
     match sub.as_str() {
         "list" => {
-            let parsed = parse_options(&args[1..], &["token", "calendar-id", "time-min", "max"])?;
+            let parsed = parse_options(
+                &args[1..],
+                &[
+                    "token",
+                    "calendar-id",
+                    "time-min",
+                    "max",
+                    "vault",
+                    "vault-passphrase",
+                ],
+            )?;
             let cal_id = parsed.value("calendar-id").unwrap_or("primary");
             let max = parsed
                 .value("max")
                 .and_then(|v| v.parse::<u32>().ok())
                 .unwrap_or(10);
-            let res = make_client(parsed.value("token"))?
-                .calendar_list_events(cal_id, parsed.value("time-min"), max)
-                .map_err(google_err)?;
+            let res = make_client(
+                parsed.value("token"),
+                parsed.has_flag("vault"),
+                parsed.value("vault-passphrase"),
+            )?
+            .calendar_list_events(cal_id, parsed.value("time-min"), max)
+            .map_err(google_err)?;
             emit_json("google calendar list", res)
         }
         "create" => {
@@ -394,6 +489,8 @@ fn calendar(args: &[String]) -> Result<CommandResult, CliError> {
                     "start",
                     "end",
                     "description",
+                    "vault",
+                    "vault-passphrase",
                 ],
             )?;
             let cal_id = parsed.value("calendar-id").unwrap_or("primary");
@@ -406,9 +503,13 @@ fn calendar(args: &[String]) -> Result<CommandResult, CliError> {
             let end = parsed.value("end").ok_or_else(|| {
                 CliError::usage("google calendar create requires --end <ISO8601>")
             })?;
-            let res = make_client(parsed.value("token"))?
-                .calendar_create_event(cal_id, summary, start, end, parsed.value("description"))
-                .map_err(google_err)?;
+            let res = make_client(
+                parsed.value("token"),
+                parsed.has_flag("vault"),
+                parsed.value("vault-passphrase"),
+            )?
+            .calendar_create_event(cal_id, summary, start, end, parsed.value("description"))
+            .map_err(google_err)?;
             emit_json("google calendar create", res)
         }
         other => Err(CliError::usage(format!(
@@ -423,27 +524,41 @@ fn drive(args: &[String]) -> Result<CommandResult, CliError> {
         .ok_or_else(|| CliError::usage("google drive requires 'search'"))?;
     match sub.as_str() {
         "search" => {
-            let parsed = parse_options(&args[1..], &["token", "query", "max"])?;
+            let parsed = parse_options(
+                &args[1..],
+                &["token", "query", "max", "vault", "vault-passphrase"],
+            )?;
             let max = parsed
                 .value("max")
                 .and_then(|v| v.parse::<u32>().ok())
                 .unwrap_or(10);
-            let res = make_client(parsed.value("token"))?
-                .drive_search_files(parsed.value("query"), max)
-                .map_err(google_err)?;
+            let res = make_client(
+                parsed.value("token"),
+                parsed.has_flag("vault"),
+                parsed.value("vault-passphrase"),
+            )?
+            .drive_search_files(parsed.value("query"), max)
+            .map_err(google_err)?;
             emit_json("google drive search", res)
         }
         "create" => {
-            let parsed = parse_options(&args[1..], &["token", "name", "mime-type"])?;
+            let parsed = parse_options(
+                &args[1..],
+                &["token", "name", "mime-type", "vault", "vault-passphrase"],
+            )?;
             let name = parsed
                 .value("name")
                 .ok_or_else(|| CliError::usage("google drive create requires --name <NAME>"))?;
             let mime = parsed
                 .value("mime-type")
                 .unwrap_or("application/vnd.google-apps.document");
-            let res = make_client(parsed.value("token"))?
-                .drive_create_file(name, mime)
-                .map_err(google_err)?;
+            let res = make_client(
+                parsed.value("token"),
+                parsed.has_flag("vault"),
+                parsed.value("vault-passphrase"),
+            )?
+            .drive_create_file(name, mime)
+            .map_err(google_err)?;
             emit_json("google drive create", res)
         }
         other => Err(CliError::usage(format!(
@@ -458,26 +573,37 @@ fn docs(args: &[String]) -> Result<CommandResult, CliError> {
         .ok_or_else(|| CliError::usage("google docs requires 'read'"))?;
     match sub.as_str() {
         "read" => {
-            let parsed = parse_options(&args[1..], &["token", "id"])?;
+            let parsed = parse_options(&args[1..], &["token", "id", "vault", "vault-passphrase"])?;
             let id = parsed
                 .value("id")
                 .ok_or_else(|| CliError::usage("google docs read requires --id <DOC_ID>"))?;
-            let res = make_client(parsed.value("token"))?
-                .docs_get_document(id)
-                .map_err(google_err)?;
+            let res = make_client(
+                parsed.value("token"),
+                parsed.has_flag("vault"),
+                parsed.value("vault-passphrase"),
+            )?
+            .docs_get_document(id)
+            .map_err(google_err)?;
             emit_json("google docs read", res)
         }
         "append" => {
-            let parsed = parse_options(&args[1..], &["token", "id", "text"])?;
+            let parsed = parse_options(
+                &args[1..],
+                &["token", "id", "text", "vault", "vault-passphrase"],
+            )?;
             let id = parsed
                 .value("id")
                 .ok_or_else(|| CliError::usage("google docs append requires --id <DOC_ID>"))?;
             let text = parsed
                 .value("text")
                 .ok_or_else(|| CliError::usage("google docs append requires --text <TEXT>"))?;
-            let res = make_client(parsed.value("token"))?
-                .docs_append_text(id, text)
-                .map_err(google_err)?;
+            let res = make_client(
+                parsed.value("token"),
+                parsed.has_flag("vault"),
+                parsed.value("vault-passphrase"),
+            )?
+            .docs_append_text(id, text)
+            .map_err(google_err)?;
             emit_json("google docs append", res)
         }
         other => Err(CliError::usage(format!(
@@ -492,18 +618,35 @@ fn sheets(args: &[String]) -> Result<CommandResult, CliError> {
         .ok_or_else(|| CliError::usage("google sheets requires 'read'"))?;
     match sub.as_str() {
         "read" => {
-            let parsed = parse_options(&args[1..], &["token", "id", "range"])?;
+            let parsed = parse_options(
+                &args[1..],
+                &["token", "id", "range", "vault", "vault-passphrase"],
+            )?;
             let id = parsed
                 .value("id")
                 .ok_or_else(|| CliError::usage("google sheets read requires --id <SHEET_ID>"))?;
             let range = parsed.value("range").unwrap_or("A1:Z50");
-            let res = make_client(parsed.value("token"))?
-                .sheets_get_values(id, range)
-                .map_err(google_err)?;
+            let res = make_client(
+                parsed.value("token"),
+                parsed.has_flag("vault"),
+                parsed.value("vault-passphrase"),
+            )?
+            .sheets_get_values(id, range)
+            .map_err(google_err)?;
             emit_json("google sheets read", res)
         }
         "append" => {
-            let parsed = parse_options(&args[1..], &["token", "id", "range", "values"])?;
+            let parsed = parse_options(
+                &args[1..],
+                &[
+                    "token",
+                    "id",
+                    "range",
+                    "values",
+                    "vault",
+                    "vault-passphrase",
+                ],
+            )?;
             let id = parsed
                 .value("id")
                 .ok_or_else(|| CliError::usage("google sheets append requires --id <SHEET_ID>"))?;
@@ -513,9 +656,13 @@ fn sheets(args: &[String]) -> Result<CommandResult, CliError> {
             })?;
             let rows: Vec<Vec<Value>> = serde_json::from_str(values_raw)
                 .map_err(|e| CliError::usage(format!("invalid --values JSON array: {e}")))?;
-            let res = make_client(parsed.value("token"))?
-                .sheets_append_values(id, range, rows)
-                .map_err(google_err)?;
+            let res = make_client(
+                parsed.value("token"),
+                parsed.has_flag("vault"),
+                parsed.value("vault-passphrase"),
+            )?
+            .sheets_append_values(id, range, rows)
+            .map_err(google_err)?;
             emit_json("google sheets append", res)
         }
         other => Err(CliError::usage(format!(
@@ -530,26 +677,48 @@ fn tasks(args: &[String]) -> Result<CommandResult, CliError> {
         .ok_or_else(|| CliError::usage("google tasks requires 'list' or 'create'"))?;
     match sub.as_str() {
         "list" => {
-            let parsed = parse_options(&args[1..], &["token", "list-id", "max"])?;
+            let parsed = parse_options(
+                &args[1..],
+                &["token", "list-id", "max", "vault", "vault-passphrase"],
+            )?;
             let list_id = parsed.value("list-id").unwrap_or("@default");
             let max = parsed
                 .value("max")
                 .and_then(|v| v.parse::<u32>().ok())
                 .unwrap_or(20);
-            let res = make_client(parsed.value("token"))?
-                .tasks_list(list_id, max)
-                .map_err(google_err)?;
+            let res = make_client(
+                parsed.value("token"),
+                parsed.has_flag("vault"),
+                parsed.value("vault-passphrase"),
+            )?
+            .tasks_list(list_id, max)
+            .map_err(google_err)?;
             emit_json("google tasks list", res)
         }
         "create" => {
-            let parsed = parse_options(&args[1..], &["token", "list-id", "title", "notes", "due"])?;
+            let parsed = parse_options(
+                &args[1..],
+                &[
+                    "token",
+                    "list-id",
+                    "title",
+                    "notes",
+                    "due",
+                    "vault",
+                    "vault-passphrase",
+                ],
+            )?;
             let list_id = parsed.value("list-id").unwrap_or("@default");
             let title = parsed
                 .value("title")
                 .ok_or_else(|| CliError::usage("google tasks create requires --title <TEXT>"))?;
-            let res = make_client(parsed.value("token"))?
-                .tasks_create(list_id, title, parsed.value("notes"), parsed.value("due"))
-                .map_err(google_err)?;
+            let res = make_client(
+                parsed.value("token"),
+                parsed.has_flag("vault"),
+                parsed.value("vault-passphrase"),
+            )?
+            .tasks_create(list_id, title, parsed.value("notes"), parsed.value("due"))
+            .map_err(google_err)?;
             emit_json("google tasks create", res)
         }
         other => Err(CliError::usage(format!(
@@ -564,7 +733,10 @@ fn contacts(args: &[String]) -> Result<CommandResult, CliError> {
         .ok_or_else(|| CliError::usage("google contacts requires 'search'"))?;
     match sub.as_str() {
         "search" => {
-            let parsed = parse_options(&args[1..], &["token", "query", "max"])?;
+            let parsed = parse_options(
+                &args[1..],
+                &["token", "query", "max", "vault", "vault-passphrase"],
+            )?;
             let query = parsed
                 .value("query")
                 .ok_or_else(|| CliError::usage("google contacts search requires --query <TEXT>"))?;
@@ -572,9 +744,13 @@ fn contacts(args: &[String]) -> Result<CommandResult, CliError> {
                 .value("max")
                 .and_then(|v| v.parse::<u32>().ok())
                 .unwrap_or(10);
-            let res = make_client(parsed.value("token"))?
-                .contacts_search(query, max)
-                .map_err(google_err)?;
+            let res = make_client(
+                parsed.value("token"),
+                parsed.has_flag("vault"),
+                parsed.value("vault-passphrase"),
+            )?
+            .contacts_search(query, max)
+            .map_err(google_err)?;
             emit_json("google contacts search", res)
         }
         other => Err(CliError::usage(format!(
@@ -589,8 +765,14 @@ fn knowledge(args: &[String]) -> Result<CommandResult, CliError> {
         .value("query")
         .ok_or_else(|| CliError::usage("google knowledge requires --query <TEXT>"))?;
     let cfg = GoogleWorkspaceConfig::default();
-    let bearer =
-        resolve_google_access_token(parsed.value("token"), Some(&default_token_path()), &cfg).ok();
+    let bearer = resolve_google_access_token_with_vault(
+        parsed.value("token"),
+        Some(&default_token_path()),
+        None,
+        None,
+        &cfg,
+    )
+    .ok();
     let res = search_developer_knowledge(&cfg, query, parsed.value("key"), bearer.as_deref())
         .map_err(google_err)?;
     emit_json("google knowledge", res)
@@ -604,11 +786,11 @@ fn interact(args: &[String]) -> Result<CommandResult, CliError> {
     let model = parsed.value("model").unwrap_or("gemini-2.5-flash");
     let key = parsed
         .value("key")
-        .map(str::to_string)
-        .or_else(|| std::env::var("PANDORA_GEMINI_API_KEY").ok())
-        .filter(|k| !k.trim().is_empty())
+        .map(|k| k.trim().to_string())
+        .filter(|k| !k.is_empty())
+        .or_else(gemini_api_key_from_env)
         .ok_or_else(|| {
-            CliError::usage("google interact requires --key <API_KEY> or PANDORA_GEMINI_API_KEY")
+            CliError::usage("google interact requires --key <API_KEY>, PANDORA_GEMINI_API_KEY, or GEMINI_API_KEY")
         })?;
     let client = GeminiInteractionsClient::new(key).map_err(google_err)?;
     let res = client
@@ -661,9 +843,8 @@ fn live_setup(args: &[String]) -> Result<CommandResult, CliError> {
         })
         .unwrap_or_else(|| vec!["TEXT", "AUDIO"]);
     let setup = build_live_setup_message(model, parsed.value("system"), &mods, &[]);
-    let ws_configured = std::env::var("PANDORA_GEMINI_API_KEY")
-        .ok()
-        .is_some_and(|k| gemini_live_websocket_url(&k).is_ok());
+    let ws_configured =
+        gemini_api_key_from_env().is_some_and(|k| gemini_live_websocket_url(&k).is_ok());
     emit_json(
         "google live-setup",
         json!({
@@ -677,7 +858,7 @@ fn live_setup(args: &[String]) -> Result<CommandResult, CliError> {
 fn status(args: &[String]) -> Result<CommandResult, CliError> {
     let parsed = parse_options(args, &["vault", "vault-passphrase"])?;
     let vault_pass =
-        resolve_vault_passphrase(parsed.has_flag("vault"), parsed.value("vault-passphrase"));
+        resolve_vault_passphrase(parsed.has_flag("vault"), parsed.value("vault-passphrase"))?;
     let st = google_token_status(
         Some(&default_token_path()),
         Some(std::path::Path::new(".pandora")),
@@ -689,7 +870,7 @@ fn status(args: &[String]) -> Result<CommandResult, CliError> {
 fn revoke(args: &[String]) -> Result<CommandResult, CliError> {
     let parsed = parse_options(args, &["vault", "vault-passphrase"])?;
     let vault_pass =
-        resolve_vault_passphrase(parsed.has_flag("vault"), parsed.value("vault-passphrase"));
+        resolve_vault_passphrase(parsed.has_flag("vault"), parsed.value("vault-passphrase"))?;
     let removed = revoke_google_token(
         Some(&default_token_path()),
         Some(std::path::Path::new(".pandora")),
@@ -708,10 +889,7 @@ fn doctor() -> Result<CommandResult, CliError> {
     let dev_knowledge_key_set = std::env::var("DEVELOPERKNOWLEDGE_API_KEY")
         .ok()
         .is_some_and(|v| !v.trim().is_empty());
-    let gemini_key_set = std::env::var("PANDORA_GEMINI_API_KEY")
-        .ok()
-        .or_else(|| std::env::var("GEMINI_API_KEY").ok())
-        .is_some_and(|v| !v.trim().is_empty());
+    let gemini_key_set = gemini_api_key_from_env().is_some();
     let vault_pass_set = std::env::var("PANDORA_GOOGLE_VAULT_PASSPHRASE")
         .ok()
         .or_else(|| std::env::var("PANDORA_MASTER_KEY").ok())
@@ -720,10 +898,7 @@ fn doctor() -> Result<CommandResult, CliError> {
         .ok()
         .flatten()
         .is_some();
-    let dot_agents_skills_count = SkillEngine::discover_project_skills(&cwd)
-        .ok()
-        .flatten()
-        .and_then(|e| e.list().ok())
+    let dot_agents_skills_count = SkillEngine::inspect_project_skills(&cwd)
         .map(|v| v.len())
         .unwrap_or(0);
 

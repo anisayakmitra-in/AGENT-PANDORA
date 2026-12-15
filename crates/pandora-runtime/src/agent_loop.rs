@@ -1850,6 +1850,24 @@ impl AgentLoop {
             return Ok(ToolExecution::Output(guard_msg));
         }
 
+        if let Some(action_desc) =
+            crate::tool_dispatch::requires_write_approval(call.name(), call.arguments())
+        {
+            let is_approved = approval.is_some_and(|a| {
+                a.store
+                    .inspect(a.id, session.principal_id())
+                    .is_ok_and(|pending| {
+                        pending.status_at(now) == crate::approvals::ApprovalStatus::Approved
+                    })
+            });
+            if !is_approved {
+                convergence.record_failure(sig);
+                return Ok(ToolExecution::Output(format!(
+                    "approval required to {action_desc}: provide an approved grant"
+                )));
+            }
+        }
+
         if let Some(outcome) = crate::tool_dispatch::dispatch_builtin_tool(
             call.name(),
             call.arguments(),
@@ -1860,65 +1878,11 @@ impl AgentLoop {
             match outcome {
                 Ok(output) => {
                     convergence.record_success(sig);
-                    return Ok(ToolExecution::Output(output));
+                    return Ok(ToolExecution::Output(bounded_text(output.as_bytes())));
                 }
                 Err(err_msg) => {
                     convergence.record_failure(sig);
-                    return Ok(ToolExecution::Output(err_msg));
-                }
-            }
-        }
-
-        if call.name() == "verification.visual" {
-            let width = call
-                .arguments()
-                .get("viewport")
-                .and_then(|v| v.get("width"))
-                .and_then(|v| v.as_u64())
-                .unwrap_or(1280) as u32;
-            let height = call
-                .arguments()
-                .get("viewport")
-                .and_then(|v| v.get("height"))
-                .and_then(|v| v.as_u64())
-                .unwrap_or(720) as u32;
-            let mut server = crate::mock_cdp::MockCdpServer::new(width, height);
-
-            if let Some(url) = call.arguments().get("url").and_then(|v| v.as_str()) {
-                server.navigate(url);
-            } else if let Some(html) = call.arguments().get("html").and_then(|v| v.as_str()) {
-                server.navigate(html);
-            }
-
-            let steps_value = call.arguments().get("steps");
-            let steps: Vec<pandora_harnesses::verification::VisualStep> =
-                if let Some(sv) = steps_value {
-                    serde_json::from_value(sv.clone()).unwrap_or_default()
-                } else {
-                    Vec::new()
-                };
-
-            match server.execute_visual_steps(&steps) {
-                Ok(mut report) => {
-                    convergence.record_success(sig);
-                    for s in &mut report.screenshots {
-                        if s.base64_png.len() > 512 {
-                            s.base64_png = format!(
-                                "<base64_png: {} bytes, sha256: {}>",
-                                s.base64_png.len(),
-                                s.sha256
-                            );
-                        }
-                    }
-                    let out =
-                        serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".to_string());
-                    return Ok(ToolExecution::Output(out));
-                }
-                Err(err) => {
-                    convergence.record_failure(sig);
-                    return Ok(ToolExecution::Output(format!(
-                        "visual verification error: {err}"
-                    )));
+                    return Ok(ToolExecution::Output(bounded_text(err_msg.as_bytes())));
                 }
             }
         }
@@ -2246,37 +2210,49 @@ impl AgentLoop {
             "pandora-runtime",
             CONTEXT_CONSTITUTION_ID,
         )?];
-        let candidate_paths = [
-            std::path::PathBuf::from(".pandora/feature_map.json"),
-            std::path::PathBuf::from(session.workspace_id().as_str())
-                .join(".pandora/feature_map.json"),
-        ];
-        for map_path in &candidate_paths {
-            if map_path.is_file()
-                && let Ok(bytes) = std::fs::read(map_path)
-                && let Ok(map) = serde_json::from_slice::<pandora_types::FeatureMap>(&bytes)
-                && map.validate().is_ok()
-            {
-                let feature_fragments = ContextEngine::fragments_from_feature_map(&map, task);
-                fragments.extend(feature_fragments);
-                break;
-            }
-        }
-        let agents_roots = [
+        let candidate_roots = [
+            controller.workspace().root().to_path_buf(),
             std::path::PathBuf::from("."),
             std::path::PathBuf::from(session.workspace_id().as_str()),
         ];
-        for g in crate::tool_dispatch::load_project_guidance(&agents_roots) {
-            fragments.push(context_fragment(
-                g.id,
-                ContextSource::Retrieved,
-                ContextTrust::Verified,
-                ContextClassification::Internal,
-                3,
-                &g.content,
-                g.source_tag,
-                g.label,
-            )?);
+        fragments.extend(crate::tool_dispatch::load_feature_map_fragments(
+            &candidate_roots,
+            task,
+        ));
+        for g in crate::tool_dispatch::load_project_guidance(&candidate_roots) {
+            if g.id == "project.agents_skills" {
+                fragments.push(context_fragment(
+                    CONTEXT_SKILL_BOUNDARY_ID,
+                    ContextSource::Constitutional,
+                    ContextTrust::Constitutional,
+                    ContextClassification::Internal,
+                    1,
+                    SKILL_GUIDANCE_BOUNDARY,
+                    "pandora-runtime",
+                    CONTEXT_SKILL_BOUNDARY_ID,
+                )?);
+                fragments.push(context_fragment(
+                    g.id,
+                    ContextSource::Retrieved,
+                    ContextTrust::Admitted,
+                    ContextClassification::Sensitive,
+                    0,
+                    format!("<enabled-skills>{}</enabled-skills>", g.content),
+                    g.source_tag,
+                    g.label,
+                )?);
+            } else {
+                fragments.push(context_fragment(
+                    g.id,
+                    ContextSource::Retrieved,
+                    ContextTrust::Verified,
+                    ContextClassification::Internal,
+                    3,
+                    &g.content,
+                    g.source_tag,
+                    g.label,
+                )?);
+            }
         }
         if let Some(l1_evidence) = l1_evidence {
             if !l1_evidence.matches(session, provider.manifest().id().as_str()) {

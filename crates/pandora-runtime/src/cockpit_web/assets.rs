@@ -563,7 +563,7 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                 {
                     name: "pandora_approve_proposal",
                     description: "Approve or reject a pending Pandora proposal",
-                    inputSchema: { type: "object", required: ["proposal_id", "decision"], properties: { proposal_id: { type: "string" }, decision: { type: "string" } } },
+                    inputSchema: { type: "object", required: ["approval_id", "allow"], properties: { approval_id: { type: "string" }, allow: { type: "boolean" }, approver_id: { type: "string" } } },
                     execute: async (args) => (await fetch("/api/action/approve", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },

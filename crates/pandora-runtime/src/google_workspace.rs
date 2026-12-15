@@ -3,7 +3,8 @@ use crate::secret_vault::SecretVault;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use pandora_types::{Capability, Operation, TenantId, WorkspaceId};
 use reqwest::Method;
-use reqwest::blocking::Client;
+use reqwest::blocking::{Client, Response};
+use reqwest::redirect::Policy;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fmt;
@@ -15,6 +16,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use url::Url;
 
 const DEFAULT_TIMEOUT_SECS: u64 = 15;
+const MAX_GOOGLE_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct GoogleWorkspaceConfig {
@@ -105,9 +107,47 @@ fn validate_endpoint_url(raw: &str) -> Result<Url, GoogleWorkspaceError> {
 
 fn build_http_client() -> Result<Client, GoogleWorkspaceError> {
     Client::builder()
+        .redirect(Policy::none())
         .timeout(Duration::from_secs(DEFAULT_TIMEOUT_SECS))
         .build()
         .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))
+}
+
+fn read_bounded_text(resp: Response) -> Result<String, GoogleWorkspaceError> {
+    if resp
+        .content_length()
+        .is_some_and(|len| len > MAX_GOOGLE_RESPONSE_BYTES as u64)
+    {
+        return Err(GoogleWorkspaceError::Http(
+            "response exceeds 4 MiB limit".to_string(),
+        ));
+    }
+    let mut buf = Vec::new();
+    let mut limited = resp.take((MAX_GOOGLE_RESPONSE_BYTES + 1) as u64);
+    limited
+        .read_to_end(&mut buf)
+        .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    if buf.len() > MAX_GOOGLE_RESPONSE_BYTES {
+        return Err(GoogleWorkspaceError::Http(
+            "response exceeds 4 MiB limit".to_string(),
+        ));
+    }
+    String::from_utf8(buf).map_err(|e| GoogleWorkspaceError::Http(e.to_string()))
+}
+
+fn escape_html(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(ch),
+        }
+    }
+    out
 }
 
 fn sanitize_header_value(raw: &str, field: &str) -> Result<String, GoogleWorkspaceError> {
@@ -230,9 +270,7 @@ impl GoogleWorkspaceClient {
             .send()
             .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
         let status = resp.status().as_u16();
-        let body = resp
-            .text()
-            .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+        let body = read_bounded_text(resp)?;
         if !(200..300).contains(&status) {
             return Err(GoogleWorkspaceError::Api { status, body });
         }
@@ -256,9 +294,7 @@ impl GoogleWorkspaceClient {
             .send()
             .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
         let status = resp.status().as_u16();
-        let text = resp
-            .text()
-            .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+        let text = read_bounded_text(resp)?;
         if !(200..300).contains(&status) {
             return Err(GoogleWorkspaceError::Api { status, body: text });
         }
@@ -407,10 +443,13 @@ impl GoogleWorkspaceClient {
             ));
         }
         let mut url = Url::parse(&format!(
-            "{}/spreadsheets/{id}/values/{clean_range}",
+            "{}/spreadsheets/{id}/values",
             self.config.sheets_base_url.trim_end_matches('/')
         ))
         .map_err(|e| GoogleWorkspaceError::InvalidUrl(e.to_string()))?;
+        url.path_segments_mut()
+            .map_err(|_| GoogleWorkspaceError::InvalidUrl("cannot modify path".to_string()))?
+            .push(clean_range);
         url.query_pairs_mut()
             .append_pair("valueRenderOption", "FORMATTED_VALUE");
         self.request_json(Method::GET, url.as_str(), None)
@@ -549,10 +588,13 @@ impl GoogleWorkspaceClient {
             ));
         }
         let mut url = Url::parse(&format!(
-            "{}/spreadsheets/{id}/values/{clean_range}:append",
+            "{}/spreadsheets/{id}/values",
             self.config.sheets_base_url.trim_end_matches('/')
         ))
         .map_err(|e| GoogleWorkspaceError::InvalidUrl(e.to_string()))?;
+        url.path_segments_mut()
+            .map_err(|_| GoogleWorkspaceError::InvalidUrl("cannot modify path".to_string()))?
+            .push(&format!("{clean_range}:append"));
         url.query_pairs_mut()
             .append_pair("valueInputOption", "USER_ENTERED");
         self.request_json(
@@ -645,13 +687,11 @@ pub fn search_developer_knowledge(
         .filter(|s| !s.is_empty())
         .or_else(|| env_key.as_deref().map(str::trim).filter(|s| !s.is_empty()));
 
-    if let Some(key) = effective_key {
-        url.query_pairs_mut().append_pair("key", key);
-    }
-
     let http = build_http_client()?;
     let mut req = http.get(url.as_str());
-    if effective_key.is_none() {
+    if let Some(key) = effective_key {
+        req = req.header("x-goog-api-key", key);
+    } else {
         let tok = bearer_token
             .map(str::trim)
             .filter(|s| !s.is_empty())
@@ -663,9 +703,7 @@ pub fn search_developer_knowledge(
         .send()
         .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
     let status = resp.status().as_u16();
-    let text = resp
-        .text()
-        .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    let text = read_bounded_text(resp)?;
     if !(200..300).contains(&status) {
         return Err(GoogleWorkspaceError::Api { status, body: text });
     }
@@ -712,6 +750,62 @@ fn current_epoch_secs() -> u64 {
         .as_secs()
 }
 
+fn build_stored_token(client_id: &str, token: &GoogleOAuthToken) -> StoredGoogleToken {
+    StoredGoogleToken {
+        client_id: client_id.to_string(),
+        access_token: token.access_token.clone(),
+        refresh_token: token.refresh_token.clone(),
+        expires_at: token
+            .expires_in
+            .map(|secs| current_epoch_secs().saturating_add(secs)),
+        token_type: token.token_type.clone(),
+        scope: token.scope.clone(),
+    }
+}
+
+fn write_restricted_file(path: &Path, content: &str) -> Result<(), GoogleWorkspaceError> {
+    fs::write(path, content).map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+fn refresh_stored_token_if_needed(
+    stored: &mut StoredGoogleToken,
+    config: &GoogleWorkspaceConfig,
+    client_secret: Option<&str>,
+) -> Result<bool, GoogleWorkspaceError> {
+    let now = current_epoch_secs();
+    if !stored
+        .expires_at
+        .is_some_and(|exp| now.saturating_add(60) >= exp)
+    {
+        return Ok(false);
+    }
+    let refresh_tok = stored
+        .refresh_token
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .ok_or(GoogleWorkspaceError::MissingToken)?;
+    let env_secret = std::env::var("PANDORA_GOOGLE_CLIENT_SECRET").ok();
+    let effective_secret = client_secret.or(env_secret.as_deref());
+    let refreshed = GoogleWorkspaceClient::refresh_access_token(
+        config,
+        &stored.client_id,
+        effective_secret,
+        refresh_tok,
+    )?;
+    stored.access_token = refreshed.access_token;
+    stored.expires_at = refreshed.expires_in.map(|secs| now.saturating_add(secs));
+    if refreshed.refresh_token.is_some() {
+        stored.refresh_token = refreshed.refresh_token;
+    }
+    Ok(true)
+}
+
 pub fn save_google_token(
     path: &Path,
     client_id: &str,
@@ -720,20 +814,10 @@ pub fn save_google_token(
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
     }
-    let expires_at = token
-        .expires_in
-        .map(|secs| current_epoch_secs().saturating_add(secs));
-    let stored = StoredGoogleToken {
-        client_id: client_id.to_string(),
-        access_token: token.access_token.clone(),
-        refresh_token: token.refresh_token.clone(),
-        expires_at,
-        token_type: token.token_type.clone(),
-        scope: token.scope.clone(),
-    };
+    let stored = build_stored_token(client_id, token);
     let encoded = serde_json::to_string_pretty(&stored)
         .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
-    fs::write(path, encoded).map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    write_restricted_file(path, &encoded)?;
     Ok(stored)
 }
 
@@ -745,30 +829,10 @@ pub fn load_or_refresh_google_token(
     let raw = fs::read_to_string(path).map_err(|_| GoogleWorkspaceError::MissingToken)?;
     let mut stored: StoredGoogleToken =
         serde_json::from_str(&raw).map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
-    let now = current_epoch_secs();
-    let needs_refresh = stored
-        .expires_at
-        .is_some_and(|exp| now.saturating_add(60) >= exp);
-    if needs_refresh {
-        let refresh_tok = stored
-            .refresh_token
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .ok_or(GoogleWorkspaceError::MissingToken)?;
-        let refreshed = GoogleWorkspaceClient::refresh_access_token(
-            config,
-            &stored.client_id,
-            client_secret,
-            refresh_tok,
-        )?;
-        stored.access_token = refreshed.access_token;
-        stored.expires_at = refreshed.expires_in.map(|secs| now.saturating_add(secs));
-        if refreshed.refresh_token.is_some() {
-            stored.refresh_token = refreshed.refresh_token;
-        }
+    if refresh_stored_token_if_needed(&mut stored, config, client_secret)? {
         let encoded = serde_json::to_string_pretty(&stored)
             .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
-        fs::write(path, encoded).map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+        write_restricted_file(path, &encoded)?;
     }
     Ok(stored.access_token)
 }
@@ -793,14 +857,7 @@ pub fn save_google_token_vault(
     token: &GoogleOAuthToken,
 ) -> Result<StoredGoogleToken, GoogleWorkspaceError> {
     let now = current_epoch_secs();
-    let stored = StoredGoogleToken {
-        client_id: client_id.to_string(),
-        access_token: token.access_token.clone(),
-        refresh_token: token.refresh_token.clone(),
-        expires_at: token.expires_in.map(|secs| now.saturating_add(secs)),
-        token_type: token.token_type.clone(),
-        scope: token.scope.clone(),
-    };
+    let stored = build_stored_token(client_id, token);
     let encoded =
         serde_json::to_string(&stored).map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
     let mut vault = open_google_vault(data_dir, passphrase)?;
@@ -823,27 +880,8 @@ pub fn load_or_refresh_google_token_vault(
         .ok_or(GoogleWorkspaceError::MissingToken)?;
     let mut stored: StoredGoogleToken = serde_json::from_str(secret.expose())
         .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
-    let now = current_epoch_secs();
-    if stored
-        .expires_at
-        .is_some_and(|exp| now.saturating_add(60) >= exp)
-    {
-        let refresh_tok = stored
-            .refresh_token
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .ok_or(GoogleWorkspaceError::MissingToken)?;
-        let refreshed = GoogleWorkspaceClient::refresh_access_token(
-            config,
-            &stored.client_id,
-            client_secret,
-            refresh_tok,
-        )?;
-        stored.access_token = refreshed.access_token;
-        stored.expires_at = refreshed.expires_in.map(|secs| now.saturating_add(secs));
-        if refreshed.refresh_token.is_some() {
-            stored.refresh_token = refreshed.refresh_token;
-        }
+    if refresh_stored_token_if_needed(&mut stored, config, client_secret)? {
+        let now = current_epoch_secs();
         let encoded = serde_json::to_string(&stored)
             .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
         vault
@@ -1045,9 +1083,16 @@ pub fn accept_loopback_oauth_callback(
                         _ => {}
                     }
                 }
+                if parsed.path() == "/favicon.ico" {
+                    let _ = stream.write_all(
+                        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    );
+                    continue;
+                }
                 if let Some(err) = oauth_error {
+                    let safe_err = escape_html(&err);
                     let body = format!(
-                        "<html><body><h3>Google authorization failed: {err}</h3></body></html>"
+                        "<html><body><h3>Google authorization failed: {safe_err}</h3></body></html>"
                     );
                     let resp = format!(
                         "HTTP/1.1 400 Bad Request\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -1838,7 +1883,11 @@ mod tests {
         assert!(captured[7].contains("POST /lists/@default/tasks"));
         assert!(captured[8].contains("GET /people:searchContacts"));
         assert!(captured[9].contains("GET /documents:searchDocumentChunks"));
-        assert!(captured[9].contains("key=dev_key_123"));
+        assert!(
+            captured[9]
+                .to_ascii_lowercase()
+                .contains("x-goog-api-key: dev_key_123")
+        );
     }
 
     #[test]
