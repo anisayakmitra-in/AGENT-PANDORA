@@ -28,6 +28,7 @@ Complete command and flag reference for the `pandora` binary.
 | `pandora cockpit` | Real-time multi-agent observability & operations | `status`, `tui`, `web`, `distill` |
 | `pandora doctor` | System diagnostic health check | `--fix` |
 | `pandora policy` | Inspect active reference monitor policy | `--export` |
+| `pandora google` | Google Workspace, Developer Knowledge, Gemini Live/Interactions & ADK | `auth`, `gmail`, `calendar`, `drive`, `docs`, `sheets`, `tasks`, `contacts`, `knowledge`, `interact`, `adk`, `live-setup`, `mcp-template` |
 | `pandora runtime` | Certified mathematical runtime engines & verification | `conformal`, `topology`, `bandit`, `drift`, `canary-gate`, `tropical`, `mfg`, `pac-bayes`, `assurance` |
 | `pandora swarm` | Distributed P2P cross-node swarm mesh & Byzantine consensus | `connect`, `status`, `propose`, `vote`, `sync-gradients` |
 | `pandora update` | In-place self-update with signature verification | `--channel`, `--version` |
@@ -215,6 +216,24 @@ pandora swarm <connect|status|propose|vote|sync-gradients> [options]
   Cast an Ed25519-signed Byzantine consensus vote on a candidate patch with equivocation detection and centroid scoring; commits `PANDORA_PATCH_CERT_V1:...` upon supermajority quorum.
 - `sync-gradients [--epoch <n>] [--loss <f64>] [--samples <n>] [--json]`
   Disseminate local empirical gradients and aggregate cross-cluster updates using coordinate-wise trimmed mean to update global policy parameters $\boldsymbol{\theta}$.
+
+---
+
+## Google Ecosystem, A2A & WebMCP (`pandora google`)
+
+- `pandora google auth --client-id <id> [--listen] [--client-secret <secret>] [--scopes <s1,s2>]`
+  Initiate Google OAuth 2.1 PKCE (with optional loopback callback capture on `127.0.0.1`).
+- `pandora google gmail list|read|send|reply|draft|archive`
+  Read, send, reply in-thread, draft, and archive Gmail messages.
+- `pandora google calendar list|create`, `drive search|create`, `docs read|append`, `sheets read|append`, `tasks list|create`, `contacts search`
+  Interact with Google Workspace APIs directly or via built-in `google.*` agent tools.
+- `pandora google knowledge --query <text> [--key <api_key>]`
+  Query the Google Developer Knowledge REST API (`documents:searchDocumentChunks`).
+- `pandora google interact --prompt <text> [--model <id>] [--prev <id>]`, `adk --url <url> --prompt <text>`, `live-setup`
+  Invoke the Gemini Interactions API, Google ADK `/run` endpoints, or generate Gemini Multimodal Live setup frames.
+- `pandora google mcp-template`
+  Emit a ready-to-use MCP configuration snippet for Google Workspace servers.
+- **Cockpit Web A2A & WebMCP**: `CockpitWebServer` serves `GET /.well-known/agent.json`, `POST /a2a`, and `GET /api/webmcp/tools`.
 
 
 

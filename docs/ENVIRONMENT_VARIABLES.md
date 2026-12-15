@@ -25,6 +25,9 @@ Pandora respects the following environment variables across configuration, runti
 | `ANTHROPIC_API_KEY` | Direct API key for Anthropic Claude models |
 | `OPENAI_API_KEY` | Direct API key for OpenAI GPT / o-series models |
 | `GEMINI_API_KEY` | Direct API key for Google Gemini models |
+| `PANDORA_GEMINI_API_KEY` | API key for Gemini Interactions / Multimodal Live APIs |
+| `PANDORA_GOOGLE_ACCESS_TOKEN` | OAuth 2.0 Bearer token for Google Workspace & Vertex AI |
+| `DEVELOPERKNOWLEDGE_API_KEY` | API key for Google Developer Knowledge documentation search |
 | `GROQ_API_KEY` | Authentication key for Groq inference acceleration |
 | `DEEPSEEK_API_KEY` | Authentication key for DeepSeek API |
 | `AZURE_OPENAI_API_KEY` | Key for Azure OpenAI resource endpoints |

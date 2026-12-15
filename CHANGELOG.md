@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased (Post-v4.2.9)
+
+### Google Ecosystem, A2A, WebMCP & Gemini Live/ADK Integration
+- **Google OAuth 2.1 PKCE & Workspace Runtime (`crates/pandora-runtime/src/google_workspace.rs`)**:
+  - Added `ConnectorProvider::Google` (`access_type=offline`, `prompt=consent`), loopback OAuth callback listener (`--listen`), automatic token refresh, and XChaCha20-Poly1305 `SecretVault` storage (`GOOGLE_OAUTH_TOKEN`).
+  - Added 18 built-in `google.*` agent tools in `ToolEngine::with_builtins()` and `AgentLoop::execute_tool` covering Gmail (`list`, `read`, `send`, `reply`, `draft`, `modify_labels`), Calendar (`list`, `create`), Drive (`search`, `create`), Docs (`read`, `append`), Sheets (`read`, `append`), Tasks (`list`, `create`), Contacts (`search`), and Developer Knowledge (`knowledge.search`).
+- **Gemini Live, Interactions & Google ADK (`crates/pandora-provider/src/google_adk_live.rs`)**:
+  - Added Gemini Multimodal Live API WebSocket setup/turn/event framing, Gemini Interactions API client (`/v1beta/interactions`), and Google ADK (`/run`) client & request/response adapters.
+- **CLI `pandora google` (`crates/pandora-cli/src/commands/google.rs`)**:
+  - Added `auth [--listen]`, `exchange`, `gmail`, `calendar`, `drive`, `docs`, `sheets`, `tasks`, `contacts`, `knowledge`, `interact`, `adk`, `live-setup`, and `mcp-template` subcommands with shell completions.
+- **A2A, WebMCP & `AGENTS.md` (`crates/pandora-runtime/src/{a2a_engine,cockpit_web,skill_engine,agent_loop}.rs`)**:
+  - Exposed `GET /.well-known/agent.json`, `POST /a2a` JSON-RPC 2.0, `GET /api/webmcp/tools`, and `navigator.modelContext.registerTool(...)` in `CockpitWebServer`.
+  - Added `SkillEngine::load_project_agents_md` and automatic `project.agents_md` injection in `AgentLoop`.
+- **Security Hardening**:
+  - Updated `CockpitWebConfig::default().bind_addr` to `127.0.0.1`, restricted CORS to `http://127.0.0.1`, bounded concurrent connections (64 max), and updated `fuzz/Cargo.lock` dependencies.
+
 ## v4.2.9
 
 ### Phases 112–120: Complete Centennial Canon Singularity (Theorems 308–334, Codename: THANATOS)
