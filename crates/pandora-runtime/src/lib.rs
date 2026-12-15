@@ -394,7 +394,10 @@ pub use gepa::{
 pub use github_client::{GitHubPackageClient, GitHubPackageDownload, GitHubPackageError};
 pub use google_workspace::{
     GoogleOAuthToken, GoogleWorkspaceClient, GoogleWorkspaceConfig, GoogleWorkspaceError,
-    google_workspace_mcp_config_snippet,
+    StoredGoogleToken, accept_loopback_oauth_callback, bind_loopback_callback_listener,
+    google_workspace_mcp_config_snippet, google_workspace_tool_definitions,
+    handle_google_workspace_tool_action, load_or_refresh_google_token, resolve_google_access_token,
+    save_google_token,
 };
 pub use grammar_mask::{
     GrammarKind, GrammarMaskEngine, GrammarMaskResult, GrammarSynthesisReport, PushdownFrame,

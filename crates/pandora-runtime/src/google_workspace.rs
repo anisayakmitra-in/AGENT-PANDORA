@@ -1,10 +1,16 @@
+use crate::ToolDefinition;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use pandora_types::{Capability, Operation};
 use reqwest::Method;
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fmt;
-use std::time::Duration;
+use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::path::Path;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use url::Url;
 
 const DEFAULT_TIMEOUT_SECS: u64 = 15;
@@ -414,9 +420,420 @@ pub fn google_workspace_mcp_config_snippet() -> Value {
                 }
             }
         },
-        "native_oauth_command": "pandora connector authorize --provider google --client-id <GOOGLE_OAUTH_CLIENT_ID>",
+        "native_oauth_command": "pandora google auth --client-id <GOOGLE_OAUTH_CLIENT_ID> --listen",
         "env_token_var": "PANDORA_GOOGLE_ACCESS_TOKEN"
     })
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct StoredGoogleToken {
+    pub client_id: String,
+    pub access_token: String,
+    #[serde(default)]
+    pub refresh_token: Option<String>,
+    #[serde(default)]
+    pub expires_at: Option<u64>,
+    #[serde(default = "default_token_type")]
+    pub token_type: String,
+    #[serde(default)]
+    pub scope: Option<String>,
+}
+
+fn current_epoch_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+pub fn save_google_token(
+    path: &Path,
+    client_id: &str,
+    token: &GoogleOAuthToken,
+) -> Result<StoredGoogleToken, GoogleWorkspaceError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    }
+    let expires_at = token
+        .expires_in
+        .map(|secs| current_epoch_secs().saturating_add(secs));
+    let stored = StoredGoogleToken {
+        client_id: client_id.to_string(),
+        access_token: token.access_token.clone(),
+        refresh_token: token.refresh_token.clone(),
+        expires_at,
+        token_type: token.token_type.clone(),
+        scope: token.scope.clone(),
+    };
+    let encoded = serde_json::to_string_pretty(&stored)
+        .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    fs::write(path, encoded).map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    Ok(stored)
+}
+
+pub fn load_or_refresh_google_token(
+    path: &Path,
+    config: &GoogleWorkspaceConfig,
+    client_secret: Option<&str>,
+) -> Result<String, GoogleWorkspaceError> {
+    let raw = fs::read_to_string(path).map_err(|_| GoogleWorkspaceError::MissingToken)?;
+    let mut stored: StoredGoogleToken =
+        serde_json::from_str(&raw).map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    let now = current_epoch_secs();
+    let needs_refresh = stored
+        .expires_at
+        .is_some_and(|exp| now.saturating_add(60) >= exp);
+    if needs_refresh {
+        let refresh_tok = stored
+            .refresh_token
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .ok_or(GoogleWorkspaceError::MissingToken)?;
+        let refreshed = GoogleWorkspaceClient::refresh_access_token(
+            config,
+            &stored.client_id,
+            client_secret,
+            refresh_tok,
+        )?;
+        stored.access_token = refreshed.access_token;
+        stored.expires_at = refreshed.expires_in.map(|secs| now.saturating_add(secs));
+        if refreshed.refresh_token.is_some() {
+            stored.refresh_token = refreshed.refresh_token;
+        }
+        let encoded = serde_json::to_string_pretty(&stored)
+            .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+        fs::write(path, encoded).map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    }
+    Ok(stored.access_token)
+}
+
+pub fn resolve_google_access_token(
+    explicit_token: Option<&str>,
+    token_store_path: Option<&Path>,
+    config: &GoogleWorkspaceConfig,
+) -> Result<String, GoogleWorkspaceError> {
+    if let Some(tok) = explicit_token.map(str::trim).filter(|t| !t.is_empty()) {
+        return Ok(tok.to_string());
+    }
+    if let Ok(tok) = std::env::var("PANDORA_GOOGLE_ACCESS_TOKEN") {
+        let trimmed = tok.trim();
+        if !trimmed.is_empty() {
+            return Ok(trimmed.to_string());
+        }
+    }
+    if let Some(path) = token_store_path
+        && path.exists()
+    {
+        return load_or_refresh_google_token(path, config, None);
+    }
+    Err(GoogleWorkspaceError::MissingToken)
+}
+
+/// Binds a local loopback listener for capturing an OAuth2 authorization code callback.
+pub fn bind_loopback_callback_listener(
+    redirect_uri: &str,
+) -> Result<TcpListener, GoogleWorkspaceError> {
+    let url =
+        Url::parse(redirect_uri).map_err(|e| GoogleWorkspaceError::InvalidUrl(e.to_string()))?;
+    let host = url.host_str().unwrap_or("");
+    if !matches!(host, "127.0.0.1" | "localhost") {
+        return Err(GoogleWorkspaceError::InvalidUrl(format!(
+            "loopback OAuth listener requires 127.0.0.1 or localhost redirect_uri, got '{host}'"
+        )));
+    }
+    let port = url.port_or_known_default().unwrap_or(8080);
+    let bind_host = if host == "localhost" {
+        "127.0.0.1"
+    } else {
+        host
+    };
+    let listener = TcpListener::bind(format!("{bind_host}:{port}"))
+        .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    listener
+        .set_nonblocking(true)
+        .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    Ok(listener)
+}
+
+/// Waits up to `timeout` for a single OAuth2 redirect request on `listener`, validates `expected_state`,
+/// and returns the authorization `code`.
+pub fn accept_loopback_oauth_callback(
+    listener: &TcpListener,
+    expected_state: &str,
+    timeout: Duration,
+) -> Result<String, GoogleWorkspaceError> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        match listener.accept() {
+            Ok((mut stream, _)) => {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                let mut buf = [0u8; 4096];
+                let n = stream
+                    .read(&mut buf)
+                    .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let path = req
+                    .lines()
+                    .next()
+                    .and_then(|line| line.split_whitespace().nth(1))
+                    .unwrap_or("/");
+                let parsed = Url::parse(&format!("http://127.0.0.1{path}"))
+                    .map_err(|e| GoogleWorkspaceError::InvalidUrl(e.to_string()))?;
+                let mut code = None;
+                let mut state = None;
+                let mut oauth_error = None;
+                for (k, v) in parsed.query_pairs() {
+                    match k.as_ref() {
+                        "code" => code = Some(v.into_owned()),
+                        "state" => state = Some(v.into_owned()),
+                        "error" => oauth_error = Some(v.into_owned()),
+                        _ => {}
+                    }
+                }
+                if let Some(err) = oauth_error {
+                    let body = format!(
+                        "<html><body><h3>Google authorization failed: {err}</h3></body></html>"
+                    );
+                    let resp = format!(
+                        "HTTP/1.1 400 Bad Request\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = stream.write_all(resp.as_bytes());
+                    return Err(GoogleWorkspaceError::Api {
+                        status: 400,
+                        body: err,
+                    });
+                }
+                if state.as_deref() != Some(expected_state) {
+                    let body = "<html><body><h3>OAuth state mismatch.</h3></body></html>";
+                    let resp = format!(
+                        "HTTP/1.1 400 Bad Request\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = stream.write_all(resp.as_bytes());
+                    return Err(GoogleWorkspaceError::InvalidInput(
+                        "OAuth state mismatch".to_string(),
+                    ));
+                }
+                let auth_code = code.filter(|c| !c.trim().is_empty()).ok_or_else(|| {
+                    GoogleWorkspaceError::InvalidInput("missing authorization code".to_string())
+                })?;
+                let body = "<html><body><h3>Pandora connected to Google Workspace. You can close this tab.</h3></body></html>";
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(resp.as_bytes());
+                let _ = stream.flush();
+                return Ok(auth_code);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                if Instant::now() >= deadline {
+                    return Err(GoogleWorkspaceError::Http(
+                        "timed out waiting for Google OAuth loopback callback".to_string(),
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(e) => return Err(GoogleWorkspaceError::Http(e.to_string())),
+        }
+    }
+}
+
+pub fn google_workspace_tool_definitions() -> Vec<ToolDefinition> {
+    let specs: &[(&str, &str, Value, Operation)] = &[
+        (
+            "google.gmail.list",
+            "List Gmail messages matching an optional search query",
+            json!({
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "max_results": {"type": "integer", "minimum": 1, "maximum": 100}
+                },
+                "additionalProperties": false
+            }),
+            Operation::Read,
+        ),
+        (
+            "google.gmail.read",
+            "Read a Gmail message by message ID",
+            json!({
+                "type": "object",
+                "required": ["message_id"],
+                "properties": {"message_id": {"type": "string"}},
+                "additionalProperties": false
+            }),
+            Operation::Read,
+        ),
+        (
+            "google.gmail.send",
+            "Send an email via Gmail",
+            json!({
+                "type": "object",
+                "required": ["to", "subject", "body"],
+                "properties": {
+                    "to": {"type": "string"},
+                    "subject": {"type": "string"},
+                    "body": {"type": "string"}
+                },
+                "additionalProperties": false
+            }),
+            Operation::Write,
+        ),
+        (
+            "google.calendar.list",
+            "List upcoming Google Calendar events",
+            json!({
+                "type": "object",
+                "properties": {
+                    "calendar_id": {"type": "string"},
+                    "time_min": {"type": "string"},
+                    "max_results": {"type": "integer", "minimum": 1, "maximum": 100}
+                },
+                "additionalProperties": false
+            }),
+            Operation::Read,
+        ),
+        (
+            "google.calendar.create",
+            "Create a Google Calendar event",
+            json!({
+                "type": "object",
+                "required": ["summary", "start_iso", "end_iso"],
+                "properties": {
+                    "calendar_id": {"type": "string"},
+                    "summary": {"type": "string"},
+                    "start_iso": {"type": "string"},
+                    "end_iso": {"type": "string"},
+                    "description": {"type": "string"}
+                },
+                "additionalProperties": false
+            }),
+            Operation::Write,
+        ),
+        (
+            "google.drive.search",
+            "Search Google Drive files",
+            json!({
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "page_size": {"type": "integer", "minimum": 1, "maximum": 100}
+                },
+                "additionalProperties": false
+            }),
+            Operation::Read,
+        ),
+        (
+            "google.docs.read",
+            "Read a Google Docs document by document ID",
+            json!({
+                "type": "object",
+                "required": ["document_id"],
+                "properties": {"document_id": {"type": "string"}},
+                "additionalProperties": false
+            }),
+            Operation::Read,
+        ),
+        (
+            "google.sheets.read",
+            "Read values from a Google Sheets range",
+            json!({
+                "type": "object",
+                "required": ["spreadsheet_id", "range"],
+                "properties": {
+                    "spreadsheet_id": {"type": "string"},
+                    "range": {"type": "string"}
+                },
+                "additionalProperties": false
+            }),
+            Operation::Read,
+        ),
+    ];
+
+    specs
+        .iter()
+        .map(|(id, desc, schema, op)| {
+            ToolDefinition::new(
+                *id,
+                "1.0.0",
+                *desc,
+                schema.clone(),
+                Capability::NetworkConnect,
+                *op,
+            )
+            .expect("built-in Google Workspace tool schema is valid")
+        })
+        .collect()
+}
+
+pub fn handle_google_workspace_tool_action(
+    tool_name: &str,
+    arguments: &Value,
+    config: &GoogleWorkspaceConfig,
+    explicit_token: Option<&str>,
+    token_store_path: Option<&Path>,
+) -> Result<Value, GoogleWorkspaceError> {
+    let token = resolve_google_access_token(explicit_token, token_store_path, config)?;
+    let client = GoogleWorkspaceClient::with_config(token, config.clone())?;
+    let str_arg = |key: &str| {
+        arguments
+            .get(key)
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    };
+    let req_str = |key: &str| {
+        str_arg(key)
+            .ok_or_else(|| GoogleWorkspaceError::InvalidInput(format!("missing required '{key}'")))
+    };
+
+    match tool_name {
+        "google.gmail.list" => {
+            let max = arguments
+                .get("max_results")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(10) as u32;
+            client.gmail_list_messages(str_arg("query"), max)
+        }
+        "google.gmail.read" => client.gmail_get_message(req_str("message_id")?),
+        "google.gmail.send" => {
+            client.gmail_send_message(req_str("to")?, req_str("subject")?, req_str("body")?)
+        }
+        "google.calendar.list" => {
+            let cal_id = str_arg("calendar_id").unwrap_or("primary");
+            let max = arguments
+                .get("max_results")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(10) as u32;
+            client.calendar_list_events(cal_id, str_arg("time_min"), max)
+        }
+        "google.calendar.create" => {
+            let cal_id = str_arg("calendar_id").unwrap_or("primary");
+            client.calendar_create_event(
+                cal_id,
+                req_str("summary")?,
+                req_str("start_iso")?,
+                req_str("end_iso")?,
+                str_arg("description"),
+            )
+        }
+        "google.drive.search" => {
+            let page_size = arguments
+                .get("page_size")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(10) as u32;
+            client.drive_search_files(str_arg("query"), page_size)
+        }
+        "google.docs.read" => client.docs_get_document(req_str("document_id")?),
+        "google.sheets.read" => {
+            client.sheets_get_values(req_str("spreadsheet_id")?, req_str("range")?)
+        }
+        other => Err(GoogleWorkspaceError::InvalidInput(format!(
+            "unknown Google Workspace tool '{other}'"
+        ))),
+    }
 }
 
 #[cfg(test)]
@@ -533,5 +950,98 @@ mod tests {
             client.docs_get_document("doc/../../secret"),
             Err(GoogleWorkspaceError::InvalidInput(_))
         ));
+    }
+
+    #[test]
+    fn google_loopback_callback_captures_code_and_rejects_state_mismatch() {
+        let listener = bind_loopback_callback_listener("http://127.0.0.1:0/callback").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let client_handle = thread::spawn(move || {
+            let mut stream = std::net::TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+            stream
+                .write_all(b"GET /callback?code=auth_code_ok&state=expected_state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+                .unwrap();
+        });
+        let code =
+            accept_loopback_oauth_callback(&listener, "expected_state", Duration::from_secs(2))
+                .unwrap();
+        assert_eq!(code, "auth_code_ok");
+        client_handle.join().unwrap();
+
+        let bad_handle = thread::spawn(move || {
+            let mut stream = std::net::TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+            stream
+                .write_all(
+                    b"GET /callback?code=x&state=wrong_state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+                )
+                .unwrap();
+        });
+        let err =
+            accept_loopback_oauth_callback(&listener, "expected_state", Duration::from_secs(2));
+        assert!(matches!(err, Err(GoogleWorkspaceError::InvalidInput(_))));
+        bad_handle.join().unwrap();
+    }
+
+    #[test]
+    fn google_token_auto_refresh_and_tool_dispatch_roundtrip() {
+        let (base_url, handle) = spawn_mock_http_server(
+            3,
+            200,
+            r#"{"access_token":"ya29.refreshed","expires_in":3600,"token_type":"Bearer","messages":[],"items":[]}"#,
+        );
+        let cfg = GoogleWorkspaceConfig {
+            oauth_token_url: format!("{base_url}/token"),
+            gmail_base_url: base_url.clone(),
+            calendar_base_url: base_url.clone(),
+            drive_base_url: base_url.clone(),
+            docs_base_url: base_url.clone(),
+            sheets_base_url: base_url,
+        };
+
+        let dir = crate::test_support::new_temp_dir("google_refresh_test").unwrap();
+        let token_path = dir.join("google-token.json");
+        let expired = GoogleOAuthToken {
+            access_token: "ya29.expired".to_string(),
+            refresh_token: Some("1//refresh-xyz".to_string()),
+            expires_in: Some(0),
+            token_type: "Bearer".to_string(),
+            scope: None,
+        };
+        save_google_token(&token_path, "client-123", &expired).unwrap();
+
+        let res1 = handle_google_workspace_tool_action(
+            "google.gmail.list",
+            &json!({"query": "is:unread", "max_results": 5}),
+            &cfg,
+            None,
+            Some(&token_path),
+        )
+        .unwrap();
+        assert!(res1.get("messages").is_some());
+
+        let res2 = handle_google_workspace_tool_action(
+            "google.calendar.list",
+            &json!({"calendar_id": "primary"}),
+            &cfg,
+            Some("ya29.explicit"),
+            None,
+        )
+        .unwrap();
+        assert!(res2.get("items").is_some());
+
+        let captured = handle.join().unwrap();
+        assert_eq!(captured.len(), 3);
+        assert!(captured[0].contains("POST /token"));
+        assert!(captured[0].contains("refresh_token=1%2F%2Frefresh-xyz"));
+        assert!(
+            captured[1]
+                .to_ascii_lowercase()
+                .contains("authorization: bearer ya29.refreshed")
+        );
+        assert!(
+            captured[2]
+                .to_ascii_lowercase()
+                .contains("authorization: bearer ya29.explicit")
+        );
     }
 }

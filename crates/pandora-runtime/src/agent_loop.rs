@@ -1894,6 +1894,34 @@ impl AgentLoop {
             }
         }
 
+        if call.name().starts_with("google.") {
+            let token_path = controller
+                .workspace()
+                .root()
+                .join(".pandora")
+                .join("google-token.json");
+            match crate::google_workspace::handle_google_workspace_tool_action(
+                call.name(),
+                call.arguments(),
+                &crate::google_workspace::GoogleWorkspaceConfig::default(),
+                None,
+                Some(&token_path),
+            ) {
+                Ok(val) => {
+                    convergence.record_success(sig);
+                    return Ok(ToolExecution::Output(
+                        serde_json::to_string_pretty(&val).unwrap_or_else(|_| "{}".to_string()),
+                    ));
+                }
+                Err(err) => {
+                    convergence.record_failure(sig);
+                    return Ok(ToolExecution::Output(format!(
+                        "google workspace error: {err}"
+                    )));
+                }
+            }
+        }
+
         if call.name() == "verification.visual" {
             let width = call
                 .arguments()

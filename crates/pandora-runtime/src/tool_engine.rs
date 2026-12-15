@@ -872,6 +872,11 @@ impl ToolEngine {
                 .expect("built-in verification.visual tool schema is valid"),
             )
             .expect("built-in verification.visual tool ID is unique");
+        for google_tool in crate::google_workspace::google_workspace_tool_definitions() {
+            engine
+                .register(google_tool)
+                .expect("built-in Google Workspace tool ID is unique");
+        }
         engine
     }
 
@@ -992,6 +997,7 @@ impl ToolEngine {
                         || id == "tool.search"
                         || id == "cronjob_manage"
                         || id == "verification.visual"
+                        || id.starts_with("google.")
                 })
                 .collect(),
             ToolProfile::Minimal => all_tools
@@ -1263,6 +1269,8 @@ impl ToolEngine {
                 TaskIntent::new(format!("verification.visual:{action}"))
                     .map_err(|error| ToolError::InvalidArguments(error.to_string()))?
             }
+            id if id.starts_with("google.") => TaskIntent::new(id)
+                .map_err(|error| ToolError::InvalidArguments(error.to_string()))?,
             "lsp.goto_definition" => {
                 let file = required_text_argument(arguments, "file")?;
                 let line = arguments.get("line").and_then(|v| v.as_u64()).unwrap_or(1);
@@ -1486,6 +1494,7 @@ fn gene_id_for_tool(tool_id: &str) -> Result<GeneId, ToolError> {
         "lsp.find_references" => "lsp.find_references",
         "lsp.type_definition" => "lsp.type_definition",
         "lsp.diagnostics" => "lsp.diagnostics",
+        id if id.starts_with("google.") => id,
         unknown => return Err(ToolError::UnsupportedTool(unknown.to_owned())),
     };
     Ok(GeneId::new(gene_id).expect("built-in Gene ID is valid"))
@@ -2216,5 +2225,33 @@ mod tests {
             .prepare_invocation("workspace.build", &json!({"compiler": "blaze"}))
             .unwrap();
         assert_eq!(plan_build.task().summary(), "build:blaze");
+    }
+
+    #[test]
+    fn tool_engine_with_builtins_registers_google_workspace_tools() {
+        let engine = ToolEngine::with_builtins();
+        let tools = engine.list_filtered(ToolProfile::Full, None);
+        for id in [
+            "google.gmail.list",
+            "google.gmail.read",
+            "google.gmail.send",
+            "google.calendar.list",
+            "google.calendar.create",
+            "google.drive.search",
+            "google.docs.read",
+            "google.sheets.read",
+        ] {
+            assert!(tools.iter().any(|t| t.id().as_str() == id), "missing {id}");
+        }
+        assert!(
+            engine
+                .prepare_invocation("google.gmail.list", &json!({"query": "is:unread"}))
+                .is_ok()
+        );
+        assert!(
+            engine
+                .prepare_invocation("google.gmail.read", &json!({}))
+                .is_err()
+        );
     }
 }
