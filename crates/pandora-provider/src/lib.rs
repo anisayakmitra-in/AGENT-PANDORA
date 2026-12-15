@@ -2,6 +2,7 @@
 
 pub mod client;
 pub mod failover;
+pub mod google_adk_live;
 pub mod inference_policy;
 pub mod manifest;
 pub mod proxy;
@@ -12,6 +13,12 @@ pub use client::{
     ProviderError, TokenUsage, ToolCall, ToolSchema, TraceMetadata,
 };
 pub use failover::FailoverProvider;
+pub use google_adk_live::{
+    AdkClient, AdkContent, AdkEvent, AdkPart, AdkRunRequest, GeminiInteractionsClient,
+    GeminiLiveServerEvent, adk_request_from_model_request, build_live_client_content,
+    build_live_setup_message, gemini_live_websocket_url, model_response_from_adk_events,
+    parse_live_server_event,
+};
 pub use inference_policy::{
     BackendCapabilities, CacheClass, InferenceObservation, InferencePolicy, InferenceRecord,
     KvCacheOwnership,
