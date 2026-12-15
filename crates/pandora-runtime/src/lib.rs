@@ -199,6 +199,7 @@ pub mod thermodynamic_entropy;
 pub mod thermodynamic_uncertainty;
 pub mod threshold_fhe;
 pub mod threshold_zk;
+pub mod tool_dispatch;
 pub mod tool_engine;
 pub mod topological_qec;
 pub mod topological_quantum_memory;

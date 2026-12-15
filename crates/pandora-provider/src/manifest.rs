@@ -64,6 +64,8 @@ pub enum ProviderProtocol {
     OpenAiCompatible,
     AnthropicMessages,
     GeminiGenerateContent,
+    GoogleAdk,
+    GeminiInteractions,
 }
 
 impl ProviderProtocol {
@@ -72,6 +74,8 @@ impl ProviderProtocol {
             Self::OpenAiCompatible => "open_ai_compatible",
             Self::AnthropicMessages => "anthropic_messages",
             Self::GeminiGenerateContent => "gemini_generate_content",
+            Self::GoogleAdk => "google_adk",
+            Self::GeminiInteractions => "gemini_interactions",
         }
     }
 }
@@ -90,6 +94,8 @@ impl FromStr for ProviderProtocol {
             "open_ai_compatible" | "openai" => Ok(Self::OpenAiCompatible),
             "anthropic_messages" | "anthropic" => Ok(Self::AnthropicMessages),
             "gemini_generate_content" | "gemini" => Ok(Self::GeminiGenerateContent),
+            "google_adk" | "adk" => Ok(Self::GoogleAdk),
+            "gemini_interactions" | "interactions" => Ok(Self::GeminiInteractions),
             _ => Err(ManifestError::InvalidProtocol),
         }
     }
@@ -193,6 +199,37 @@ impl ProviderManifest {
             "Google Vertex AI",
             ProviderProtocol::GeminiGenerateContent,
             base_url,
+            default_model,
+            api_key_env,
+        )
+    }
+
+    pub fn google_adk(
+        id: impl Into<String>,
+        base_url: impl Into<String>,
+        default_model: impl Into<String>,
+        api_key_env: impl Into<String>,
+    ) -> Result<Self, ManifestError> {
+        Self::new_with_protocol(
+            id,
+            "Google ADK",
+            ProviderProtocol::GoogleAdk,
+            base_url,
+            default_model,
+            api_key_env,
+        )
+    }
+
+    pub fn gemini_interactions(
+        id: impl Into<String>,
+        default_model: impl Into<String>,
+        api_key_env: impl Into<String>,
+    ) -> Result<Self, ManifestError> {
+        Self::new_with_protocol(
+            id,
+            "Gemini Interactions",
+            ProviderProtocol::GeminiInteractions,
+            "https://generativelanguage.googleapis.com/v1beta",
             default_model,
             api_key_env,
         )

@@ -14,10 +14,10 @@ pub use client::{
 };
 pub use failover::FailoverProvider;
 pub use google_adk_live::{
-    AdkClient, AdkContent, AdkEvent, AdkPart, AdkRunRequest, GeminiInteractionsClient,
-    GeminiLiveServerEvent, adk_request_from_model_request, build_live_client_content,
-    build_live_setup_message, gemini_live_websocket_url, model_response_from_adk_events,
-    parse_live_server_event,
+    AdkClient, AdkContent, AdkEvent, AdkPart, AdkProvider, AdkRunRequest, GeminiInteractionsClient,
+    GeminiInteractionsProvider, GeminiLiveServerEvent, adk_request_from_model_request,
+    build_live_client_content, build_live_setup_message, gemini_live_websocket_url,
+    model_response_from_adk_events, model_response_from_interaction_bytes, parse_live_server_event,
 };
 pub use inference_policy::{
     BackendCapabilities, CacheClass, InferenceObservation, InferencePolicy, InferenceRecord,

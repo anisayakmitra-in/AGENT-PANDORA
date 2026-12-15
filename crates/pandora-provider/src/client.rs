@@ -760,6 +760,14 @@ impl HttpProvider {
                 }
                 return format!("{base}/models/{model_name}:generateContent");
             }
+            ProviderProtocol::GoogleAdk => "run",
+            ProviderProtocol::GeminiInteractions => {
+                let base = self.manifest.base_url().trim_end_matches('/');
+                if base.ends_with("/interactions") {
+                    return base.to_owned();
+                }
+                return format!("{base}/interactions");
+            }
         };
         format!("{}/{path}", self.manifest.base_url().trim_end_matches('/'))
     }
@@ -807,6 +815,38 @@ impl Provider for HttpProvider {
                 }
                 req.json(&GeminiRequest::from_request(&request)?).send()
             }
+            ProviderProtocol::GoogleAdk => {
+                let payload = crate::google_adk_live::adk_request_from_model_request(
+                    self.manifest.id().as_str(),
+                    "operator",
+                    "default",
+                    &request,
+                );
+                self.client
+                    .post(self.endpoint(request.model_id()))
+                    .timeout(request.timeout())
+                    .json(&payload)
+                    .send()
+            }
+            ProviderProtocol::GeminiInteractions => {
+                let input = request
+                    .messages()
+                    .iter()
+                    .rev()
+                    .find(|m| matches!(m.role(), MessageRole::User))
+                    .map(|m| m.content().to_string())
+                    .unwrap_or_default();
+                let payload = serde_json::json!({
+                    "model": request.model_id().as_str(),
+                    "input": input,
+                });
+                self.client
+                    .post(self.endpoint(request.model_id()))
+                    .timeout(request.timeout())
+                    .header("x-goog-api-key", self.api_key.expose())
+                    .json(&payload)
+                    .send()
+            }
         }
         .map_err(|_| ProviderError::Transport)?;
         let status = response.status().as_u16();
@@ -818,6 +858,14 @@ impl Provider for HttpProvider {
             ProviderProtocol::OpenAiCompatible => parse_response(&bytes),
             ProviderProtocol::AnthropicMessages => parse_anthropic_response(&bytes),
             ProviderProtocol::GeminiGenerateContent => parse_gemini_response(&bytes),
+            ProviderProtocol::GoogleAdk => {
+                let events: Vec<crate::google_adk_live::AdkEvent> =
+                    serde_json::from_slice(&bytes).map_err(|_| ProviderError::InvalidResponse)?;
+                crate::google_adk_live::model_response_from_adk_events(&events)
+            }
+            ProviderProtocol::GeminiInteractions => {
+                crate::google_adk_live::model_response_from_interaction_bytes(&bytes)
+            }
         }
     }
 }

@@ -1850,74 +1850,21 @@ impl AgentLoop {
             return Ok(ToolExecution::Output(guard_msg));
         }
 
-        if call.name() == "tool.search" {
-            let query = call
-                .arguments()
-                .get("query")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            let limit = call
-                .arguments()
-                .get("limit")
-                .and_then(|v| v.as_u64())
-                .map(|n| n as usize)
-                .unwrap_or(10);
-            let results = self.tools.search(query, limit);
-            let output =
-                serde_json::to_string_pretty(&results).unwrap_or_else(|_| "[]".to_string());
-            convergence.record_success(sig);
-            return Ok(ToolExecution::Output(output));
-        }
-
-        if call.name() == "cronjob_manage" {
-            let storage_path = controller
-                .workspace()
-                .root()
-                .join(".pandora")
-                .join("cron")
-                .join("jobs.json");
-            match crate::cron_engine::handle_cronjob_manage_action(
-                &storage_path,
-                call.arguments(),
-                now.as_unix_seconds() as i64,
-            ) {
-                Ok(val) => {
+        if let Some(outcome) = crate::tool_dispatch::dispatch_builtin_tool(
+            call.name(),
+            call.arguments(),
+            &self.tools,
+            controller.workspace().root(),
+            now.as_unix_seconds() as i64,
+        ) {
+            match outcome {
+                Ok(output) => {
                     convergence.record_success(sig);
-                    return Ok(ToolExecution::Output(
-                        serde_json::to_string_pretty(&val).unwrap_or_else(|_| "{}".to_string()),
-                    ));
+                    return Ok(ToolExecution::Output(output));
                 }
-                Err(err) => {
+                Err(err_msg) => {
                     convergence.record_failure(sig);
-                    return Ok(ToolExecution::Output(format!("cron error: {err}")));
-                }
-            }
-        }
-
-        if call.name().starts_with("google.") {
-            let token_path = controller
-                .workspace()
-                .root()
-                .join(".pandora")
-                .join("google-token.json");
-            match crate::google_workspace::handle_google_workspace_tool_action(
-                call.name(),
-                call.arguments(),
-                &crate::google_workspace::GoogleWorkspaceConfig::default(),
-                None,
-                Some(&token_path),
-            ) {
-                Ok(val) => {
-                    convergence.record_success(sig);
-                    return Ok(ToolExecution::Output(
-                        serde_json::to_string_pretty(&val).unwrap_or_else(|_| "{}".to_string()),
-                    ));
-                }
-                Err(err) => {
-                    convergence.record_failure(sig);
-                    return Ok(ToolExecution::Output(format!(
-                        "google workspace error: {err}"
-                    )));
+                    return Ok(ToolExecution::Output(err_msg));
                 }
             }
         }
@@ -2319,40 +2266,17 @@ impl AgentLoop {
             std::path::PathBuf::from("."),
             std::path::PathBuf::from(session.workspace_id().as_str()),
         ];
-        for root in &agents_roots {
-            if let Ok(Some(agents_md)) =
-                crate::skill_engine::SkillEngine::load_project_agents_md(root)
-            {
-                fragments.push(context_fragment(
-                    "project.agents_md",
-                    ContextSource::Retrieved,
-                    ContextTrust::Verified,
-                    ContextClassification::Internal,
-                    3,
-                    &agents_md,
-                    "agents_md",
-                    "AGENTS.md",
-                )?);
-                break;
-            }
-        }
-        for root in &agents_roots {
-            if let Ok(Some(skill_engine)) =
-                crate::skill_engine::SkillEngine::discover_project_skills(root)
-                && let Ok(Some(skill_ctx)) = skill_engine.active_context()
-            {
-                fragments.push(context_fragment(
-                    "project.agents_skills",
-                    ContextSource::Retrieved,
-                    ContextTrust::Verified,
-                    ContextClassification::Internal,
-                    3,
-                    &skill_ctx,
-                    "agents_skills",
-                    ".agents/skills",
-                )?);
-                break;
-            }
+        for g in crate::tool_dispatch::load_project_guidance(&agents_roots) {
+            fragments.push(context_fragment(
+                g.id,
+                ContextSource::Retrieved,
+                ContextTrust::Verified,
+                ContextClassification::Internal,
+                3,
+                &g.content,
+                g.source_tag,
+                g.label,
+            )?);
         }
         if let Some(l1_evidence) = l1_evidence {
             if !l1_evidence.matches(session, provider.manifest().id().as_str()) {
