@@ -330,6 +330,37 @@ impl SkillEngine {
         }
     }
 
+    /// Loads bounded project-centric `AGENTS.md` instructions from a workspace root,
+    /// rejecting symlinks and stripping unsafe control characters.
+    pub fn load_project_agents_md(
+        workspace_root: impl AsRef<Path>,
+    ) -> Result<Option<String>, SkillError> {
+        let path = workspace_root.as_ref().join("AGENTS.md");
+        if !path.exists() {
+            return Ok(None);
+        }
+        let metadata = fs::symlink_metadata(&path)?;
+        if metadata.file_type().is_symlink() {
+            return Err(SkillError::SymlinkRejected);
+        }
+        if !metadata.is_file() {
+            return Err(SkillError::InvalidManifest);
+        }
+        if metadata.len() > MAX_ACTIVE_SKILL_CONTEXT_BYTES as u64 {
+            return Err(SkillError::ContextTooLarge);
+        }
+        let raw = fs::read_to_string(&path)?;
+        let cleaned: String = raw
+            .chars()
+            .filter(|c| *c == '\n' || *c == '\t' || !c.is_control())
+            .collect();
+        if cleaned.trim().is_empty() {
+            Ok(None)
+        } else {
+            Ok(Some(cleaned))
+        }
+    }
+
     pub fn inspect(&self, id: &str) -> Result<SkillInspection, SkillError> {
         let record = self.find_record(id)?;
         let (manifest, body) = read_skill_document(&record.root)?;
@@ -1069,5 +1100,20 @@ mod tests {
     #[cfg(not(any(unix, windows)))]
     fn create_directory_symlink(_source: &Path, _destination: &Path) -> std::io::Result<()> {
         Err(std::io::Error::other("directory symlink test unsupported"))
+    }
+
+    #[test]
+    fn loads_project_agents_md_when_present() {
+        let dir = crate::test_support::new_temp_dir("agents_md_test").unwrap();
+        assert_eq!(SkillEngine::load_project_agents_md(&dir).unwrap(), None);
+        fs::write(
+            dir.join("AGENTS.md"),
+            "# Project Rules
+Always run cargo test.
+",
+        )
+        .unwrap();
+        let loaded = SkillEngine::load_project_agents_md(&dir).unwrap().unwrap();
+        assert!(loaded.contains("Always run cargo test."));
     }
 }

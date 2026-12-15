@@ -28,7 +28,7 @@ impl A2aEngine {
         A2aAgentCard::new(
             node_id,
             "Pandora Autonomous Node",
-            "2.0.0",
+            env!("CARGO_PKG_VERSION"),
             "Autonomous systems and software engineering agent runtime",
             vec![
                 "code_synthesis".to_string(),
@@ -38,6 +38,9 @@ impl A2aEngine {
                 "peer_messaging".to_string(),
                 "memory_vfs".to_string(),
                 "capsule_sync".to_string(),
+                "google_workspace".to_string(),
+                "mcp_client".to_string(),
+                "agent_skills".to_string(),
             ],
             vec![
                 "default".to_string(),
@@ -58,17 +61,22 @@ impl A2aEngine {
         request: &A2aRpcRequest,
         _store: &SessionStore,
     ) -> Result<A2aRpcResponse, SessionError> {
+        Ok(Self::handle_rpc_stateless(request))
+    }
+
+    /// Handles an incoming A2A JSON-RPC 2.0 request without requiring a session store handle.
+    pub fn handle_rpc_stateless(request: &A2aRpcRequest) -> A2aRpcResponse {
         let req_id = request.id.clone();
 
         if request.jsonrpc != "2.0" {
-            return Ok(A2aRpcResponse::error(
+            return A2aRpcResponse::error(
                 req_id,
                 A2aRpcError {
                     code: -32600,
                     message: "Invalid JSON-RPC protocol version, expected '2.0'".to_string(),
                     data: None,
                 },
-            ));
+            );
         }
 
         match request.method.as_str() {
@@ -79,22 +87,19 @@ impl A2aEngine {
                     .and_then(|v| v.as_str())
                     .unwrap_or("pandora-primary");
                 let card = Self::local_agent_card(node_id);
-                Ok(A2aRpcResponse::success(
-                    req_id,
-                    serde_json::to_value(card).unwrap_or_default(),
-                ))
+                A2aRpcResponse::success(req_id, serde_json::to_value(card).unwrap_or_default())
             }
             "a2a.delegate" => {
                 let task_req: A2aTaskRequest = match serde_json::from_value(request.params.clone())
                 {
                     Ok(parsed) => parsed,
                     Err(e) => {
-                        return Ok(A2aRpcResponse::error(
+                        return A2aRpcResponse::error(
                             req_id,
                             A2aRpcError::invalid_params(format!(
                                 "Invalid task delegation parameters: {e}"
                             )),
-                        ));
+                        );
                     }
                 };
 
@@ -117,19 +122,16 @@ impl A2aEngine {
                     completed_at: Some(now),
                 };
 
-                Ok(A2aRpcResponse::success(
-                    req_id,
-                    serde_json::to_value(response).unwrap_or_default(),
-                ))
+                A2aRpcResponse::success(req_id, serde_json::to_value(response).unwrap_or_default())
             }
             "a2a.query" => {
                 let task_id = match request.params.get("task_id").and_then(|v| v.as_str()) {
                     Some(id) => id,
                     None => {
-                        return Ok(A2aRpcResponse::error(
+                        return A2aRpcResponse::error(
                             req_id,
                             A2aRpcError::invalid_params("Missing 'task_id' in query parameters"),
-                        ));
+                        );
                     }
                 };
 
@@ -142,19 +144,16 @@ impl A2aEngine {
                     completed_at: Some(Self::current_timestamp()),
                 };
 
-                Ok(A2aRpcResponse::success(
-                    req_id,
-                    serde_json::to_value(response).unwrap_or_default(),
-                ))
+                A2aRpcResponse::success(req_id, serde_json::to_value(response).unwrap_or_default())
             }
             "a2a.cancel" => {
                 let task_id = match request.params.get("task_id").and_then(|v| v.as_str()) {
                     Some(id) => id,
                     None => {
-                        return Ok(A2aRpcResponse::error(
+                        return A2aRpcResponse::error(
                             req_id,
                             A2aRpcError::invalid_params("Missing 'task_id' in cancel parameters"),
-                        ));
+                        );
                     }
                 };
 
@@ -167,15 +166,9 @@ impl A2aEngine {
                     completed_at: Some(Self::current_timestamp()),
                 };
 
-                Ok(A2aRpcResponse::success(
-                    req_id,
-                    serde_json::to_value(response).unwrap_or_default(),
-                ))
+                A2aRpcResponse::success(req_id, serde_json::to_value(response).unwrap_or_default())
             }
-            unknown => Ok(A2aRpcResponse::error(
-                req_id,
-                A2aRpcError::method_not_found(unknown),
-            )),
+            unknown => A2aRpcResponse::error(req_id, A2aRpcError::method_not_found(unknown)),
         }
     }
 

@@ -3906,6 +3906,28 @@ fn handle_connection(
             let audit = crate::universal_invariance::UniversalInvarianceEngine.audit_full();
             write_json_response(&mut stream, 200, "OK", &serde_json::json!(audit))?;
         }
+        ("GET", "/.well-known/agent.json") => {
+            let mut card = crate::a2a_engine::A2aEngine::local_agent_card("pandora-cockpit");
+            card.endpoints = vec![
+                "a2a://local".to_string(),
+                format!("http://127.0.0.1:{local_port}/a2a"),
+            ];
+            write_json_response(&mut stream, 200, "OK", &serde_json::json!(card))?;
+        }
+        ("POST", "/a2a") => match serde_json::from_slice::<pandora_types::A2aRpcRequest>(&body) {
+            Ok(rpc_req) => {
+                let rpc_resp = crate::a2a_engine::A2aEngine::handle_rpc_stateless(&rpc_req);
+                write_json_response(&mut stream, 200, "OK", &serde_json::json!(rpc_resp))?;
+            }
+            Err(_) => {
+                write_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid_a2a_json_rpc"}),
+                )?;
+            }
+        },
         ("GET", "/api/events") | ("GET", "/events") => {
             let headers = concat!(
                 "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/",

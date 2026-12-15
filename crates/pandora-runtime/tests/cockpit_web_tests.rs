@@ -886,3 +886,36 @@ fn cockpit_web_defaults_to_loopback_and_restricts_cors_and_server_header() {
         env!("CARGO_PKG_VERSION")
     )));
 }
+
+#[test]
+fn cockpit_web_serves_a2a_agent_card_and_handles_rpc() {
+    let srv = Running::start();
+    let (status, body) = srv.request("GET", "/.well-known/agent.json", "");
+    assert_eq!(status, 200);
+    let card: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(card["version"], env!("CARGO_PKG_VERSION"));
+    let caps = card["capabilities"].as_array().unwrap();
+    assert!(caps.iter().any(|c| c == "google_workspace"));
+    assert!(caps.iter().any(|c| c == "mcp_client"));
+    assert!(
+        card["endpoints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e.as_str().unwrap_or("").ends_with("/a2a"))
+    );
+
+    let rpc_req = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": "req-1",
+        "method": "a2a.discover",
+        "params": { "node_id": "pandora-test-node" }
+    })
+    .to_string();
+    let (rpc_status, rpc_body) = srv.request("POST", "/a2a", &rpc_req);
+    assert_eq!(rpc_status, 200);
+    let rpc_resp: Value = serde_json::from_str(&rpc_body).unwrap();
+    assert_eq!(rpc_resp["jsonrpc"], "2.0");
+    assert_eq!(rpc_resp["id"], "req-1");
+    assert_eq!(rpc_resp["result"]["id"], "pandora-test-node");
+}
