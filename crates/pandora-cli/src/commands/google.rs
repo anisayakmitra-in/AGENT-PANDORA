@@ -6,8 +6,8 @@ use pandora_provider::{
 };
 use pandora_runtime::{
     ConnectorEngine, GoogleWorkspaceClient, GoogleWorkspaceConfig, accept_loopback_oauth_callback,
-    bind_loopback_callback_listener, google_workspace_mcp_config_snippet,
-    resolve_google_access_token, save_google_token, save_google_token_vault,
+    bind_loopback_callback_listener, google_token_status, google_workspace_mcp_config_snippet,
+    resolve_google_access_token, revoke_google_token, save_google_token, save_google_token_vault,
     search_developer_knowledge, skill_engine::SkillEngine,
 };
 use pandora_types::{ConnectorProvider, ConnectorSession};
@@ -53,6 +53,8 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "interact" => interact(&args[1..]),
         "adk" => adk(&args[1..]),
         "live-setup" => live_setup(&args[1..]),
+        "status" => status(&args[1..]),
+        "revoke" => revoke(&args[1..]),
         "doctor" => doctor(),
         "mcp-template" => mcp_template(),
         other => Err(CliError::usage(format!(
@@ -672,6 +674,31 @@ fn live_setup(args: &[String]) -> Result<CommandResult, CliError> {
     )
 }
 
+fn status(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(args, &["vault", "vault-passphrase"])?;
+    let vault_pass =
+        resolve_vault_passphrase(parsed.has_flag("vault"), parsed.value("vault-passphrase"));
+    let st = google_token_status(
+        Some(&default_token_path()),
+        Some(std::path::Path::new(".pandora")),
+        vault_pass.as_deref(),
+    );
+    emit_json("google status", json!(st))
+}
+
+fn revoke(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(args, &["vault", "vault-passphrase"])?;
+    let vault_pass =
+        resolve_vault_passphrase(parsed.has_flag("vault"), parsed.value("vault-passphrase"));
+    let removed = revoke_google_token(
+        Some(&default_token_path()),
+        Some(std::path::Path::new(".pandora")),
+        vault_pass.as_deref(),
+    )
+    .map_err(google_err)?;
+    emit_json("google revoke", json!({ "revoked": removed }))
+}
+
 fn doctor() -> Result<CommandResult, CliError> {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let token_file_exists = default_token_path().exists();
@@ -747,6 +774,8 @@ mod tests {
         );
         let doc = execute(&["doctor".to_string()]).unwrap();
         assert_eq!(doc.command, "google doctor");
+        let st = execute(&["status".to_string()]).unwrap();
+        assert_eq!(st.command, "google status");
         let Err(err) = execute(&["unknown-op".to_string()]) else {
             panic!("expected unknown subcommand error");
         };

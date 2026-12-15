@@ -2336,6 +2336,24 @@ impl AgentLoop {
                 break;
             }
         }
+        for root in &agents_roots {
+            if let Ok(Some(skill_engine)) =
+                crate::skill_engine::SkillEngine::discover_project_skills(root)
+                && let Ok(Some(skill_ctx)) = skill_engine.active_context()
+            {
+                fragments.push(context_fragment(
+                    "project.agents_skills",
+                    ContextSource::Retrieved,
+                    ContextTrust::Verified,
+                    ContextClassification::Internal,
+                    3,
+                    &skill_ctx,
+                    "agents_skills",
+                    ".agents/skills",
+                )?);
+                break;
+            }
+        }
         if let Some(l1_evidence) = l1_evidence {
             if !l1_evidence.matches(session, provider.manifest().id().as_str()) {
                 return Err(AgentLoopError::InvalidL1Evidence);

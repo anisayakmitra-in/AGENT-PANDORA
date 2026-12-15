@@ -902,6 +902,88 @@ pub fn resolve_google_access_token(
     )
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct GoogleTokenStatus {
+    pub connected: bool,
+    pub source: Option<String>,
+    pub client_id: Option<String>,
+    pub has_refresh_token: bool,
+    pub expires_at: Option<u64>,
+    pub expired: bool,
+    pub scope: Option<String>,
+}
+
+pub fn google_token_status(
+    token_store_path: Option<&Path>,
+    vault_data_dir: Option<&Path>,
+    vault_passphrase: Option<&str>,
+) -> GoogleTokenStatus {
+    let now = current_epoch_secs();
+    let from_stored = |stored: StoredGoogleToken, src: &str| GoogleTokenStatus {
+        connected: true,
+        source: Some(src.to_string()),
+        client_id: Some(stored.client_id),
+        has_refresh_token: stored
+            .refresh_token
+            .as_deref()
+            .is_some_and(|r| !r.trim().is_empty()),
+        expires_at: stored.expires_at,
+        expired: stored.expires_at.is_some_and(|exp| now >= exp),
+        scope: stored.scope,
+    };
+
+    if let (Some(data_dir), Some(pass)) = (
+        vault_data_dir,
+        vault_passphrase.map(str::trim).filter(|p| !p.is_empty()),
+    ) && let Ok(vault) = open_google_vault(data_dir, pass)
+        && let Ok(Some(secret)) = vault.get(VAULT_GOOGLE_SECRET_NAME)
+        && let Ok(stored) = serde_json::from_str::<StoredGoogleToken>(secret.expose())
+    {
+        return from_stored(stored, "secret_vault");
+    }
+    if let Some(path) = token_store_path
+        && path.exists()
+        && let Ok(raw) = fs::read_to_string(path)
+        && let Ok(stored) = serde_json::from_str::<StoredGoogleToken>(&raw)
+    {
+        return from_stored(stored, "token_file");
+    }
+    GoogleTokenStatus {
+        connected: false,
+        source: None,
+        client_id: None,
+        has_refresh_token: false,
+        expires_at: None,
+        expired: false,
+        scope: None,
+    }
+}
+
+pub fn revoke_google_token(
+    token_store_path: Option<&Path>,
+    vault_data_dir: Option<&Path>,
+    vault_passphrase: Option<&str>,
+) -> Result<bool, GoogleWorkspaceError> {
+    let mut removed = false;
+    if let (Some(data_dir), Some(pass)) = (
+        vault_data_dir,
+        vault_passphrase.map(str::trim).filter(|p| !p.is_empty()),
+    ) && let Ok(mut vault) = open_google_vault(data_dir, pass)
+        && vault
+            .remove(VAULT_GOOGLE_SECRET_NAME)
+            .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?
+    {
+        removed = true;
+    }
+    if let Some(path) = token_store_path
+        && path.exists()
+    {
+        fs::remove_file(path).map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+        removed = true;
+    }
+    Ok(removed)
+}
+
 /// Binds a local loopback listener for capturing an OAuth2 authorization code callback.
 pub fn bind_loopback_callback_listener(
     redirect_uri: &str,
@@ -1794,5 +1876,30 @@ mod tests {
         let captured = handle.join().unwrap();
         assert_eq!(captured.len(), 1);
         assert!(captured[0].contains("refresh_token=1%2F%2Fvault-refresh"));
+    }
+
+    #[test]
+    fn google_token_status_and_revoke_lifecycle() {
+        let dir = crate::test_support::new_temp_dir("google_status_revoke").unwrap();
+        let token_path = dir.join("google-token.json");
+        assert!(!google_token_status(Some(&token_path), None, None).connected);
+
+        let tok = GoogleOAuthToken {
+            access_token: "ya29.active".to_string(),
+            refresh_token: Some("1//ref".to_string()),
+            expires_in: Some(3600),
+            token_type: "Bearer".to_string(),
+            scope: Some("gmail.readonly".to_string()),
+        };
+        save_google_token(&token_path, "client-status", &tok).unwrap();
+        let st = google_token_status(Some(&token_path), None, None);
+        assert!(st.connected);
+        assert_eq!(st.source.as_deref(), Some("token_file"));
+        assert_eq!(st.client_id.as_deref(), Some("client-status"));
+        assert!(st.has_refresh_token);
+        assert!(!st.expired);
+
+        assert!(revoke_google_token(Some(&token_path), None, None).unwrap());
+        assert!(!google_token_status(Some(&token_path), None, None).connected);
     }
 }
