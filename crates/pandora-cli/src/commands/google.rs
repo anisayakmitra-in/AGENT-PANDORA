@@ -3,7 +3,7 @@ use crate::output::{CliError, CommandResult, success};
 use pandora_runtime::{
     ConnectorEngine, GoogleWorkspaceClient, GoogleWorkspaceConfig, accept_loopback_oauth_callback,
     bind_loopback_callback_listener, google_workspace_mcp_config_snippet,
-    resolve_google_access_token, save_google_token,
+    resolve_google_access_token, save_google_token, search_developer_knowledge,
 };
 use pandora_types::{ConnectorProvider, ConnectorSession};
 use serde_json::{Value, json};
@@ -31,7 +31,7 @@ fn make_client(explicit_token: Option<&str>) -> Result<GoogleWorkspaceClient, Cl
 pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
     let sub = args.first().ok_or_else(|| {
         CliError::usage(
-            "google requires 'auth', 'exchange', 'gmail', 'calendar', 'drive', 'docs', 'sheets', or 'mcp-template'",
+            "google requires 'auth', 'exchange', 'gmail', 'calendar', 'drive', 'docs', 'sheets', 'tasks', 'contacts', 'knowledge', or 'mcp-template'",
         )
     })?;
     match sub.as_str() {
@@ -42,6 +42,9 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "drive" => drive(&args[1..]),
         "docs" => docs(&args[1..]),
         "sheets" => sheets(&args[1..]),
+        "tasks" => tasks(&args[1..]),
+        "contacts" => contacts(&args[1..]),
+        "knowledge" => knowledge(&args[1..]),
         "mcp-template" => mcp_template(),
         other => Err(CliError::usage(format!(
             "unknown google subcommand '{other}'"
@@ -250,6 +253,54 @@ fn gmail(args: &[String]) -> Result<CommandResult, CliError> {
                 .map_err(google_err)?;
             emit_json("google gmail send", res)
         }
+        "reply" => {
+            let parsed = parse_options(
+                &args[1..],
+                &["token", "to", "subject", "body", "thread-id", "in-reply-to"],
+            )?;
+            let to = parsed
+                .value("to")
+                .ok_or_else(|| CliError::usage("google gmail reply requires --to <EMAIL>"))?;
+            let subject = parsed.value("subject").ok_or_else(|| {
+                CliError::usage("google gmail reply requires --subject <SUBJECT>")
+            })?;
+            let body = parsed
+                .value("body")
+                .ok_or_else(|| CliError::usage("google gmail reply requires --body <BODY>"))?;
+            let thread_id = parsed
+                .value("thread-id")
+                .ok_or_else(|| CliError::usage("google gmail reply requires --thread-id <ID>"))?;
+            let res = make_client(parsed.value("token"))?
+                .gmail_reply_message(to, subject, body, thread_id, parsed.value("in-reply-to"))
+                .map_err(google_err)?;
+            emit_json("google gmail reply", res)
+        }
+        "draft" => {
+            let parsed = parse_options(&args[1..], &["token", "to", "subject", "body"])?;
+            let to = parsed
+                .value("to")
+                .ok_or_else(|| CliError::usage("google gmail draft requires --to <EMAIL>"))?;
+            let subject = parsed.value("subject").ok_or_else(|| {
+                CliError::usage("google gmail draft requires --subject <SUBJECT>")
+            })?;
+            let body = parsed
+                .value("body")
+                .ok_or_else(|| CliError::usage("google gmail draft requires --body <BODY>"))?;
+            let res = make_client(parsed.value("token"))?
+                .gmail_create_draft(to, subject, body)
+                .map_err(google_err)?;
+            emit_json("google gmail draft", res)
+        }
+        "archive" => {
+            let parsed = parse_options(&args[1..], &["token", "id"])?;
+            let id = parsed.value("id").ok_or_else(|| {
+                CliError::usage("google gmail archive requires --id <MESSAGE_ID>")
+            })?;
+            let res = make_client(parsed.value("token"))?
+                .gmail_modify_labels(id, &[], &["INBOX".to_string()])
+                .map_err(google_err)?;
+            emit_json("google gmail archive", res)
+        }
         other => Err(CliError::usage(format!(
             "unknown google gmail subcommand '{other}'"
         ))),
@@ -322,6 +373,19 @@ fn drive(args: &[String]) -> Result<CommandResult, CliError> {
                 .map_err(google_err)?;
             emit_json("google drive search", res)
         }
+        "create" => {
+            let parsed = parse_options(&args[1..], &["token", "name", "mime-type"])?;
+            let name = parsed
+                .value("name")
+                .ok_or_else(|| CliError::usage("google drive create requires --name <NAME>"))?;
+            let mime = parsed
+                .value("mime-type")
+                .unwrap_or("application/vnd.google-apps.document");
+            let res = make_client(parsed.value("token"))?
+                .drive_create_file(name, mime)
+                .map_err(google_err)?;
+            emit_json("google drive create", res)
+        }
         other => Err(CliError::usage(format!(
             "unknown google drive subcommand '{other}'"
         ))),
@@ -342,6 +406,19 @@ fn docs(args: &[String]) -> Result<CommandResult, CliError> {
                 .docs_get_document(id)
                 .map_err(google_err)?;
             emit_json("google docs read", res)
+        }
+        "append" => {
+            let parsed = parse_options(&args[1..], &["token", "id", "text"])?;
+            let id = parsed
+                .value("id")
+                .ok_or_else(|| CliError::usage("google docs append requires --id <DOC_ID>"))?;
+            let text = parsed
+                .value("text")
+                .ok_or_else(|| CliError::usage("google docs append requires --text <TEXT>"))?;
+            let res = make_client(parsed.value("token"))?
+                .docs_append_text(id, text)
+                .map_err(google_err)?;
+            emit_json("google docs append", res)
         }
         other => Err(CliError::usage(format!(
             "unknown google docs subcommand '{other}'"
@@ -365,10 +442,98 @@ fn sheets(args: &[String]) -> Result<CommandResult, CliError> {
                 .map_err(google_err)?;
             emit_json("google sheets read", res)
         }
+        "append" => {
+            let parsed = parse_options(&args[1..], &["token", "id", "range", "values"])?;
+            let id = parsed
+                .value("id")
+                .ok_or_else(|| CliError::usage("google sheets append requires --id <SHEET_ID>"))?;
+            let range = parsed.value("range").unwrap_or("A1");
+            let values_raw = parsed.value("values").ok_or_else(|| {
+                CliError::usage("google sheets append requires --values <JSON_ROWS>")
+            })?;
+            let rows: Vec<Vec<Value>> = serde_json::from_str(values_raw)
+                .map_err(|e| CliError::usage(format!("invalid --values JSON array: {e}")))?;
+            let res = make_client(parsed.value("token"))?
+                .sheets_append_values(id, range, rows)
+                .map_err(google_err)?;
+            emit_json("google sheets append", res)
+        }
         other => Err(CliError::usage(format!(
             "unknown google sheets subcommand '{other}'"
         ))),
     }
+}
+
+fn tasks(args: &[String]) -> Result<CommandResult, CliError> {
+    let sub = args
+        .first()
+        .ok_or_else(|| CliError::usage("google tasks requires 'list' or 'create'"))?;
+    match sub.as_str() {
+        "list" => {
+            let parsed = parse_options(&args[1..], &["token", "list-id", "max"])?;
+            let list_id = parsed.value("list-id").unwrap_or("@default");
+            let max = parsed
+                .value("max")
+                .and_then(|v| v.parse::<u32>().ok())
+                .unwrap_or(20);
+            let res = make_client(parsed.value("token"))?
+                .tasks_list(list_id, max)
+                .map_err(google_err)?;
+            emit_json("google tasks list", res)
+        }
+        "create" => {
+            let parsed = parse_options(&args[1..], &["token", "list-id", "title", "notes", "due"])?;
+            let list_id = parsed.value("list-id").unwrap_or("@default");
+            let title = parsed
+                .value("title")
+                .ok_or_else(|| CliError::usage("google tasks create requires --title <TEXT>"))?;
+            let res = make_client(parsed.value("token"))?
+                .tasks_create(list_id, title, parsed.value("notes"), parsed.value("due"))
+                .map_err(google_err)?;
+            emit_json("google tasks create", res)
+        }
+        other => Err(CliError::usage(format!(
+            "unknown google tasks subcommand '{other}'"
+        ))),
+    }
+}
+
+fn contacts(args: &[String]) -> Result<CommandResult, CliError> {
+    let sub = args
+        .first()
+        .ok_or_else(|| CliError::usage("google contacts requires 'search'"))?;
+    match sub.as_str() {
+        "search" => {
+            let parsed = parse_options(&args[1..], &["token", "query", "max"])?;
+            let query = parsed
+                .value("query")
+                .ok_or_else(|| CliError::usage("google contacts search requires --query <TEXT>"))?;
+            let max = parsed
+                .value("max")
+                .and_then(|v| v.parse::<u32>().ok())
+                .unwrap_or(10);
+            let res = make_client(parsed.value("token"))?
+                .contacts_search(query, max)
+                .map_err(google_err)?;
+            emit_json("google contacts search", res)
+        }
+        other => Err(CliError::usage(format!(
+            "unknown google contacts subcommand '{other}'"
+        ))),
+    }
+}
+
+fn knowledge(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(args, &["query", "key", "token"])?;
+    let query = parsed
+        .value("query")
+        .ok_or_else(|| CliError::usage("google knowledge requires --query <TEXT>"))?;
+    let cfg = GoogleWorkspaceConfig::default();
+    let bearer =
+        resolve_google_access_token(parsed.value("token"), Some(&default_token_path()), &cfg).ok();
+    let res = search_developer_knowledge(&cfg, query, parsed.value("key"), bearer.as_deref())
+        .map_err(google_err)?;
+    emit_json("google knowledge", res)
 }
 
 fn mcp_template() -> Result<CommandResult, CliError> {
@@ -379,4 +544,19 @@ fn mcp_template() -> Result<CommandResult, CliError> {
 fn emit_json(op: &'static str, value: Value) -> Result<CommandResult, CliError> {
     let pretty = serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string());
     Ok(success(op, value, pretty))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn google_cli_mcp_template_and_unknown_subcommand() {
+        let ok = execute(&["mcp-template".to_string()]).unwrap();
+        assert_eq!(ok.command, "google mcp-template");
+        let Err(err) = execute(&["unknown-op".to_string()]) else {
+            panic!("expected unknown subcommand error");
+        };
+        assert!(err.message.contains("unknown google subcommand"));
+    }
 }

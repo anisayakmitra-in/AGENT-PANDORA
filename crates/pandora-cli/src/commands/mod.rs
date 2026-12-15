@@ -654,7 +654,7 @@ commands:
   pr create [--task <task-id>] [--title <title>] [--body <body>] | status [--task <task-id>]
   lsp status|servers|definition|references|type-definition|diagnostics
   release manifests [--output <dir>] [--version <ver>]
-  google auth --client-id <id> | exchange --session <id> --client-id <id> --code <code> | gmail list|read|send | calendar list|create | drive search | docs read | sheets read | mcp-template
+  google auth --client-id <id> [--listen] | exchange --session <id> --client-id <id> --code <code> | gmail list|read|send|reply|draft|archive | calendar list|create | drive search|create | docs read|append | sheets read|append | tasks list|create | contacts search | knowledge --query <text> | mcp-template
   doctor"#
 }
 

@@ -1,6 +1,7 @@
 use crate::ToolDefinition;
+use crate::secret_vault::SecretVault;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-use pandora_types::{Capability, Operation};
+use pandora_types::{Capability, Operation, TenantId, WorkspaceId};
 use reqwest::Method;
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
@@ -23,6 +24,9 @@ pub struct GoogleWorkspaceConfig {
     pub drive_base_url: String,
     pub docs_base_url: String,
     pub sheets_base_url: String,
+    pub tasks_base_url: String,
+    pub people_base_url: String,
+    pub developer_knowledge_base_url: String,
 }
 
 impl Default for GoogleWorkspaceConfig {
@@ -34,6 +38,10 @@ impl Default for GoogleWorkspaceConfig {
             drive_base_url: "https://www.googleapis.com/drive/v3".to_string(),
             docs_base_url: "https://docs.googleapis.com/v1".to_string(),
             sheets_base_url: "https://sheets.googleapis.com/v4".to_string(),
+            tasks_base_url: "https://tasks.googleapis.com/tasks/v1".to_string(),
+            people_base_url: "https://people.googleapis.com/v1".to_string(),
+            developer_knowledge_base_url: "https://developerknowledge.googleapis.com/v1"
+                .to_string(),
         }
     }
 }
@@ -158,6 +166,9 @@ impl GoogleWorkspaceClient {
         validate_endpoint_url(&config.drive_base_url)?;
         validate_endpoint_url(&config.docs_base_url)?;
         validate_endpoint_url(&config.sheets_base_url)?;
+        validate_endpoint_url(&config.tasks_base_url)?;
+        validate_endpoint_url(&config.people_base_url)?;
+        validate_endpoint_url(&config.developer_knowledge_base_url)?;
 
         Ok(Self {
             http: build_http_client()?,
@@ -404,6 +415,261 @@ impl GoogleWorkspaceClient {
             .append_pair("valueRenderOption", "FORMATTED_VALUE");
         self.request_json(Method::GET, url.as_str(), None)
     }
+
+    pub fn gmail_reply_message(
+        &self,
+        to: &str,
+        subject: &str,
+        body: &str,
+        thread_id: &str,
+        in_reply_to: Option<&str>,
+    ) -> Result<Value, GoogleWorkspaceError> {
+        let clean_to = sanitize_header_value(to, "to")?;
+        let clean_subject = sanitize_header_value(subject, "subject")?;
+        let clean_thread = validate_resource_id(thread_id, "thread_id")?;
+        let mut rfc2822 = format!("To: {clean_to}\r\nSubject: {clean_subject}\r\n");
+        if let Some(reply_id) = in_reply_to.map(str::trim).filter(|s| !s.is_empty()) {
+            let clean_reply = sanitize_header_value(reply_id, "in_reply_to")?;
+            rfc2822.push_str(&format!("In-Reply-To: {clean_reply}\r\n"));
+        }
+        rfc2822.push_str(&format!(
+            "Content-Type: text/plain; charset=utf-8\r\n\r\n{body}"
+        ));
+        let raw = URL_SAFE_NO_PAD.encode(rfc2822.as_bytes());
+        let url = format!(
+            "{}/gmail/v1/users/me/messages/send",
+            self.config.gmail_base_url.trim_end_matches('/')
+        );
+        self.request_json(
+            Method::POST,
+            &url,
+            Some(&json!({ "raw": raw, "threadId": clean_thread })),
+        )
+    }
+
+    pub fn gmail_create_draft(
+        &self,
+        to: &str,
+        subject: &str,
+        body: &str,
+    ) -> Result<Value, GoogleWorkspaceError> {
+        let clean_to = sanitize_header_value(to, "to")?;
+        let clean_subject = sanitize_header_value(subject, "subject")?;
+        let rfc2822 = format!(
+            "To: {clean_to}\r\nSubject: {clean_subject}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body}"
+        );
+        let raw = URL_SAFE_NO_PAD.encode(rfc2822.as_bytes());
+        let url = format!(
+            "{}/gmail/v1/users/me/drafts",
+            self.config.gmail_base_url.trim_end_matches('/')
+        );
+        self.request_json(
+            Method::POST,
+            &url,
+            Some(&json!({ "message": { "raw": raw } })),
+        )
+    }
+
+    pub fn gmail_modify_labels(
+        &self,
+        message_id: &str,
+        add_labels: &[String],
+        remove_labels: &[String],
+    ) -> Result<Value, GoogleWorkspaceError> {
+        let id = validate_resource_id(message_id, "message_id")?;
+        let url = format!(
+            "{}/gmail/v1/users/me/messages/{id}/modify",
+            self.config.gmail_base_url.trim_end_matches('/')
+        );
+        self.request_json(
+            Method::POST,
+            &url,
+            Some(&json!({
+                "addLabelIds": add_labels,
+                "removeLabelIds": remove_labels,
+            })),
+        )
+    }
+
+    pub fn drive_create_file(
+        &self,
+        name: &str,
+        mime_type: &str,
+    ) -> Result<Value, GoogleWorkspaceError> {
+        let clean_name = sanitize_header_value(name, "name")?;
+        let clean_mime = sanitize_header_value(mime_type, "mime_type")?;
+        let url = format!("{}/files", self.config.drive_base_url.trim_end_matches('/'));
+        self.request_json(
+            Method::POST,
+            &url,
+            Some(&json!({ "name": clean_name, "mimeType": clean_mime })),
+        )
+    }
+
+    pub fn docs_append_text(
+        &self,
+        document_id: &str,
+        text: &str,
+    ) -> Result<Value, GoogleWorkspaceError> {
+        let id = validate_resource_id(document_id, "document_id")?;
+        if text.is_empty() {
+            return Err(GoogleWorkspaceError::InvalidInput(
+                "text must not be empty".to_string(),
+            ));
+        }
+        let url = format!(
+            "{}/documents/{id}:batchUpdate",
+            self.config.docs_base_url.trim_end_matches('/')
+        );
+        self.request_json(
+            Method::POST,
+            &url,
+            Some(&json!({
+                "requests": [{
+                    "insertText": {
+                        "text": text,
+                        "endOfSegmentLocation": {}
+                    }
+                }]
+            })),
+        )
+    }
+
+    pub fn sheets_append_values(
+        &self,
+        spreadsheet_id: &str,
+        range: &str,
+        values: Vec<Vec<Value>>,
+    ) -> Result<Value, GoogleWorkspaceError> {
+        let id = validate_resource_id(spreadsheet_id, "spreadsheet_id")?;
+        let clean_range = range.trim();
+        if clean_range.is_empty() {
+            return Err(GoogleWorkspaceError::InvalidInput(
+                "range must not be empty".to_string(),
+            ));
+        }
+        let mut url = Url::parse(&format!(
+            "{}/spreadsheets/{id}/values/{clean_range}:append",
+            self.config.sheets_base_url.trim_end_matches('/')
+        ))
+        .map_err(|e| GoogleWorkspaceError::InvalidUrl(e.to_string()))?;
+        url.query_pairs_mut()
+            .append_pair("valueInputOption", "USER_ENTERED");
+        self.request_json(
+            Method::POST,
+            url.as_str(),
+            Some(&json!({ "values": values })),
+        )
+    }
+
+    pub fn tasks_list(
+        &self,
+        tasklist_id: &str,
+        max_results: u32,
+    ) -> Result<Value, GoogleWorkspaceError> {
+        let list_id = validate_resource_id(tasklist_id, "tasklist_id")?;
+        let mut url = Url::parse(&format!(
+            "{}/lists/{list_id}/tasks",
+            self.config.tasks_base_url.trim_end_matches('/')
+        ))
+        .map_err(|e| GoogleWorkspaceError::InvalidUrl(e.to_string()))?;
+        url.query_pairs_mut()
+            .append_pair("maxResults", &max_results.clamp(1, 100).to_string());
+        self.request_json(Method::GET, url.as_str(), None)
+    }
+
+    pub fn tasks_create(
+        &self,
+        tasklist_id: &str,
+        title: &str,
+        notes: Option<&str>,
+        due_iso: Option<&str>,
+    ) -> Result<Value, GoogleWorkspaceError> {
+        let list_id = validate_resource_id(tasklist_id, "tasklist_id")?;
+        let clean_title = sanitize_header_value(title, "title")?;
+        let url = format!(
+            "{}/lists/{list_id}/tasks",
+            self.config.tasks_base_url.trim_end_matches('/')
+        );
+        let mut payload = json!({ "title": clean_title });
+        if let Some(obj) = payload.as_object_mut() {
+            if let Some(n) = notes.map(str::trim).filter(|s| !s.is_empty()) {
+                obj.insert("notes".to_string(), json!(n));
+            }
+            if let Some(d) = due_iso.map(str::trim).filter(|s| !s.is_empty()) {
+                obj.insert("due".to_string(), json!(d));
+            }
+        }
+        self.request_json(Method::POST, &url, Some(&payload))
+    }
+
+    pub fn contacts_search(
+        &self,
+        query: &str,
+        page_size: u32,
+    ) -> Result<Value, GoogleWorkspaceError> {
+        let clean_query = sanitize_header_value(query, "query")?;
+        let mut url = Url::parse(&format!(
+            "{}/people:searchContacts",
+            self.config.people_base_url.trim_end_matches('/')
+        ))
+        .map_err(|e| GoogleWorkspaceError::InvalidUrl(e.to_string()))?;
+        url.query_pairs_mut()
+            .append_pair("query", &clean_query)
+            .append_pair("pageSize", &page_size.clamp(1, 30).to_string())
+            .append_pair("readMask", "names,emailAddresses");
+        self.request_json(Method::GET, url.as_str(), None)
+    }
+}
+
+/// Queries the Google Developer Knowledge REST API (`documents:searchDocumentChunks`) using
+/// either an API key (`DEVELOPERKNOWLEDGE_API_KEY`) or an OAuth Bearer token.
+pub fn search_developer_knowledge(
+    config: &GoogleWorkspaceConfig,
+    query: &str,
+    api_key: Option<&str>,
+    bearer_token: Option<&str>,
+) -> Result<Value, GoogleWorkspaceError> {
+    let clean_query = sanitize_header_value(query, "query")?;
+    let base = validate_endpoint_url(&config.developer_knowledge_base_url)?;
+    let mut url = Url::parse(&format!(
+        "{}/documents:searchDocumentChunks",
+        base.as_str().trim_end_matches('/')
+    ))
+    .map_err(|e| GoogleWorkspaceError::InvalidUrl(e.to_string()))?;
+    url.query_pairs_mut().append_pair("query", &clean_query);
+
+    let env_key = std::env::var("DEVELOPERKNOWLEDGE_API_KEY").ok();
+    let effective_key = api_key
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| env_key.as_deref().map(str::trim).filter(|s| !s.is_empty()));
+
+    if let Some(key) = effective_key {
+        url.query_pairs_mut().append_pair("key", key);
+    }
+
+    let http = build_http_client()?;
+    let mut req = http.get(url.as_str());
+    if effective_key.is_none() {
+        let tok = bearer_token
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or(GoogleWorkspaceError::MissingToken)?;
+        req = req.bearer_auth(tok);
+    }
+
+    let resp = req
+        .send()
+        .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    let status = resp.status().as_u16();
+    let text = resp
+        .text()
+        .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    if !(200..300).contains(&status) {
+        return Err(GoogleWorkspaceError::Api { status, body: text });
+    }
+    serde_json::from_str(&text).map_err(|e| GoogleWorkspaceError::Http(e.to_string()))
 }
 
 /// Returns a ready-to-use MCP server configuration snippet for connecting an external
@@ -503,6 +769,86 @@ pub fn load_or_refresh_google_token(
         let encoded = serde_json::to_string_pretty(&stored)
             .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
         fs::write(path, encoded).map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    }
+    Ok(stored.access_token)
+}
+
+const VAULT_GOOGLE_SECRET_NAME: &str = "GOOGLE_OAUTH_TOKEN";
+
+fn open_google_vault(
+    data_dir: &Path,
+    passphrase: &str,
+) -> Result<SecretVault, GoogleWorkspaceError> {
+    let tenant = TenantId::new("default").map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    let workspace =
+        WorkspaceId::new("default").map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    SecretVault::open(data_dir, tenant, workspace, passphrase)
+        .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))
+}
+
+pub fn save_google_token_vault(
+    data_dir: &Path,
+    passphrase: &str,
+    client_id: &str,
+    token: &GoogleOAuthToken,
+) -> Result<StoredGoogleToken, GoogleWorkspaceError> {
+    let now = current_epoch_secs();
+    let stored = StoredGoogleToken {
+        client_id: client_id.to_string(),
+        access_token: token.access_token.clone(),
+        refresh_token: token.refresh_token.clone(),
+        expires_at: token.expires_in.map(|secs| now.saturating_add(secs)),
+        token_type: token.token_type.clone(),
+        scope: token.scope.clone(),
+    };
+    let encoded =
+        serde_json::to_string(&stored).map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    let mut vault = open_google_vault(data_dir, passphrase)?;
+    vault
+        .put(VAULT_GOOGLE_SECRET_NAME, encoded, now)
+        .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    Ok(stored)
+}
+
+pub fn load_or_refresh_google_token_vault(
+    data_dir: &Path,
+    passphrase: &str,
+    config: &GoogleWorkspaceConfig,
+    client_secret: Option<&str>,
+) -> Result<String, GoogleWorkspaceError> {
+    let mut vault = open_google_vault(data_dir, passphrase)?;
+    let secret = vault
+        .get(VAULT_GOOGLE_SECRET_NAME)
+        .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?
+        .ok_or(GoogleWorkspaceError::MissingToken)?;
+    let mut stored: StoredGoogleToken = serde_json::from_str(secret.expose())
+        .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+    let now = current_epoch_secs();
+    if stored
+        .expires_at
+        .is_some_and(|exp| now.saturating_add(60) >= exp)
+    {
+        let refresh_tok = stored
+            .refresh_token
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .ok_or(GoogleWorkspaceError::MissingToken)?;
+        let refreshed = GoogleWorkspaceClient::refresh_access_token(
+            config,
+            &stored.client_id,
+            client_secret,
+            refresh_tok,
+        )?;
+        stored.access_token = refreshed.access_token;
+        stored.expires_at = refreshed.expires_in.map(|secs| now.saturating_add(secs));
+        if refreshed.refresh_token.is_some() {
+            stored.refresh_token = refreshed.refresh_token;
+        }
+        let encoded = serde_json::to_string(&stored)
+            .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
+        vault
+            .put(VAULT_GOOGLE_SECRET_NAME, encoded, now)
+            .map_err(|e| GoogleWorkspaceError::Http(e.to_string()))?;
     }
     Ok(stored.access_token)
 }
@@ -750,6 +1096,153 @@ pub fn google_workspace_tool_definitions() -> Vec<ToolDefinition> {
             }),
             Operation::Read,
         ),
+        (
+            "google.gmail.reply",
+            "Reply to a Gmail thread",
+            json!({
+                "type": "object",
+                "required": ["to", "subject", "body", "thread_id"],
+                "properties": {
+                    "to": {"type": "string"},
+                    "subject": {"type": "string"},
+                    "body": {"type": "string"},
+                    "thread_id": {"type": "string"},
+                    "in_reply_to": {"type": "string"}
+                },
+                "additionalProperties": false
+            }),
+            Operation::Write,
+        ),
+        (
+            "google.gmail.draft",
+            "Create a Gmail draft message",
+            json!({
+                "type": "object",
+                "required": ["to", "subject", "body"],
+                "properties": {
+                    "to": {"type": "string"},
+                    "subject": {"type": "string"},
+                    "body": {"type": "string"}
+                },
+                "additionalProperties": false
+            }),
+            Operation::Write,
+        ),
+        (
+            "google.gmail.modify_labels",
+            "Add or remove Gmail labels on a message (e.g. archive by removing INBOX)",
+            json!({
+                "type": "object",
+                "required": ["message_id"],
+                "properties": {
+                    "message_id": {"type": "string"},
+                    "add_labels": {"type": "array", "items": {"type": "string"}},
+                    "remove_labels": {"type": "array", "items": {"type": "string"}}
+                },
+                "additionalProperties": false
+            }),
+            Operation::Write,
+        ),
+        (
+            "google.drive.create",
+            "Create a Google Drive file or folder metadata entry",
+            json!({
+                "type": "object",
+                "required": ["name", "mime_type"],
+                "properties": {
+                    "name": {"type": "string"},
+                    "mime_type": {"type": "string"}
+                },
+                "additionalProperties": false
+            }),
+            Operation::Write,
+        ),
+        (
+            "google.docs.append",
+            "Append text to the end of a Google Docs document",
+            json!({
+                "type": "object",
+                "required": ["document_id", "text"],
+                "properties": {
+                    "document_id": {"type": "string"},
+                    "text": {"type": "string"}
+                },
+                "additionalProperties": false
+            }),
+            Operation::Write,
+        ),
+        (
+            "google.sheets.append",
+            "Append rows to a Google Sheets range",
+            json!({
+                "type": "object",
+                "required": ["spreadsheet_id", "range", "values"],
+                "properties": {
+                    "spreadsheet_id": {"type": "string"},
+                    "range": {"type": "string"},
+                    "values": {"type": "array", "items": {"type": "array"}}
+                },
+                "additionalProperties": false
+            }),
+            Operation::Write,
+        ),
+        (
+            "google.tasks.list",
+            "List tasks from a Google Tasks list",
+            json!({
+                "type": "object",
+                "properties": {
+                    "tasklist_id": {"type": "string"},
+                    "max_results": {"type": "integer", "minimum": 1, "maximum": 100}
+                },
+                "additionalProperties": false
+            }),
+            Operation::Read,
+        ),
+        (
+            "google.tasks.create",
+            "Create a task in Google Tasks",
+            json!({
+                "type": "object",
+                "required": ["title"],
+                "properties": {
+                    "tasklist_id": {"type": "string"},
+                    "title": {"type": "string"},
+                    "notes": {"type": "string"},
+                    "due_iso": {"type": "string"}
+                },
+                "additionalProperties": false
+            }),
+            Operation::Write,
+        ),
+        (
+            "google.contacts.search",
+            "Search Google Contacts by name or email",
+            json!({
+                "type": "object",
+                "required": ["query"],
+                "properties": {
+                    "query": {"type": "string"},
+                    "page_size": {"type": "integer", "minimum": 1, "maximum": 30}
+                },
+                "additionalProperties": false
+            }),
+            Operation::Read,
+        ),
+        (
+            "google.knowledge.search",
+            "Search official Google Developer Knowledge documentation",
+            json!({
+                "type": "object",
+                "required": ["query"],
+                "properties": {
+                    "query": {"type": "string"},
+                    "api_key": {"type": "string"}
+                },
+                "additionalProperties": false
+            }),
+            Operation::Read,
+        ),
     ];
 
     specs
@@ -775,8 +1268,6 @@ pub fn handle_google_workspace_tool_action(
     explicit_token: Option<&str>,
     token_store_path: Option<&Path>,
 ) -> Result<Value, GoogleWorkspaceError> {
-    let token = resolve_google_access_token(explicit_token, token_store_path, config)?;
-    let client = GoogleWorkspaceClient::with_config(token, config.clone())?;
     let str_arg = |key: &str| {
         arguments
             .get(key)
@@ -788,6 +1279,19 @@ pub fn handle_google_workspace_tool_action(
         str_arg(key)
             .ok_or_else(|| GoogleWorkspaceError::InvalidInput(format!("missing required '{key}'")))
     };
+
+    if tool_name == "google.knowledge.search" {
+        let bearer = resolve_google_access_token(explicit_token, token_store_path, config).ok();
+        return search_developer_knowledge(
+            config,
+            req_str("query")?,
+            str_arg("api_key"),
+            bearer.as_deref(),
+        );
+    }
+
+    let token = resolve_google_access_token(explicit_token, token_store_path, config)?;
+    let client = GoogleWorkspaceClient::with_config(token, config.clone())?;
 
     match tool_name {
         "google.gmail.list" => {
@@ -829,6 +1333,75 @@ pub fn handle_google_workspace_tool_action(
         "google.docs.read" => client.docs_get_document(req_str("document_id")?),
         "google.sheets.read" => {
             client.sheets_get_values(req_str("spreadsheet_id")?, req_str("range")?)
+        }
+        "google.gmail.reply" => client.gmail_reply_message(
+            req_str("to")?,
+            req_str("subject")?,
+            req_str("body")?,
+            req_str("thread_id")?,
+            str_arg("in_reply_to"),
+        ),
+        "google.gmail.draft" => {
+            client.gmail_create_draft(req_str("to")?, req_str("subject")?, req_str("body")?)
+        }
+        "google.gmail.modify_labels" => {
+            let str_vec = |key: &str| -> Vec<String> {
+                arguments
+                    .get(key)
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|v| v.as_str().map(|s| s.trim().to_string()))
+                            .filter(|s| !s.is_empty())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            };
+            client.gmail_modify_labels(
+                req_str("message_id")?,
+                &str_vec("add_labels"),
+                &str_vec("remove_labels"),
+            )
+        }
+        "google.drive.create" => client.drive_create_file(req_str("name")?, req_str("mime_type")?),
+        "google.docs.append" => client.docs_append_text(req_str("document_id")?, req_str("text")?),
+        "google.sheets.append" => {
+            let rows: Vec<Vec<Value>> = arguments
+                .get("values")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|row| row.as_array().cloned())
+                        .collect()
+                })
+                .ok_or_else(|| {
+                    GoogleWorkspaceError::InvalidInput("missing required 'values'".to_string())
+                })?;
+            client.sheets_append_values(req_str("spreadsheet_id")?, req_str("range")?, rows)
+        }
+        "google.tasks.list" => {
+            let list_id = str_arg("tasklist_id").unwrap_or("@default");
+            let max = arguments
+                .get("max_results")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(20) as u32;
+            client.tasks_list(list_id, max)
+        }
+        "google.tasks.create" => {
+            let list_id = str_arg("tasklist_id").unwrap_or("@default");
+            client.tasks_create(
+                list_id,
+                req_str("title")?,
+                str_arg("notes"),
+                str_arg("due_iso"),
+            )
+        }
+        "google.contacts.search" => {
+            let page_size = arguments
+                .get("page_size")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(10) as u32;
+            client.contacts_search(req_str("query")?, page_size)
         }
         other => Err(GoogleWorkspaceError::InvalidInput(format!(
             "unknown Google Workspace tool '{other}'"
@@ -899,6 +1472,7 @@ mod tests {
             drive_base_url: base_url.clone(),
             docs_base_url: base_url.clone(),
             sheets_base_url: base_url,
+            ..Default::default()
         };
 
         let token = GoogleWorkspaceClient::exchange_authorization_code(
@@ -996,6 +1570,7 @@ mod tests {
             drive_base_url: base_url.clone(),
             docs_base_url: base_url.clone(),
             sheets_base_url: base_url,
+            ..Default::default()
         };
 
         let dir = crate::test_support::new_temp_dir("google_refresh_test").unwrap();
@@ -1043,5 +1618,145 @@ mod tests {
                 .to_ascii_lowercase()
                 .contains("authorization: bearer ya29.explicit")
         );
+    }
+
+    #[test]
+    fn google_extended_workspace_and_developer_knowledge_roundtrip() {
+        let (base_url, handle) =
+            spawn_mock_http_server(10, 200, r#"{"id":"ok","results":[],"items":[]}"#);
+        let cfg = GoogleWorkspaceConfig {
+            oauth_token_url: format!("{base_url}/token"),
+            gmail_base_url: base_url.clone(),
+            calendar_base_url: base_url.clone(),
+            drive_base_url: base_url.clone(),
+            docs_base_url: base_url.clone(),
+            sheets_base_url: base_url.clone(),
+            tasks_base_url: base_url.clone(),
+            people_base_url: base_url.clone(),
+            developer_knowledge_base_url: base_url,
+        };
+
+        handle_google_workspace_tool_action(
+            "google.gmail.reply",
+            &json!({"to":"a@b.com","subject":"Re: Hi","body":"Ok","thread_id":"thr_1"}),
+            &cfg,
+            Some("ya29.test"),
+            None,
+        )
+        .unwrap();
+        handle_google_workspace_tool_action(
+            "google.gmail.draft",
+            &json!({"to":"a@b.com","subject":"Draft","body":"Hello"}),
+            &cfg,
+            Some("ya29.test"),
+            None,
+        )
+        .unwrap();
+        handle_google_workspace_tool_action(
+            "google.gmail.modify_labels",
+            &json!({"message_id":"msg_1","remove_labels":["INBOX"]}),
+            &cfg,
+            Some("ya29.test"),
+            None,
+        )
+        .unwrap();
+        handle_google_workspace_tool_action(
+            "google.drive.create",
+            &json!({"name":"Spec","mime_type":"application/vnd.google-apps.document"}),
+            &cfg,
+            Some("ya29.test"),
+            None,
+        )
+        .unwrap();
+        handle_google_workspace_tool_action(
+            "google.docs.append",
+            &json!({"document_id":"doc_1","text":"\nHello"}),
+            &cfg,
+            Some("ya29.test"),
+            None,
+        )
+        .unwrap();
+        handle_google_workspace_tool_action(
+            "google.sheets.append",
+            &json!({"spreadsheet_id":"sh_1","range":"A1:B1","values":[["x",1]]}),
+            &cfg,
+            Some("ya29.test"),
+            None,
+        )
+        .unwrap();
+        handle_google_workspace_tool_action(
+            "google.tasks.list",
+            &json!({}),
+            &cfg,
+            Some("ya29.test"),
+            None,
+        )
+        .unwrap();
+        handle_google_workspace_tool_action(
+            "google.tasks.create",
+            &json!({"title":"Ship Pandora"}),
+            &cfg,
+            Some("ya29.test"),
+            None,
+        )
+        .unwrap();
+        handle_google_workspace_tool_action(
+            "google.contacts.search",
+            &json!({"query":"Alice"}),
+            &cfg,
+            Some("ya29.test"),
+            None,
+        )
+        .unwrap();
+        handle_google_workspace_tool_action(
+            "google.knowledge.search",
+            &json!({"query":"cloud run deploy","api_key":"dev_key_123"}),
+            &cfg,
+            None,
+            None,
+        )
+        .unwrap();
+
+        let captured = handle.join().unwrap();
+        assert_eq!(captured.len(), 10);
+        assert!(captured[0].contains("POST /gmail/v1/users/me/messages/send"));
+        assert!(captured[1].contains("POST /gmail/v1/users/me/drafts"));
+        assert!(captured[2].contains("POST /gmail/v1/users/me/messages/msg_1/modify"));
+        assert!(captured[3].contains("POST /files"));
+        assert!(captured[4].contains("POST /documents/doc_1:batchUpdate"));
+        assert!(captured[5].contains("POST /spreadsheets/sh_1/values/A1:B1:append"));
+        assert!(captured[6].contains("GET /lists/@default/tasks"));
+        assert!(captured[7].contains("POST /lists/@default/tasks"));
+        assert!(captured[8].contains("GET /people:searchContacts"));
+        assert!(captured[9].contains("GET /documents:searchDocumentChunks"));
+        assert!(captured[9].contains("key=dev_key_123"));
+    }
+
+    #[test]
+    fn google_secret_vault_save_and_auto_refresh() {
+        let (base_url, handle) = spawn_mock_http_server(
+            1,
+            200,
+            r#"{"access_token":"ya29.vault_fresh","expires_in":3600,"token_type":"Bearer"}"#,
+        );
+        let cfg = GoogleWorkspaceConfig {
+            oauth_token_url: format!("{base_url}/token"),
+            ..Default::default()
+        };
+        let data_dir = crate::test_support::new_temp_dir("google_vault_test").unwrap();
+        let passphrase = "super-secret-pandora-passphrase";
+        let expired = GoogleOAuthToken {
+            access_token: "ya29.old".to_string(),
+            refresh_token: Some("1//vault-refresh".to_string()),
+            expires_in: Some(0),
+            token_type: "Bearer".to_string(),
+            scope: None,
+        };
+        save_google_token_vault(&data_dir, passphrase, "client-v", &expired).unwrap();
+        let fresh = load_or_refresh_google_token_vault(&data_dir, passphrase, &cfg, None).unwrap();
+        assert_eq!(fresh, "ya29.vault_fresh");
+        let captured = handle.join().unwrap();
+        assert_eq!(captured.len(), 1);
+        assert!(captured[0].contains("refresh_token=1%2F%2Fvault-refresh"));
     }
 }

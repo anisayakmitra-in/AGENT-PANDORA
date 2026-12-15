@@ -396,8 +396,9 @@ pub use google_workspace::{
     GoogleOAuthToken, GoogleWorkspaceClient, GoogleWorkspaceConfig, GoogleWorkspaceError,
     StoredGoogleToken, accept_loopback_oauth_callback, bind_loopback_callback_listener,
     google_workspace_mcp_config_snippet, google_workspace_tool_definitions,
-    handle_google_workspace_tool_action, load_or_refresh_google_token, resolve_google_access_token,
-    save_google_token,
+    handle_google_workspace_tool_action, load_or_refresh_google_token,
+    load_or_refresh_google_token_vault, resolve_google_access_token, save_google_token,
+    save_google_token_vault, search_developer_knowledge,
 };
 pub use grammar_mask::{
     GrammarKind, GrammarMaskEngine, GrammarMaskResult, GrammarSynthesisReport, PushdownFrame,

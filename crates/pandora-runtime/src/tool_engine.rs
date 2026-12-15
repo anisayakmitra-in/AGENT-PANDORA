@@ -2235,11 +2235,21 @@ mod tests {
             "google.gmail.list",
             "google.gmail.read",
             "google.gmail.send",
+            "google.gmail.reply",
+            "google.gmail.draft",
+            "google.gmail.modify_labels",
             "google.calendar.list",
             "google.calendar.create",
             "google.drive.search",
+            "google.drive.create",
             "google.docs.read",
+            "google.docs.append",
             "google.sheets.read",
+            "google.sheets.append",
+            "google.tasks.list",
+            "google.tasks.create",
+            "google.contacts.search",
+            "google.knowledge.search",
         ] {
             assert!(tools.iter().any(|t| t.id().as_str() == id), "missing {id}");
         }
