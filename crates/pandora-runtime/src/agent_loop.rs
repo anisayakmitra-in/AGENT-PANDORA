@@ -638,6 +638,7 @@ pub struct AgentRunRequest<'a> {
     now: Timestamp,
     tool_profile: ToolProfile,
     explicit_tools: Option<Vec<String>>,
+    session_store: Option<&'a crate::sessions::SessionStore>,
 }
 
 impl<'a> AgentRunRequest<'a> {
@@ -660,7 +661,13 @@ impl<'a> AgentRunRequest<'a> {
             now,
             tool_profile: ToolProfile::default(),
             explicit_tools: None,
+            session_store: None,
         }
+    }
+
+    pub fn with_session_store(mut self, session_store: &'a crate::sessions::SessionStore) -> Self {
+        self.session_store = Some(session_store);
+        self
     }
 
     pub fn with_skill_context(mut self, skill_context: Option<&'a str>) -> Self {
@@ -819,6 +826,7 @@ impl AgentLoop {
             now,
             tool_profile,
             explicit_tools,
+            session_store,
         } = request;
         self.run_with_context(
             provider,
@@ -834,6 +842,7 @@ impl AgentLoop {
                 requested_model,
                 tool_profile,
                 explicit_tools,
+                session_store,
             },
             skill_context,
             &untrusted_context,
@@ -874,6 +883,7 @@ impl AgentLoop {
             control,
             tool_profile,
             explicit_tools,
+            session_store,
         } = approval;
         self.run_with_context(
             provider,
@@ -889,6 +899,7 @@ impl AgentLoop {
                 requested_model,
                 tool_profile,
                 explicit_tools,
+                session_store,
             },
             skill_context,
             &[],
@@ -920,6 +931,7 @@ impl AgentLoop {
             requested_model,
             tool_profile,
             explicit_tools,
+            session_store,
         } = context;
         let task = task.into();
         if task.trim().is_empty() {
@@ -1104,6 +1116,7 @@ impl AgentLoop {
                     Some(approval),
                     trusted_harness.as_ref(),
                     &mut convergence,
+                    session_store,
                 )? {
                     ToolExecution::Output(result) => {
                         let is_mod =
@@ -1349,6 +1362,7 @@ impl AgentLoop {
                         None,
                         trusted_harness.as_ref(),
                         &mut convergence,
+                        session_store,
                     )? {
                         ToolExecution::Output(verify_result) => {
                             let failed = verify_result.contains("error:")
@@ -1722,6 +1736,7 @@ impl AgentLoop {
                         None,
                         trusted_harness.as_ref(),
                         &mut convergence,
+                        session_store,
                     )?
                 };
                 match tool_outcome {
@@ -1844,6 +1859,7 @@ impl AgentLoop {
         approval: Option<&AgentApproval<'_>>,
         trusted_harness: Option<&HarnessId>,
         convergence: &mut ConvergenceTracker,
+        session_store: Option<&crate::sessions::SessionStore>,
     ) -> Result<ToolExecution, AgentLoopError> {
         let sig = ActionSignature::of(call.name(), call.arguments());
         if let Some(guard_msg) = convergence.check_pre_execution(sig)? {
@@ -1868,12 +1884,17 @@ impl AgentLoop {
             }
         }
 
-        if let Some(outcome) = crate::tool_dispatch::dispatch_builtin_tool(
+        if let Some(outcome) = crate::tool_dispatch::dispatch_builtin_tool_with_context(
             call.name(),
             call.arguments(),
             &self.tools,
-            controller.workspace().root(),
-            now.as_unix_seconds() as i64,
+            &crate::tool_dispatch::BuiltinToolContext {
+                workspace_root: controller.workspace().root(),
+                now_unix_secs: now.as_unix_seconds() as i64,
+                session_store,
+                tenant_id: Some(session.tenant_id()),
+                workspace_id: Some(session.workspace_id()),
+            },
         ) {
             match outcome {
                 Ok(output) => {
@@ -2605,6 +2626,7 @@ pub struct AgentApprovalContext<'a> {
     control: Option<&'a dyn AgentRunControl>,
     tool_profile: ToolProfile,
     explicit_tools: Option<Vec<String>>,
+    session_store: Option<&'a crate::sessions::SessionStore>,
 }
 
 impl<'a> AgentApprovalContext<'a> {
@@ -2625,7 +2647,13 @@ impl<'a> AgentApprovalContext<'a> {
             control: None,
             tool_profile: ToolProfile::default(),
             explicit_tools: None,
+            session_store: None,
         }
+    }
+
+    pub fn with_session_store(mut self, session_store: &'a crate::sessions::SessionStore) -> Self {
+        self.session_store = Some(session_store);
+        self
     }
 
     pub fn with_l1_evidence(mut self, l1_evidence: Option<&'a L1EvidenceContext>) -> Self {
@@ -2669,6 +2697,7 @@ struct AgentRunContext<'a> {
     requested_model: Option<ModelId>,
     tool_profile: ToolProfile,
     explicit_tools: Option<Vec<String>>,
+    session_store: Option<&'a crate::sessions::SessionStore>,
 }
 
 #[cfg(test)]

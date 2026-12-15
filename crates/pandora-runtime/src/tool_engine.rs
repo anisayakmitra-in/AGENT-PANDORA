@@ -807,14 +807,16 @@ impl ToolEngine {
                         "properties": {
                             "action": {
                                 "type": "string",
-                                "enum": ["create", "list", "update", "pause", "resume", "run", "remove"]
+                                "enum": ["create", "list", "update", "pause", "resume", "run", "remove", "update_scratchpad"]
                             },
                             "job_id": {"type": "string"},
                             "name": {"type": "string"},
                             "schedule": {"type": "string"},
                             "command": {"type": "string"},
                             "workdir": {"type": "string"},
-                            "deliver": {"type": "string"}
+                            "deliver": {"type": "string"},
+                            "monitor_mode": {"type": "boolean"},
+                            "scratchpad": {"type": "string"}
                         },
                         "additionalProperties": false
                     }),
@@ -824,6 +826,91 @@ impl ToolEngine {
                 .expect("built-in cronjob_manage tool schema is valid"),
             )
             .expect("built-in cronjob_manage tool ID is unique");
+        engine
+            .register(
+                ToolDefinition::new(
+                    "session.search",
+                    "1.0.0",
+                    "Full-text search across past session transcripts in the current workspace",
+                    json!({
+                        "type": "object",
+                        "required": ["query"],
+                        "properties": {
+                            "query": {"type": "string"},
+                            "limit": {"type": "integer", "minimum": 1, "maximum": 20}
+                        },
+                        "additionalProperties": false
+                    }),
+                    Capability::FilesystemRead,
+                    Operation::Read,
+                )
+                .expect("built-in session.search tool schema is valid"),
+            )
+            .expect("built-in session.search tool ID is unique");
+        engine
+            .register(
+                ToolDefinition::new(
+                    "skill.author",
+                    "1.0.0",
+                    "Author or update a workspace-local Markdown skill under .agents/skills/<id>/SKILL.md (requires approval; created disabled)",
+                    json!({
+                        "type": "object",
+                        "required": ["id", "name", "description", "body"],
+                        "properties": {
+                            "id": {"type": "string"},
+                            "name": {"type": "string"},
+                            "description": {"type": "string"},
+                            "body": {"type": "string"}
+                        },
+                        "additionalProperties": false
+                    }),
+                    Capability::FilesystemWrite,
+                    Operation::Write,
+                )
+                .expect("built-in skill.author tool schema is valid"),
+            )
+            .expect("built-in skill.author tool ID is unique");
+        engine
+            .register(
+                ToolDefinition::new(
+                    "memory.read",
+                    "1.0.0",
+                    "Read bounded workspace persistent notes from .pandora/MEMORY.md and/or .pandora/USER.md",
+                    json!({
+                        "type": "object",
+                        "properties": {
+                            "target": {"type": "string", "enum": ["memory", "user", "both"]}
+                        },
+                        "additionalProperties": false
+                    }),
+                    Capability::FilesystemRead,
+                    Operation::Read,
+                )
+                .expect("built-in memory.read tool schema is valid"),
+            )
+            .expect("built-in memory.read tool ID is unique");
+        engine
+            .register(
+                ToolDefinition::new(
+                    "memory.write",
+                    "1.0.0",
+                    "Update bounded workspace persistent notes in .pandora/MEMORY.md or .pandora/USER.md (requires approval)",
+                    json!({
+                        "type": "object",
+                        "required": ["target", "content"],
+                        "properties": {
+                            "target": {"type": "string", "enum": ["memory", "user"]},
+                            "content": {"type": "string"},
+                            "mode": {"type": "string", "enum": ["replace", "append"]}
+                        },
+                        "additionalProperties": false
+                    }),
+                    Capability::FilesystemWrite,
+                    Operation::Write,
+                )
+                .expect("built-in memory.write tool schema is valid"),
+            )
+            .expect("built-in memory.write tool ID is unique");
         engine
             .register(
                 ToolDefinition::new(
@@ -997,6 +1084,10 @@ impl ToolEngine {
                         || id == "tool.search"
                         || id == "cronjob_manage"
                         || id == "verification.visual"
+                        || id == "session.search"
+                        || id == "skill.author"
+                        || id == "memory.read"
+                        || id == "memory.write"
                         || id.starts_with("google.")
                 })
                 .collect(),
@@ -1269,6 +1360,10 @@ impl ToolEngine {
                 TaskIntent::new(format!("verification.visual:{action}"))
                     .map_err(|error| ToolError::InvalidArguments(error.to_string()))?
             }
+            "session.search" | "skill.author" | "memory.read" | "memory.write" => {
+                TaskIntent::new(tool_id)
+                    .map_err(|error| ToolError::InvalidArguments(error.to_string()))?
+            }
             id if id.starts_with("google.") => TaskIntent::new(id)
                 .map_err(|error| ToolError::InvalidArguments(error.to_string()))?,
             "lsp.goto_definition" => {
@@ -1494,6 +1589,10 @@ fn gene_id_for_tool(tool_id: &str) -> Result<GeneId, ToolError> {
         "lsp.find_references" => "lsp.find_references",
         "lsp.type_definition" => "lsp.type_definition",
         "lsp.diagnostics" => "lsp.diagnostics",
+        "session.search" => "session.search",
+        "skill.author" => "skill.author",
+        "memory.read" => "memory.read",
+        "memory.write" => "memory.write",
         id if id.starts_with("google.") => id,
         unknown => return Err(ToolError::UnsupportedTool(unknown.to_owned())),
     };

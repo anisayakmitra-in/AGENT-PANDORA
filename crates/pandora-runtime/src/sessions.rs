@@ -14,7 +14,8 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const CURRENT_SCHEMA_VERSION: i64 = 13;
+const CURRENT_SCHEMA_VERSION: i64 = 14;
+const MAX_FTS_BODY_BYTES: usize = 4_096;
 const MAX_EVENT_BYTES: usize = 1_048_576;
 const MAX_AGENT_MESSAGE_BYTES: usize = 1_048_576;
 const MAX_AGENT_TRANSCRIPT_BYTES: usize = 8 * 1_048_576;
@@ -1275,6 +1276,10 @@ impl SessionStore {
         ensure_scope(&session, principal_id, tenant_id, workspace_id)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         transaction.execute(
+            "DELETE FROM agent_messages_fts WHERE session_id = ?1",
+            params![session_id.as_str()],
+        )?;
+        transaction.execute(
             "DELETE FROM agent_messages WHERE session_id = ?1",
             params![session_id.as_str()],
         )?;
@@ -1283,9 +1288,60 @@ impl SessionStore {
                 "INSERT INTO agent_messages (session_id, message_json) VALUES (?1, ?2)",
                 params![session_id.as_str(), message],
             )?;
+            let seq = transaction.last_insert_rowid();
+            if let Some((role, body)) = extract_fts_text(&message) {
+                transaction.execute(
+                    "INSERT INTO agent_messages_fts (session_id, sequence, role, body) VALUES (?1, ?2, ?3, ?4)",
+                    params![session_id.as_str(), seq, role, body],
+                )?;
+            }
         }
         transaction.commit()?;
         Ok(())
+    }
+
+    pub fn search_transcripts(
+        &self,
+        tenant_id: &TenantId,
+        workspace_id: &WorkspaceId,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<SessionTranscriptHit>, SessionError> {
+        let Some(fts_query) = sanitize_fts_query(query) else {
+            return Ok(Vec::new());
+        };
+        let bounded_limit = limit.clamp(1, 20) as i64;
+        let connection = self.lock()?;
+        let mut statement = connection.prepare(
+            "SELECT f.session_id, f.sequence, f.role,
+                    snippet(agent_messages_fts, 3, '[', ']', '...', 18),
+                    s.created_at
+             FROM agent_messages_fts f
+             JOIN sessions s ON s.id = f.session_id
+             WHERE s.tenant_id = ?1
+               AND s.workspace_id = ?2
+               AND agent_messages_fts MATCH ?3
+             ORDER BY bm25(agent_messages_fts), f.sequence DESC
+             LIMIT ?4",
+        )?;
+        let rows = statement.query_map(
+            params![
+                tenant_id.as_str(),
+                workspace_id.as_str(),
+                fts_query,
+                bounded_limit
+            ],
+            |row| {
+                Ok(SessionTranscriptHit {
+                    session_id: row.get(0)?,
+                    sequence: row.get(1)?,
+                    role: row.get(2)?,
+                    snippet: row.get(3)?,
+                    created_at: row.get(4)?,
+                })
+            },
+        )?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 
     pub fn list(
@@ -3137,9 +3193,94 @@ fn migrate(connection: &mut Connection) -> Result<(), SessionError> {
         )?;
         version = 13;
     }
+    if version < 14 {
+        transaction.execute_batch(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS agent_messages_fts USING fts5(
+                 session_id UNINDEXED,
+                 sequence UNINDEXED,
+                 role UNINDEXED,
+                 body
+             );
+             INSERT INTO schema_migrations (version, applied_at) VALUES (14, strftime('%s', 'now'));",
+        )?;
+        let has_agent_messages: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agent_messages')",
+            [],
+            |row| row.get(0),
+        )?;
+        if has_agent_messages {
+            let rows = {
+                let mut stmt = transaction.prepare(
+                    "SELECT session_id, sequence, message_json FROM agent_messages ORDER BY sequence ASC",
+                )?;
+                stmt.query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, i64>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                })?
+                .collect::<Result<Vec<_>, _>>()?
+            };
+            for (session_id, seq, msg_json) in rows {
+                if let Some((role, body)) = extract_fts_text(&msg_json) {
+                    transaction.execute(
+                        "INSERT INTO agent_messages_fts (session_id, sequence, role, body) VALUES (?1, ?2, ?3, ?4)",
+                        params![session_id, seq, role, body],
+                    )?;
+                }
+            }
+        }
+        version = 14;
+    }
     let _ = version;
     transaction.commit()?;
     Ok(())
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SessionTranscriptHit {
+    pub session_id: String,
+    pub sequence: i64,
+    pub role: String,
+    pub snippet: String,
+    pub created_at: i64,
+}
+
+fn sanitize_fts_query(raw: &str) -> Option<String> {
+    let tokens: Vec<String> = raw
+        .split_whitespace()
+        .map(|tok| tok.replace('"', "").trim().to_string())
+        .filter(|tok| !tok.is_empty())
+        .take(8)
+        .map(|tok| format!("\"{tok}\""))
+        .collect();
+    if tokens.is_empty() {
+        None
+    } else {
+        Some(tokens.join(" AND "))
+    }
+}
+
+fn extract_fts_text(message_json: &str) -> Option<(&'static str, String)> {
+    let value: serde_json::Value = serde_json::from_str(message_json).ok()?;
+    let role_raw = value.get("role")?.as_str()?;
+    let role = if role_raw.eq_ignore_ascii_case("user") {
+        "user"
+    } else if role_raw.eq_ignore_ascii_case("assistant") {
+        "assistant"
+    } else {
+        return None;
+    };
+    let content = value.get("content")?.as_str()?.trim();
+    if content.is_empty() {
+        return None;
+    }
+    let mut end = content.len().min(MAX_FTS_BODY_BYTES);
+    while end > 0 && !content.is_char_boundary(end) {
+        end -= 1;
+    }
+    Some((role, content[..end].to_string()))
 }
 
 type RawMemoryRecord = (

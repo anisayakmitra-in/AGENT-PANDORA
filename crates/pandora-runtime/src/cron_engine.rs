@@ -1,6 +1,10 @@
+use atomic_write_file::AtomicWriteFile;
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
+
+pub const MAX_CRON_SCRATCHPAD_BYTES: usize = 4096;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -59,6 +63,12 @@ pub struct CronJob {
     pub runs_count: u64,
     #[serde(default = "default_true")]
     pub enabled: bool,
+    #[serde(default)]
+    pub monitor_mode: bool,
+    #[serde(default)]
+    pub last_digest: Option<String>,
+    #[serde(default)]
+    pub scratchpad: Option<String>,
 }
 
 fn default_deliver() -> String {
@@ -428,7 +438,11 @@ impl CronEngine {
             fs::create_dir_all(parent).map_err(|e| CronError::Storage(e.to_string()))?;
         }
         let data = serde_json::to_vec_pretty(db).map_err(|e| CronError::Storage(e.to_string()))?;
-        fs::write(&self.storage_path, data).map_err(|e| CronError::Storage(e.to_string()))
+        let mut file = AtomicWriteFile::open(&self.storage_path)
+            .map_err(|e| CronError::Storage(e.to_string()))?;
+        file.write_all(&data)
+            .map_err(|e| CronError::Storage(e.to_string()))?;
+        file.commit().map_err(|e| CronError::Storage(e.to_string()))
     }
 
     pub fn list_jobs(&self) -> Result<Vec<CronJob>, CronError> {
@@ -487,6 +501,9 @@ impl CronEngine {
             status: CronJobStatus::Active,
             runs_count: 0,
             enabled: true,
+            monitor_mode: false,
+            last_digest: None,
+            scratchpad: None,
         };
 
         db.jobs.push(job.clone());
@@ -636,6 +653,72 @@ impl CronEngine {
         }
         Ok(executed)
     }
+
+    pub fn set_monitor_mode(
+        &self,
+        id_or_name: &str,
+        monitor_mode: bool,
+    ) -> Result<CronJob, CronError> {
+        let mut db = self.load()?;
+        let job = db
+            .jobs
+            .iter_mut()
+            .find(|j| j.id == id_or_name || j.name.eq_ignore_ascii_case(id_or_name))
+            .ok_or_else(|| CronError::JobNotFound(id_or_name.to_owned()))?;
+        job.monitor_mode = monitor_mode;
+        let updated = job.clone();
+        self.save(&db)?;
+        Ok(updated)
+    }
+
+    pub fn update_scratchpad(
+        &self,
+        id_or_name: &str,
+        scratchpad: Option<&str>,
+    ) -> Result<CronJob, CronError> {
+        if let Some(note) = scratchpad
+            && note.len() > MAX_CRON_SCRATCHPAD_BYTES
+        {
+            return Err(CronError::Storage(format!(
+                "scratchpad exceeds {MAX_CRON_SCRATCHPAD_BYTES} byte limit"
+            )));
+        }
+        let mut db = self.load()?;
+        let job = db
+            .jobs
+            .iter_mut()
+            .find(|j| j.id == id_or_name || j.name.eq_ignore_ascii_case(id_or_name))
+            .ok_or_else(|| CronError::JobNotFound(id_or_name.to_owned()))?;
+        job.scratchpad = scratchpad
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        let updated = job.clone();
+        self.save(&db)?;
+        Ok(updated)
+    }
+
+    /// Evaluates observed check output for `id_or_name`. Returns `Ok(true)` if an agent/LLM
+    /// turn should run (not in monitor mode, or digest changed), or `Ok(false)` if unchanged.
+    pub fn evaluate_monitor_output(
+        &self,
+        id_or_name: &str,
+        observed_output: &str,
+    ) -> Result<bool, CronError> {
+        let mut db = self.load()?;
+        let job = db
+            .jobs
+            .iter_mut()
+            .find(|j| j.id == id_or_name || j.name.eq_ignore_ascii_case(id_or_name))
+            .ok_or_else(|| CronError::JobNotFound(id_or_name.to_owned()))?;
+        let digest = pandora_types::hash_artifact(observed_output.as_bytes());
+        let unchanged = job.monitor_mode && job.last_digest.as_deref() == Some(digest.as_str());
+        if !unchanged {
+            job.last_digest = Some(digest);
+            self.save(&db)?;
+        }
+        Ok(!unchanged)
+    }
 }
 
 pub fn handle_cronjob_manage_action(
@@ -692,11 +775,40 @@ pub fn handle_cronjob_manage_action(
                 .and_then(|v| v.as_str())
                 .map(String::from);
 
-            let job = engine
+            let mut job = engine
                 .add_job(&name, schedule, command, workdir, deliver, now)
                 .map_err(|e| e.to_string())?;
+            if let Some(mm) = arguments.get("monitor_mode").and_then(|v| v.as_bool())
+                && mm
+            {
+                job = engine
+                    .set_monitor_mode(&job.id, true)
+                    .map_err(|e| e.to_string())?;
+            }
+            if let Some(note) = arguments.get("scratchpad").and_then(|v| v.as_str()) {
+                job = engine
+                    .update_scratchpad(&job.id, Some(note))
+                    .map_err(|e| e.to_string())?;
+            }
             Ok(serde_json::json!({
                 "status": "created",
+                "job": job
+            }))
+        }
+        "update_scratchpad" => {
+            let job_id = arguments
+                .get("job_id")
+                .or_else(|| arguments.get("name"))
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| {
+                    "action 'update_scratchpad' requires 'job_id' or 'name'".to_string()
+                })?;
+            let note = arguments.get("scratchpad").and_then(|v| v.as_str());
+            let job = engine
+                .update_scratchpad(job_id, note)
+                .map_err(|e| e.to_string())?;
+            Ok(serde_json::json!({
+                "status": "scratchpad_updated",
                 "job": job
             }))
         }
@@ -879,6 +991,25 @@ mod tests {
         assert!(removed);
         assert!(engine.list_jobs().unwrap().is_empty());
 
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn monitor_mode_skips_unchanged_digest_and_caps_scratchpad() {
+        let temp_dir = std::env::temp_dir().join(format!("pandora_cron_mon_{}", now_nanos()));
+        let engine = CronEngine::open(temp_dir.join("jobs.json")).unwrap();
+        let job = engine
+            .add_job("Mon", "every 5m", "check", None, None, 1000)
+            .unwrap();
+        let mon = engine.set_monitor_mode(&job.id, true).unwrap();
+        assert!(mon.monitor_mode);
+        assert!(engine.evaluate_monitor_output(&job.id, "v1").unwrap());
+        assert!(!engine.evaluate_monitor_output(&job.id, "v1").unwrap());
+        assert!(engine.evaluate_monitor_output(&job.id, "v2").unwrap());
+        let too_big = "a".repeat(MAX_CRON_SCRATCHPAD_BYTES + 1);
+        assert!(engine.update_scratchpad(&job.id, Some(&too_big)).is_err());
+        let updated = engine.update_scratchpad(&job.id, Some("last ok")).unwrap();
+        assert_eq!(updated.scratchpad.as_deref(), Some("last ok"));
         let _ = fs::remove_dir_all(&temp_dir);
     }
 

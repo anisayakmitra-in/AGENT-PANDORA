@@ -250,6 +250,63 @@ impl SkillEngine {
         engine.load_records()
     }
 
+    /// Authors or updates a workspace-local Markdown-only skill under
+    /// `<workspace_root>/.agents/skills/<id>/SKILL.md` and leaves it in `SkillState::Disabled`.
+    pub fn author_project_skill(
+        workspace_root: impl AsRef<Path>,
+        id: &str,
+        name: &str,
+        description: &str,
+        body_markdown: &str,
+    ) -> Result<SkillRecord, SkillError> {
+        let skill_id = SkillId::new(id.to_owned()).map_err(|_| SkillError::InvalidManifest)?;
+        let clean_name = name.replace(['\r', '\n'], " ").trim().to_owned();
+        let clean_desc = description.replace(['\r', '\n'], " ").trim().to_owned();
+        let clean_body: String = body_markdown
+            .replace("\r\n", "\n")
+            .chars()
+            .filter(|c| *c == '\n' || *c == '\t' || !c.is_control())
+            .collect();
+        if clean_name.is_empty() || clean_desc.is_empty() || clean_body.trim().is_empty() {
+            return Err(SkillError::InvalidManifest);
+        }
+        let content = format!(
+            "---\nid: {}\nversion: 0.1.0\nname: {}\ndescription: {}\n---\n{}\n",
+            skill_id.as_str(),
+            clean_name,
+            clean_desc,
+            clean_body.trim()
+        );
+        if content.len() > MAX_ACTIVE_SKILL_CONTEXT_BYTES {
+            return Err(SkillError::ContextTooLarge);
+        }
+
+        let agents_dir = workspace_root.as_ref().join(".agents");
+        ensure_managed_directory(&agents_dir)?;
+        let skills_dir = agents_dir.join("skills");
+        ensure_managed_directory(&skills_dir)?;
+        let skill_dir = skills_dir.join(skill_id.as_str());
+        ensure_managed_directory(&skill_dir)?;
+
+        if fs::symlink_metadata(skill_dir.join("scripts")).is_ok() {
+            return Err(SkillError::InvalidManifest);
+        }
+        let manifest_path = skill_dir.join("SKILL.md");
+        if let Ok(meta) = fs::symlink_metadata(&manifest_path)
+            && meta.file_type().is_symlink()
+        {
+            return Err(SkillError::SymlinkRejected);
+        }
+
+        let mut file = atomic_write_file::AtomicWriteFile::open(&manifest_path)?;
+        std::io::Write::write_all(&mut file, content.as_bytes())?;
+        file.commit()?;
+
+        let engine = Self::discover(&skills_dir)?;
+        engine.write_state(&skill_id, SkillState::Disabled)?;
+        engine.find_record(skill_id.as_str())
+    }
+
     pub fn install_from(&self, source: impl AsRef<Path>) -> Result<SkillRecord, SkillError> {
         let (source, manifest) = self.validated_source(source.as_ref())?;
         let destination = self.root.join(manifest.id().as_str());
