@@ -304,7 +304,7 @@ fn test_cockpit_web_phase82_83_84_routes_and_centennial_suite() {
     // 4. Cockpit Overview & Centennial Suite (226 Theorems)
     let (code, val) = query_http(port, "/api/cockpit/overview");
     assert_eq!(code, 200);
-    assert_eq!(val["architecture_version"], "4.2.9");
+    assert_eq!(val["architecture_version"], "4.3.0");
     assert_eq!(val["codename"], "THANATOS");
     assert_eq!(val["total_theorems_enforced"], 334);
     assert!(

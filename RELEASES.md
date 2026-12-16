@@ -15,8 +15,8 @@ recommended install targets.
 
 The canonical published prerelease tags for this line are `v2.0.0-alpha.1`
 through `v2.0.0-alpha.6`, followed by `v2.0.0-beta.1` through `v2.0.0-beta.10`,
-and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, `v4.2.3`, `v4.2.4`, `v4.2.5`, `v4.2.6`, `v4.2.7`, and `v4.2.9`. The active release identity
-is `v4.2.9`.
+and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, `v4.2.3`, `v4.2.4`, `v4.2.5`, `v4.2.6`, `v4.2.7`, `v4.2.9`, and `v4.3.0`. The active release identity
+is `v4.3.0`.
 
 ## Source-bound release scope
 
@@ -33,6 +33,13 @@ Release-candidate and stable use the same `cli-only` boundary as alpha and beta.
 No release channel requires a platform signature: binaries are not
 Authenticode- or codesign-signed and are not notarized.
 
+
+## v4.3.0
+
+### Google Ecosystem, Security Hardening & Hermes-Inspired Capabilities
+- **Provider & Runtime Consolidation**: Unified `GoogleAdk` and `GeminiInteractions` onto `HttpProvider`, extracted `cockpit_web/routes.rs`, and hardened `google_workspace.rs` (`Policy::none()`, `read_bounded_text`, `x-goog-api-key` header, percent-encoded Sheets ranges).
+- **Security & Approval Hardening**: Wired `ApprovalStore::resolve` into `POST /api/action/approve`, enforced `Origin` + port-qualified CORS + header/SSE/push caps, gated mutating tools via `requires_write_approval`, and made `--vault` fail closed without a passphrase.
+- **Hermes-Inspired Capabilities**: Added Schema v14 SQLite FTS5 `session.search` (`pandora session search`), Smart Cron `monitor_mode` + `last_digest` + 4 KiB `scratchpad` (`pandora cron scratchpad` / `monitor-check`), approval-gated Markdown-only `skill.author` (`pandora skill --project`), and bounded on-demand `memory.read` / `memory.write`.
 
 ## v4.2.9
 

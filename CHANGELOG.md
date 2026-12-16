@@ -1,6 +1,18 @@
 # Changelog
 
-## Unreleased (Post-v4.2.9)
+## v4.3.0
+
+### Provider Consolidation, Security Hardening & Hermes-Inspired Capabilities
+- **Provider & Runtime Consolidation (`crates/pandora-provider`, `crates/pandora-runtime`)**:
+  - Consolidated `GoogleAdk` and `GeminiInteractions` onto `HttpProvider` (`crates/pandora-provider/src/client.rs`), removing duplicate provider structs and unused stubs from `google_adk_live.rs` while preserving session IDs and transcript context.
+  - Extracted `cockpit_web/routes.rs` from `cockpit_web/mod.rs` and fixed QR header overhead calculation in `cockpit_web/pairing.rs`.
+- **Security & Approval Hardening**:
+  - Wired `ApprovalStore::resolve` into `POST /api/action/approve`, aligned WebMCP `pandora_approve_proposal` (`{approval_id, allow}`), and enforced header bounds, `Origin` validation, port-qualified CORS, and SSE/push subscription caps.
+  - Enforced `requires_write_approval` + `bounded_text()` in `AgentLoop` / `tool_dispatch.rs`, wrapped `.agents/skills/` in `SKILL_GUIDANCE_BOUNDARY` (`ContextTrust::Admitted`), hardened `google_workspace.rs` (`Policy::none()`, `read_bounded_text`, `x-goog-api-key` header, percent-encoded Sheets ranges, HTML-escaped loopback callback), and made `--vault` fail closed without a passphrase.
+- **Hermes-Inspired Capabilities**:
+  - Added Schema v14 SQLite FTS5 `agent_messages_fts` + tenant/workspace-scoped `session.search` tool and `pandora session search <query>` CLI.
+  - Added Smart Cron `monitor_mode`, SHA-256 `last_digest` skip (`evaluate_monitor_output`), 4 KiB-capped `scratchpad`, `AtomicWriteFile` persistence, and `pandora cron scratchpad` / `monitor-check` CLI.
+  - Added approval-gated Markdown-only `skill.author` (`SkillState::Disabled` by default, `pandora skill --project`) and bounded on-demand `memory.read` / `memory.write` tools (`.pandora/MEMORY.md` & `USER.md`).
 
 ### Google Ecosystem, A2A, WebMCP & Gemini Live/ADK Integration
 - **Google OAuth 2.1 PKCE & Workspace Runtime (`crates/pandora-runtime/src/google_workspace.rs`)**:

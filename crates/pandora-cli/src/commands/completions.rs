@@ -135,7 +135,7 @@ fn powershell() -> &'static str {
     } elseif ($elements.Count -gt 1 -and $elements[1] -eq 'policy') {
         'hooks'
     } elseif ($elements.Count -gt 1 -and $elements[1] -eq 'cron') {
-        'list','add','remove','pause','resume','run','run-due','inspect'
+        'list','add','remove','pause','resume','run','run-due','inspect','scratchpad','monitor-check'
     } elseif ($elements.Count -gt 1 -and $elements[1] -eq 'prompt') {
         'list','save','inspect','apply','delete'
     } elseif ($elements.Count -gt 1 -and $elements[1] -eq 'dsrs') {
@@ -272,7 +272,7 @@ fn bash() -> &'static str {
     elif [[ "$previous" == "hooks" && "${COMP_WORDS[1]}" == "policy" ]]; then
         COMPREPLY=( $(compgen -W 'list validate' -- "$current") )
     elif [[ "$previous" == "cron" ]]; then
-        COMPREPLY=( $(compgen -W 'list add remove pause resume run run-due inspect' -- "$current") )
+        COMPREPLY=( $(compgen -W 'list add remove pause resume run run-due inspect scratchpad monitor-check' -- "$current") )
     elif [[ "$previous" == "prompt" ]]; then
         COMPREPLY=( $(compgen -W 'list save inspect apply delete' -- "$current") )
     elif [[ "$previous" == "dsrs" ]]; then
@@ -401,7 +401,7 @@ elif [[ ${words[2]} == policy && ${words[3]} == hooks ]]; then
 elif [[ ${words[2]} == policy ]]; then
     _arguments '1:command:(help setup backup service auth secret rollout run chat curriculum decision tui harness slash session job subagent skill package registry runtime memory approval provider mcp tool orchestration operations strategies evaluation evolution feedback efficiency fleet graph completions migrate update uninstall doctor policy google cron prompt dsrs gepa prp branch pr lsp release)' '2:policy command:(hooks)'
 elif [[ ${words[2]} == cron ]]; then
-    _arguments '1:command:(help setup backup service auth secret rollout run chat curriculum decision tui harness slash session job subagent skill package registry runtime memory approval provider mcp tool orchestration operations strategies evaluation evolution feedback efficiency fleet graph completions migrate update uninstall doctor policy google cron prompt dsrs gepa prp branch pr lsp release)' '2:cron command:(list add remove pause resume run run-due inspect)'
+    _arguments '1:command:(help setup backup service auth secret rollout run chat curriculum decision tui harness slash session job subagent skill package registry runtime memory approval provider mcp tool orchestration operations strategies evaluation evolution feedback efficiency fleet graph completions migrate update uninstall doctor policy google cron prompt dsrs gepa prp branch pr lsp release)' '2:cron command:(list add remove pause resume run run-due inspect scratchpad monitor-check)'
 elif [[ ${words[2]} == prompt ]]; then
     _arguments '1:command:(help setup backup service auth secret rollout run chat curriculum decision tui harness slash session job subagent skill package registry runtime memory approval provider mcp tool orchestration operations strategies evaluation evolution feedback efficiency fleet graph completions migrate update uninstall doctor policy google cron prompt dsrs gepa prp branch pr lsp release)' '2:prompt command:(list save inspect apply delete)'
 elif [[ ${words[2]} == dsrs ]]; then
@@ -477,7 +477,7 @@ complete -c pandora -f -n '__fish_seen_subcommand_from decision' -a 'harvest lis
 complete -c pandora -f -n '__fish_seen_subcommand_from curriculum' -a 'generate inspect list'
 complete -c pandora -f -n '__fish_seen_subcommand_from policy; and not __fish_seen_subcommand_from hooks' -a 'hooks'
 complete -c pandora -f -n '__fish_seen_subcommand_from policy; and __fish_seen_subcommand_from hooks' -a 'list validate'
-complete -c pandora -f -n '__fish_seen_subcommand_from cron' -a 'list add remove pause resume run run-due inspect'
+complete -c pandora -f -n '__fish_seen_subcommand_from cron' -a 'list add remove pause resume run run-due inspect scratchpad monitor-check'
 complete -c pandora -f -n '__fish_seen_subcommand_from prompt' -a 'list save inspect apply delete'
 complete -c pandora -f -n '__fish_seen_subcommand_from dsrs' -a 'show inspect cot'
 complete -c pandora -f -n '__fish_seen_subcommand_from gepa' -a 'frontier optimize'

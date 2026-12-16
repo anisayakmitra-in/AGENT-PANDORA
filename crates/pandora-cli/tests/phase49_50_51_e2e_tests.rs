@@ -208,7 +208,7 @@ fn test_cockpit_web_phase49_50_51_rest_endpoints() {
     // 4. GET /api/olympus/overview
     let (code, overview) = query_http(port, "/api/olympus/overview");
     assert_eq!(code, 200);
-    assert_eq!(overview["architecture_version"], "4.2.9");
+    assert_eq!(overview["architecture_version"], "4.3.0");
     assert_eq!(overview["codename"], "THANATOS");
     assert_eq!(overview["total_theorems_enforced"], 334);
 
