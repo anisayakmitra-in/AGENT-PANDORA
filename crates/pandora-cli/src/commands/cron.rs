@@ -35,7 +35,7 @@ fn map_cron_error(err: CronError) -> CliError {
 
 pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
     let subcommand = args.first().ok_or_else(|| {
-        CliError::usage("cron requires 'list', 'add', 'remove', 'pause', 'resume', 'run', 'run-due', or 'inspect'")
+        CliError::usage("cron requires 'list', 'add', 'remove', 'pause', 'resume', 'run', 'run-due', 'inspect', 'scratchpad', or 'monitor-check'")
     })?;
 
     match subcommand.as_str() {
@@ -47,6 +47,8 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "run" => run_job(&args[1..]),
         "run-due" => run_due(&args[1..]),
         "inspect" | "status" => inspect(&args[1..]),
+        "scratchpad" => scratchpad(&args[1..]),
+        "monitor-check" => monitor_check(&args[1..]),
         unknown => Err(CliError::usage(format!("unknown cron command '{unknown}'"))),
     }
 }
@@ -75,6 +77,8 @@ fn add(args: &[String]) -> Result<CommandResult, CliError> {
             "schedule",
             "command",
             "prompt",
+            "monitor-mode",
+            "scratchpad",
         ],
     )?;
 
@@ -111,9 +115,19 @@ fn add(args: &[String]) -> Result<CommandResult, CliError> {
 
     let engine = engine_for(&parsed)?;
     let now = current_timestamp();
-    let job = engine
+    let mut job = engine
         .add_job(&final_name, &final_sched, &final_cmd, None, None, now)
         .map_err(map_cron_error)?;
+    if parsed.has_flag("monitor-mode") {
+        job = engine
+            .set_monitor_mode(&job.id, true)
+            .map_err(map_cron_error)?;
+    }
+    if let Some(note) = parsed.value("scratchpad") {
+        job = engine
+            .update_scratchpad(&job.id, Some(note))
+            .map_err(map_cron_error)?;
+    }
 
     Ok(success(
         "cron add",
@@ -237,5 +251,50 @@ fn inspect(args: &[String]) -> Result<CommandResult, CliError> {
         "cron inspect",
         json!({"job": job}),
         format!("Inspected cron job '{}'", job.id),
+    ))
+}
+
+fn scratchpad(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(args, &["config", "data-dir", "workspace", "note"])?;
+    if parsed.positionals.len() != 1 {
+        return Err(CliError::usage(
+            "cron scratchpad requires one job ID or name and optional --note <TEXT>",
+        ));
+    }
+    let id_or_name = &parsed.positionals[0];
+    let engine = engine_for(&parsed)?;
+    let job = engine
+        .update_scratchpad(id_or_name, parsed.value("note"))
+        .map_err(map_cron_error)?;
+    Ok(success(
+        "cron scratchpad",
+        json!({"job": job}),
+        format!("Updated scratchpad for cron job '{}'", job.id),
+    ))
+}
+
+fn monitor_check(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(args, &["config", "data-dir", "workspace", "output"])?;
+    if parsed.positionals.len() != 1 {
+        return Err(CliError::usage(
+            "cron monitor-check requires one job ID or name and --output <TEXT>",
+        ));
+    }
+    let id_or_name = &parsed.positionals[0];
+    let output = parsed
+        .value("output")
+        .ok_or_else(|| CliError::usage("cron monitor-check requires --output <TEXT>"))?;
+    let engine = engine_for(&parsed)?;
+    let changed = engine
+        .evaluate_monitor_output(id_or_name, output)
+        .map_err(map_cron_error)?;
+    Ok(success(
+        "cron monitor-check",
+        json!({"job_id": id_or_name, "changed": changed}),
+        if changed {
+            format!("Cron monitor '{id_or_name}' detected change")
+        } else {
+            format!("Cron monitor '{id_or_name}' unchanged; LLM turn skipped")
+        },
     ))
 }

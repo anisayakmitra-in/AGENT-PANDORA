@@ -27,7 +27,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
 }
 
 fn install(args: &[String]) -> Result<CommandResult, CliError> {
-    let parsed = parse_options(args, &["config", "data-dir", "workspace", "root"])?;
+    let parsed = parse_options(
+        args,
+        &["config", "data-dir", "workspace", "root", "project"],
+    )?;
     if parsed.positionals.len() != 1 {
         return Err(CliError::usage(
             "skill install requires exactly one local skill directory",
@@ -45,7 +48,10 @@ fn install(args: &[String]) -> Result<CommandResult, CliError> {
 }
 
 fn list(args: &[String]) -> Result<CommandResult, CliError> {
-    let parsed = parse_options(args, &["config", "data-dir", "workspace", "root"])?;
+    let parsed = parse_options(
+        args,
+        &["config", "data-dir", "workspace", "root", "project"],
+    )?;
     if !parsed.positionals.is_empty() {
         return Err(CliError::usage(
             "skill list does not accept positional arguments",
@@ -71,7 +77,10 @@ fn transition(
     action: &str,
     apply: fn(&SkillEngine, &str) -> Result<pandora_runtime::skill_engine::SkillRecord, SkillError>,
 ) -> Result<CommandResult, CliError> {
-    let parsed = parse_options(args, &["config", "data-dir", "workspace", "root"])?;
+    let parsed = parse_options(
+        args,
+        &["config", "data-dir", "workspace", "root", "project"],
+    )?;
     if parsed.positionals.len() != 1 {
         return Err(CliError::usage(format!(
             "skill {action} requires exactly one skill ID"
@@ -94,7 +103,10 @@ fn transition(
 }
 
 fn inspect(args: &[String]) -> Result<CommandResult, CliError> {
-    let parsed = parse_options(args, &["config", "data-dir", "workspace", "root"])?;
+    let parsed = parse_options(
+        args,
+        &["config", "data-dir", "workspace", "root", "project"],
+    )?;
     if parsed.positionals.len() != 1 {
         return Err(CliError::usage(
             "skill inspect requires exactly one skill ID",
@@ -182,7 +194,10 @@ fn remove(args: &[String]) -> Result<CommandResult, CliError> {
 }
 
 fn restore(args: &[String]) -> Result<CommandResult, CliError> {
-    let parsed = parse_options(args, &["config", "data-dir", "workspace", "root"])?;
+    let parsed = parse_options(
+        args,
+        &["config", "data-dir", "workspace", "root", "project"],
+    )?;
     if parsed.positionals.len() != 1 {
         return Err(CliError::usage(
             "skill restore requires exactly one skill ID",
@@ -201,10 +216,13 @@ fn restore(args: &[String]) -> Result<CommandResult, CliError> {
 
 fn engine(parsed: &super::ParsedArgs) -> Result<SkillEngine, CliError> {
     let config = load_config(parsed)?;
-    let root = parsed
-        .value("root")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| config.data_dir().join("skills"));
+    let root = if let Some(explicit) = parsed.value("root") {
+        PathBuf::from(explicit)
+    } else if parsed.has_flag("project") {
+        config.workspace_dir().join(".agents").join("skills")
+    } else {
+        config.data_dir().join("skills")
+    };
     fs::create_dir_all(&root).map_err(|_| {
         CliError::configuration(
             "could not create the skill directory",

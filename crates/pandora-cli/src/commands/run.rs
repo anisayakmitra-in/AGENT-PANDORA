@@ -1206,7 +1206,8 @@ pub(super) fn execute_agent_core(
                 approval_id,
                 timestamp(),
             )
-            .with_l1_evidence(Some(&l1_evidence));
+            .with_l1_evidence(Some(&l1_evidence))
+            .with_session_store(store);
             if let Some(control) = options.control {
                 approval_context = approval_context.with_control(control);
             }
@@ -1229,7 +1230,8 @@ pub(super) fn execute_agent_core(
             let mut request =
                 AgentRunRequest::new(session.clone(), options.history, options.task, timestamp())
                     .with_skill_context(skill_context.as_deref())
-                    .with_l1_evidence(Some(&l1_evidence));
+                    .with_l1_evidence(Some(&l1_evidence))
+                    .with_session_store(store);
             if let Some(control) = options.control {
                 request = request.with_control(control);
             }
