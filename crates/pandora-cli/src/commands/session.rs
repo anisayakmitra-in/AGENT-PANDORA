@@ -10,11 +10,12 @@ use serde_json::json;
 pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
     let subcommand = args.first().ok_or_else(|| {
         CliError::usage(
-            "session requires 'list', 'resume', 'inspect', 'events', 'rewind', 'fork', 'diff', 'prune', or 'vacuum'",
+            "session requires 'list', 'search', 'resume', 'inspect', 'events', 'rewind', 'fork', 'diff', 'prune', or 'vacuum'",
         )
     })?;
     match subcommand.as_str() {
         "list" => list(&args[1..]),
+        "search" => search(&args[1..]),
         "resume" => resume(&args[1..]),
         "inspect" => inspect(&args[1..]),
         "events" => events(&args[1..]),
@@ -27,6 +28,47 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
             "unknown session command '{unknown}'"
         ))),
     }
+}
+
+fn search(args: &[String]) -> Result<CommandResult, CliError> {
+    let parsed = parse_options(args, &["config", "data-dir", "workspace", "query", "limit"])?;
+    let query = parsed
+        .value("query")
+        .map(str::to_owned)
+        .or_else(|| {
+            if parsed.positionals.is_empty() {
+                None
+            } else {
+                Some(parsed.positionals.join(" "))
+            }
+        })
+        .filter(|q| !q.trim().is_empty())
+        .ok_or_else(|| CliError::usage("session search requires <query> or --query <text>"))?;
+    let limit = parsed
+        .value("limit")
+        .map(|v| {
+            v.parse::<usize>()
+                .map_err(|_| CliError::usage("limit must be a positive integer"))
+        })
+        .transpose()?
+        .unwrap_or(10);
+    let config = load_config(&parsed)?;
+    require_config_file(&config)?;
+    let store = session_store(&config)?;
+    let (_principal, tenant, workspace) = session_scope();
+    let hits = store
+        .search_transcripts(&tenant, &workspace, &query, limit)
+        .map_err(|error| CliError::internal(error.to_string(), json!({})))?;
+    let count = hits.len();
+    Ok(success(
+        "session search",
+        json!({
+            "query": query,
+            "count": count,
+            "hits": hits,
+        }),
+        format!("{count} session transcript match(es)"),
+    ))
 }
 
 /// Bounded page of session events.

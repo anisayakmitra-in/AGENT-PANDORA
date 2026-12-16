@@ -355,7 +355,8 @@ impl PushSubscribeRequest {
         match parsed.scheme() {
             "https" => {}
             "http" if is_loopback_name => {}
-            _ => return Err("endpoint_must_use_https"),
+            "http" => return Err("endpoint_must_use_https"),
+            _ => return Err("invalid_or_missing_endpoint"),
         }
         if let Ok(ip) = host.parse::<std::net::IpAddr>() {
             let disallowed = match ip {
