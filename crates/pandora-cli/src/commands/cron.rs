@@ -195,15 +195,31 @@ fn resume(args: &[String]) -> Result<CommandResult, CliError> {
 }
 
 fn run_job(args: &[String]) -> Result<CommandResult, CliError> {
-    let parsed = parse_options(args, &["config", "data-dir", "workspace"])?;
+    let parsed = parse_options(args, &["config", "data-dir", "workspace", "exec"])?;
     if parsed.positionals.len() != 1 {
         return Err(CliError::usage(
             "cron run requires exactly one job ID or name",
         ));
     }
     let id_or_name = &parsed.positionals[0];
+    let config = load_config(&parsed)?;
     let engine = engine_for(&parsed)?;
     let now = current_timestamp();
+    if parsed.has_flag("exec") {
+        let res = engine
+            .execute_command_and_update(id_or_name, config.workspace_dir(), now)
+            .map_err(map_cron_error)?;
+        return Ok(success(
+            "cron run",
+            json!({
+                "job": res.job,
+                "result": res.execution,
+                "changed": res.changed,
+                "skipped_unchanged": res.skipped_unchanged,
+            }),
+            format!("Cron job '{}' executed", res.job.id),
+        ));
+    }
     let (job, result) = engine.run_job(id_or_name, now).map_err(map_cron_error)?;
     Ok(success(
         "cron run",
@@ -213,9 +229,32 @@ fn run_job(args: &[String]) -> Result<CommandResult, CliError> {
 }
 
 fn run_due(args: &[String]) -> Result<CommandResult, CliError> {
-    let parsed = parse_options(args, &["config", "data-dir", "workspace"])?;
+    let parsed = parse_options(args, &["config", "data-dir", "workspace", "exec"])?;
+    let config = load_config(&parsed)?;
     let engine = engine_for(&parsed)?;
     let now = current_timestamp();
+    if parsed.has_flag("exec") {
+        let results = engine
+            .execute_due_with_monitor(config.workspace_dir(), now)
+            .map_err(map_cron_error)?;
+        let count = results.len();
+        let items: Vec<_> = results
+            .into_iter()
+            .map(|r| {
+                json!({
+                    "job": r.job,
+                    "result": r.execution,
+                    "changed": r.changed,
+                    "skipped_unchanged": r.skipped_unchanged,
+                })
+            })
+            .collect();
+        return Ok(success(
+            "cron run-due",
+            json!({"executed_count": count, "runs": items}),
+            format!("{count} due cron job(s) executed"),
+        ));
+    }
     let results = engine.run_due(now).map_err(map_cron_error)?;
     let count = results.len();
     let items: Vec<_> = results

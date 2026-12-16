@@ -149,9 +149,100 @@ impl RunSummary {
     }
 }
 
+fn builtin_approval_identity(
+    session: &Session,
+    tool_name: &str,
+    intent: &TaskIntent,
+) -> (ExecutionId, HarnessId, GeneId, pandora_types::RequestDigest) {
+    let exec_hash =
+        pandora_types::hash_artifact(format!("{}:{tool_name}:{intent:?}", session.id()).as_bytes());
+    let execution_id = ExecutionId::new(format!("exec-{}", &exec_hash[..24]))
+        .expect("deterministic execution ID is valid");
+    let harness_id = HarnessId::new("pandora/builtin").expect("built-in harness ID is valid");
+    let gene_id = GeneId::new(tool_name)
+        .unwrap_or_else(|_| GeneId::new("builtin.write").expect("fallback gene ID is valid"));
+    let digest_hex = pandora_types::hash_artifact(format!("{tool_name}:{intent:?}").as_bytes());
+    let request_digest =
+        pandora_types::RequestDigest::new(digest_hex).expect("SHA-256 request digest is valid");
+    (execution_id, harness_id, gene_id, request_digest)
+}
+
 impl ExecutionController {
     pub fn new(workspace: WorkspaceRoot) -> Self {
         Self::with_policy(workspace, PolicyContext::read_only_workspace())
+    }
+
+    pub fn prepare_builtin_approval_summary(
+        &self,
+        session: &Session,
+        tool_name: &str,
+        intent: &TaskIntent,
+        reason: impl Into<String>,
+    ) -> RunSummary {
+        let reason = reason.into();
+        let (execution_id, selected_harness, selected_gene, request_digest) =
+            builtin_approval_identity(session, tool_name, intent);
+        RunSummary {
+            execution_id: execution_id.clone(),
+            selected_harness: selected_harness.clone(),
+            selected_gene: selected_gene.clone(),
+            status: RunStatus::ApprovalRequired {
+                reason: reason.clone(),
+            },
+            output: None,
+            receipts: Vec::new(),
+            events: vec![
+                self.event(
+                    EventType::EffectRequested,
+                    self.context(
+                        session,
+                        &execution_id,
+                        Some(selected_harness.clone()),
+                        Some(selected_gene.clone()),
+                        None,
+                    ),
+                    EventPayload::Effect {
+                        capability: "filesystem.write".to_owned(),
+                        request_digest,
+                    },
+                ),
+                self.event(
+                    EventType::ApprovalRequired,
+                    self.context(
+                        session,
+                        &execution_id,
+                        Some(selected_harness),
+                        Some(selected_gene),
+                        None,
+                    ),
+                    EventPayload::Policy { reason },
+                ),
+            ],
+        }
+    }
+
+    pub fn consume_builtin_approval(
+        &self,
+        store: &ApprovalStore,
+        approval_id: &str,
+        session: &Session,
+        tool_name: &str,
+        intent: &TaskIntent,
+        now: Timestamp,
+    ) -> Result<(), crate::approvals::ApprovalError> {
+        let (execution_id, _harness_id, gene_id, request_digest) =
+            builtin_approval_identity(session, tool_name, intent);
+        store
+            .consume_grant(
+                approval_id,
+                session.principal_id(),
+                session.id(),
+                &execution_id,
+                &gene_id,
+                &request_digest,
+                now,
+            )
+            .map(|_| ())
     }
 
     pub fn with_policy(workspace: WorkspaceRoot, policy: PolicyContext) -> Self {

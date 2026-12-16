@@ -2331,3 +2331,128 @@ fn lats_non_escalated_allow_and_require_confirm_defer_to_policy_context() {
         other => panic!("expected ApprovalRequired, got {other:?}"),
     }
 }
+
+#[test]
+fn builtin_write_tool_pauses_for_approval_and_consumes_on_resume() {
+    let fixture = Fixture::new();
+    let controller = ExecutionController::with_policy(
+        fixture.root.clone(),
+        PolicyContext::read_only_workspace(),
+    );
+    let session = fixture.session();
+    let now = Timestamp::from_unix_seconds(100);
+    let approval_store = ApprovalStore::open(fixture.path.join("approvals.db")).unwrap();
+
+    let call = ToolCall::new(
+        "call_mem_1",
+        "memory.write",
+        serde_json::json!({
+            "target": "user",
+            "content": "Prefers concise Banglish",
+            "mode": "replace"
+        }),
+    )
+    .unwrap();
+    let pause_provider = SequenceProvider::new(vec![ModelResponse::new(
+        "",
+        vec![call.clone()],
+        TokenUsage::new(4, 2),
+    )]);
+
+    let err = AgentLoop::new(4, 4)
+        .unwrap()
+        .run(
+            &pause_provider,
+            &controller,
+            session.clone(),
+            "Save user note",
+            now,
+        )
+        .unwrap_err();
+
+    let (history, run_summary) = match err {
+        AgentLoopError::ApprovalRequired { reason, summary } => {
+            assert!(reason.contains("memory.write") || reason.contains("MEMORY.md"));
+            let run = summary.runs().last().cloned().expect("run summary");
+            (summary.messages().to_vec(), run)
+        }
+        other => panic!("expected ApprovalRequired, got {other:?}"),
+    };
+    assert!(!fixture.path.join(".pandora/USER.md").exists());
+
+    let digest = run_summary
+        .events()
+        .iter()
+        .find_map(|e| match e.payload() {
+            pandora_types::EventPayload::Effect { request_digest, .. } => {
+                Some(request_digest.clone())
+            }
+            _ => None,
+        })
+        .expect("effect digest");
+
+    let req = crate::approvals::ApprovalRequest::new(
+        "appr-builtin-1",
+        session.id().clone(),
+        run_summary.execution_id().clone(),
+        session.principal_id().clone(),
+        run_summary.selected_gene().clone(),
+        digest,
+        "Save user note",
+        1,
+        Timestamp::from_unix_seconds(900),
+    )
+    .unwrap();
+    approval_store.create(req).unwrap();
+    approval_store
+        .resolve(
+            "appr-builtin-1",
+            session.principal_id(),
+            session.principal_id(),
+            true,
+            now,
+        )
+        .unwrap();
+
+    let resume_provider = SequenceProvider::new(vec![ModelResponse::new(
+        "Saved note.",
+        vec![],
+        TokenUsage::new(4, 2),
+    )]);
+    let resumed = AgentLoop::new(4, 4)
+        .unwrap()
+        .run_with_history_and_approval(
+            &resume_provider,
+            &controller,
+            history.clone(),
+            AgentApprovalContext::new(session.clone(), &approval_store, "appr-builtin-1", now),
+            "Save user note",
+        )
+        .unwrap();
+    assert_eq!(resumed.final_text(), "Saved note.");
+    assert_eq!(
+        fs::read_to_string(fixture.path.join(".pandora/USER.md")).unwrap(),
+        "Prefers concise Banglish"
+    );
+
+    // Replaying the same consumed approval_id must fail closed back at ApprovalRequired.
+    let replay_provider = SequenceProvider::new(vec![ModelResponse::new(
+        "",
+        vec![call],
+        TokenUsage::new(4, 2),
+    )]);
+    let replay_err = AgentLoop::new(4, 4)
+        .unwrap()
+        .run_with_history_and_approval(
+            &replay_provider,
+            &controller,
+            history,
+            AgentApprovalContext::new(session, &approval_store, "appr-builtin-1", now),
+            "Save user note",
+        )
+        .unwrap_err();
+    assert!(matches!(
+        replay_err,
+        AgentLoopError::ApprovalRequired { .. }
+    ));
+}

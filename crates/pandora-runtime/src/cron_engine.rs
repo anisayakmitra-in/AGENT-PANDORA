@@ -5,6 +5,15 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 pub const MAX_CRON_SCRATCHPAD_BYTES: usize = 4096;
+pub const MAX_CRON_EXEC_OUTPUT_BYTES: usize = 64 * 1024;
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct CronMonitorRunResult {
+    pub job: CronJob,
+    pub execution: CronExecutionResult,
+    pub changed: bool,
+    pub skipped_unchanged: bool,
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -719,6 +728,113 @@ impl CronEngine {
         }
         Ok(!unchanged)
     }
+
+    /// Executes `id_or_name`'s command in its workdir (or `default_workdir`), updates schedule
+    /// state, and when `monitor_mode` is enabled evaluates whether the output changed.
+    pub fn execute_command_and_update(
+        &self,
+        id_or_name: &str,
+        default_workdir: &Path,
+        now: i64,
+    ) -> Result<CronMonitorRunResult, CronError> {
+        let mut db = self.load()?;
+        let job = db
+            .jobs
+            .iter_mut()
+            .find(|j| j.id == id_or_name || j.name.eq_ignore_ascii_case(id_or_name))
+            .ok_or_else(|| CronError::JobNotFound(id_or_name.to_owned()))?;
+
+        let workdir = job.workdir.as_deref().unwrap_or(default_workdir);
+        let cmd_out = run_bounded_shell_command(&job.command, workdir);
+
+        let (sched, _, is_one_shot) = CronSchedule::parse(&job.schedule_expr, now)?;
+        job.last_run_at = Some(now);
+        job.runs_count = job.runs_count.saturating_add(1);
+        if is_one_shot {
+            job.status = CronJobStatus::Completed;
+            job.enabled = false;
+        } else if let Ok(Some(next)) = sched.compute_next_run(now) {
+            job.next_run_at = next;
+        }
+
+        let (success, output) = match cmd_out {
+            Ok((ok, text)) => (ok, text),
+            Err(err) => (false, err),
+        };
+        let digest = pandora_types::hash_artifact(output.as_bytes());
+        let skipped_unchanged =
+            job.monitor_mode && job.last_digest.as_deref() == Some(digest.as_str());
+        let changed = !skipped_unchanged;
+        if changed {
+            job.last_digest = Some(digest);
+        }
+
+        let updated_job = job.clone();
+        let execution = CronExecutionResult {
+            job_id: updated_job.id.clone(),
+            name: updated_job.name.clone(),
+            command: updated_job.command.clone(),
+            executed_at: now,
+            success,
+            output,
+        };
+        self.save(&db)?;
+        Ok(CronMonitorRunResult {
+            job: updated_job,
+            execution,
+            changed,
+            skipped_unchanged,
+        })
+    }
+
+    pub fn execute_due_with_monitor(
+        &self,
+        default_workdir: &Path,
+        now: i64,
+    ) -> Result<Vec<CronMonitorRunResult>, CronError> {
+        let due_ids: Vec<String> = self
+            .list_jobs()?
+            .into_iter()
+            .filter(|j| j.status == CronJobStatus::Active && j.enabled && j.next_run_at <= now)
+            .map(|j| j.id)
+            .collect();
+        let mut out = Vec::with_capacity(due_ids.len());
+        for id in due_ids {
+            out.push(self.execute_command_and_update(&id, default_workdir, now)?);
+        }
+        Ok(out)
+    }
+}
+
+fn run_bounded_shell_command(command: &str, workdir: &Path) -> Result<(bool, String), String> {
+    let mut cmd = if cfg!(windows) {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", command]);
+        c
+    } else {
+        let mut c = std::process::Command::new("sh");
+        c.args(["-c", command]);
+        c
+    };
+    let output = cmd
+        .current_dir(workdir)
+        .output()
+        .map_err(|e| format!("failed to execute cron command: {e}"))?;
+    let mut combined = String::from_utf8_lossy(&output.stdout).into_owned();
+    if !output.stderr.is_empty() {
+        if !combined.is_empty() && !combined.ends_with('\n') {
+            combined.push('\n');
+        }
+        combined.push_str(&String::from_utf8_lossy(&output.stderr));
+    }
+    if combined.len() > MAX_CRON_EXEC_OUTPUT_BYTES {
+        let mut end = MAX_CRON_EXEC_OUTPUT_BYTES;
+        while end > 0 && !combined.is_char_boundary(end) {
+            end -= 1;
+        }
+        combined.truncate(end);
+    }
+    Ok((output.status.success(), combined))
 }
 
 pub fn handle_cronjob_manage_action(
@@ -1010,6 +1126,33 @@ mod tests {
         assert!(engine.update_scratchpad(&job.id, Some(&too_big)).is_err());
         let updated = engine.update_scratchpad(&job.id, Some("last ok")).unwrap();
         assert_eq!(updated.scratchpad.as_deref(), Some("last ok"));
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn execute_command_and_update_skips_unchanged_monitor() {
+        let temp_dir = std::env::temp_dir().join(format!("pandora_cron_exec_{}", now_nanos()));
+        fs::create_dir_all(&temp_dir).unwrap();
+        let engine = CronEngine::open(temp_dir.join("jobs.json")).unwrap();
+        let job = engine
+            .add_job("EchoMon", "every 1m", "echo stable-state", None, None, 1000)
+            .unwrap();
+        engine.set_monitor_mode(&job.id, true).unwrap();
+
+        let r1 = engine
+            .execute_command_and_update(&job.id, &temp_dir, 1060)
+            .unwrap();
+        assert!(r1.execution.success);
+        assert!(r1.changed);
+        assert!(!r1.skipped_unchanged);
+
+        let r2 = engine
+            .execute_command_and_update(&job.id, &temp_dir, 1120)
+            .unwrap();
+        assert!(r2.execution.success);
+        assert!(!r2.changed);
+        assert!(r2.skipped_unchanged);
+
         let _ = fs::remove_dir_all(&temp_dir);
     }
 

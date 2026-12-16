@@ -1869,18 +1869,28 @@ impl AgentLoop {
         if let Some(action_desc) =
             crate::tool_dispatch::requires_write_approval(call.name(), call.arguments())
         {
-            let is_approved = approval.is_some_and(|a| {
-                a.store
-                    .inspect(a.id, session.principal_id())
-                    .is_ok_and(|pending| {
-                        pending.status_at(now) == crate::approvals::ApprovalStatus::Approved
-                    })
+            let intent = self
+                .tools
+                .prepare_invocation(call.name(), call.arguments())
+                .map(|inv| inv.task().clone())
+                .unwrap_or_else(|_| {
+                    TaskIntent::new(call.name())
+                        .unwrap_or_else(|_| TaskIntent::new("builtin.write").expect("valid"))
+                });
+            let reason = format!("approval required to {action_desc}");
+            let granted = approval.is_some_and(|a| {
+                controller
+                    .consume_builtin_approval(a.store, a.id, session, call.name(), &intent, now)
+                    .is_ok()
             });
-            if !is_approved {
-                convergence.record_failure(sig);
-                return Ok(ToolExecution::Output(format!(
-                    "approval required to {action_desc}: provide an approved grant"
-                )));
+            if !granted {
+                let summary = controller.prepare_builtin_approval_summary(
+                    session,
+                    call.name(),
+                    &intent,
+                    reason.clone(),
+                );
+                return Ok(ToolExecution::Approval { reason, summary });
             }
         }
 
