@@ -23,7 +23,15 @@ if ($baseUri.Scheme -ne "https" -or $baseUri.UserInfo -or $baseUri.Query -or $ba
     Fail "PANDORA_RELEASE_BASE_URL must use HTTPS without credentials or query parameters"
 }
 
-$architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+$architecture = if ([System.Environment]::Is64BitOperatingSystem) {
+    if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64" -or $env:PROCESSOR_ARCHITEW6432 -eq "ARM64") {
+        "Arm64"
+    } else {
+        "X64"
+    }
+} else {
+    "X86"
+}
 switch ($architecture) {
     "X64" { $artifact = "pandora-x86_64-pc-windows-msvc.exe" }
     default { Fail "unsupported Windows architecture: $architecture" }
