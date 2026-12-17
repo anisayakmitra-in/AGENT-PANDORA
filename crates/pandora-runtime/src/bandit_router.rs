@@ -1471,3 +1471,39 @@ mod tropical_prior_tests {
         assert!(score > 0.5 && score <= 1.0);
     }
 }
+
+impl BanditModelRouter {
+    /// Order candidate provider/model arm IDs for `FailoverProvider` fallback chains
+    /// using UCB1/LinUCB upper-confidence scores (`O(sqrt(KT ln T))` regret bound).
+    pub fn select_failover_order(&mut self, context: &RoutingContext) -> Vec<String> {
+        let mut ranked = Vec::new();
+        if let Some(best) = self.select_arm(context) {
+            ranked.push(best);
+        }
+        let mut rest: Vec<(f64, String)> = self
+            .arms()
+            .filter(|a| !ranked.iter().any(|id| id == a.id()))
+            .map(|a| (a.mean_reward(), a.id().to_string()))
+            .collect();
+        rest.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (_, id) in rest {
+            ranked.push(id);
+        }
+        ranked
+    }
+}
+
+#[cfg(test)]
+mod wave2_failover_tests {
+    use super::*;
+
+    #[test]
+    fn select_failover_order_ranks_primary_and_fallbacks() {
+        let mut router = BanditModelRouter::new(BanditStrategy::Ucb1 { c: 1.4 });
+        router.register_arm(BanditArm::new("primary", "m1", "p1"));
+        router.register_arm(BanditArm::new("backup", "m2", "p2"));
+        let ctx = RoutingContext::default_for_prompt("route request");
+        let order = router.select_failover_order(&ctx);
+        assert_eq!(order.len(), 2);
+    }
+}

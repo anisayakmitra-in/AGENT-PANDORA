@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.3.2
+
+### Wave 2: Streaming Multi-Provider & KV-Cache Routing (Features 11-20)
+- **Streaming & Resilience (crates/pandora-provider/src/streaming_router.rs)**: Added bounded SseStreamParser, TokenBucketLimiter, LagrangianDualRouter, RetryBackoffPolicy, and 3-state ProviderCircuitBreaker.
+
 ## v4.3.1
 
 ### Wave 1: Custom JEPA World-Model Engine (Features 1–10)

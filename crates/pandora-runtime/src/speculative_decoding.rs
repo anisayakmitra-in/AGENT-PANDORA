@@ -489,3 +489,44 @@ impl RadixKvCache {
         1.0 / (1.0 - eta)
     }
 }
+
+/// Routing decision for speculative draft-verify decoding vs direct target decoding.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpeculativeRouteDecision {
+    pub use_speculative: bool,
+    pub optimal_gamma: usize,
+    pub expected_speedup: f64,
+}
+
+impl SpeculativeEngine {
+    /// Decide whether draft-verify routing beats direct target decoding using
+    /// lossless acceptance (`min(1, p/q)`) and theoretical speedup `S(alpha, gamma, c)`.
+    pub fn route_draft_verify(
+        expected_acceptance: f64,
+        latency_ratio: f64,
+        max_gamma: usize,
+    ) -> SpeculativeRouteDecision {
+        let (optimal_gamma, expected_speedup) =
+            Self::optimal_draft_length(expected_acceptance, latency_ratio, max_gamma.max(1));
+        SpeculativeRouteDecision {
+            use_speculative: expected_speedup > 1.05 && optimal_gamma > 0,
+            optimal_gamma,
+            expected_speedup,
+        }
+    }
+}
+
+#[cfg(test)]
+mod wave2_speculative_route_tests {
+    use super::*;
+
+    #[test]
+    fn route_draft_verify_enables_speculative_when_speedup_exceeds_threshold() {
+        let fast = SpeculativeEngine::route_draft_verify(0.85, 0.15, 6);
+        assert!(fast.use_speculative);
+        assert!(fast.expected_speedup > 1.05);
+
+        let slow = SpeculativeEngine::route_draft_verify(0.20, 0.90, 6);
+        assert!(!slow.use_speculative);
+    }
+}

@@ -384,4 +384,41 @@ mod tests {
         assert!(raw_int_req.contains("POST /interactions"));
         assert!(raw_int_req.contains("[system]: Sys"));
     }
+
+    #[test]
+    fn live_stream_sequencer_enforces_monotonic_ordering() {
+        let mut seq = LiveStreamSequencer::new();
+        assert_eq!(seq.next_outbound_seq(), 1);
+        assert_eq!(seq.next_outbound_seq(), 2);
+        assert!(seq.verify_inbound_seq(1).is_ok());
+        assert!(seq.verify_inbound_seq(2).is_ok());
+        assert!(seq.verify_inbound_seq(2).is_err());
+        assert!(seq.verify_inbound_seq(1).is_err());
+    }
+}
+
+/// Monotonic sequence numbering for bidirectional WebSocket Live streams.
+#[derive(Clone, Debug, Default)]
+pub struct LiveStreamSequencer {
+    outbound_seq: u64,
+    last_inbound_seq: u64,
+}
+
+impl LiveStreamSequencer {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn next_outbound_seq(&mut self) -> u64 {
+        self.outbound_seq = self.outbound_seq.saturating_add(1);
+        self.outbound_seq
+    }
+
+    pub fn verify_inbound_seq(&mut self, seq: u64) -> Result<(), &'static str> {
+        if seq <= self.last_inbound_seq {
+            return Err("non-monotonic live stream sequence number");
+        }
+        self.last_inbound_seq = seq;
+        Ok(())
+    }
 }

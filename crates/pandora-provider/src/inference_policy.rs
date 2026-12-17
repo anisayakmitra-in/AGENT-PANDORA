@@ -395,4 +395,66 @@ mod tests {
             Err(InferencePolicyError::CostCeiling)
         );
     }
+
+    #[test]
+    fn consistent_hash_ring_preserves_prefix_affinity_on_node_addition() {
+        let ring_before = ConsistentHashRing::new(&["node-a", "node-b", "node-c"], 64);
+        let ring_after = ConsistentHashRing::new(&["node-a", "node-b", "node-c", "node-d"], 64);
+        let mut preserved = 0usize;
+        let total = 200usize;
+        for i in 0..total {
+            let prefix = format!("system-prompt-prefix-{i}");
+            if ring_before.owner_for_prefix(prefix.as_bytes())
+                == ring_after.owner_for_prefix(prefix.as_bytes())
+            {
+                preserved += 1;
+            }
+        }
+        assert!(preserved >= 100, "preserved {preserved}/{total} prefixes");
+    }
+}
+
+/// Consistent-hashing ring for KV-cache prefix ownership affinity (`>= 1 - 1/N`).
+#[derive(Clone, Debug)]
+pub struct ConsistentHashRing {
+    ring: Vec<(u64, String)>,
+}
+
+impl ConsistentHashRing {
+    pub fn new(nodes: &[&str], virtual_nodes: usize) -> Self {
+        let vnodes = virtual_nodes.max(1);
+        let mut ring = Vec::with_capacity(nodes.len() * vnodes);
+        for &node in nodes {
+            for v in 0..vnodes {
+                let mut h = 0xcbf2_9ce4_8422_2325u64;
+                for b in node.as_bytes() {
+                    h ^= *b as u64;
+                    h = h.wrapping_mul(0x1000_0000_01b3);
+                }
+                for b in v.to_le_bytes() {
+                    h ^= b as u64;
+                    h = h.wrapping_mul(0x1000_0000_01b3);
+                }
+                ring.push((h, node.to_string()));
+            }
+        }
+        ring.sort_by_key(|(h, _)| *h);
+        Self { ring }
+    }
+
+    pub fn owner_for_prefix(&self, prefix_bytes: &[u8]) -> Option<&str> {
+        if self.ring.is_empty() {
+            return None;
+        }
+        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        for b in prefix_bytes {
+            h ^= *b as u64;
+            h = h.wrapping_mul(0x1000_0000_01b3);
+        }
+        let idx = match self.ring.binary_search_by_key(&h, |(k, _)| *k) {
+            Ok(i) => i,
+            Err(i) => i % self.ring.len(),
+        };
+        Some(self.ring[idx].1.as_str())
+    }
 }

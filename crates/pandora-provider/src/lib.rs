@@ -6,6 +6,7 @@ pub mod google_adk_live;
 pub mod inference_policy;
 pub mod manifest;
 pub mod proxy;
+pub mod streaming_router;
 pub mod structured_output;
 
 pub use client::{
@@ -25,6 +26,11 @@ pub use inference_policy::{
 };
 pub use manifest::{ManifestError, ModelId, ProviderId, ProviderManifest, ProviderProtocol};
 pub use proxy::{build_proxy_from_spec, proxy_client_builder, resolve_proxy};
+pub use streaming_router::{
+    CircuitState, LagrangianDualRouter, MAX_SSE_FRAME_BYTES, ProviderArmStats,
+    ProviderCircuitBreaker, RetryBackoffPolicy, SseFrame, SseParseError, SseStreamParser,
+    TokenBucketLimiter,
+};
 pub use structured_output::{
     FallbackPolicy, RepairError, Repairer, SchemaError, StructuredOutputError,
     StructuredOutputErrorKind, ValidatedOutput, ValidationOutcome, parse_and_validate,

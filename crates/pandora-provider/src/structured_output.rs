@@ -354,4 +354,55 @@ mod tests {
             Err(RepairError::Unavailable)
         }
     }
+
+    #[test]
+    fn bounded_grammar_repairer_fixes_fenced_and_truncated_json() {
+        let repaired = BoundedGrammarRepairer::repair_raw("```json\n{\"ok\": true\n```", 3)
+            .expect("repairs fenced truncated JSON");
+        assert_eq!(repaired["ok"], Value::Bool(true));
+    }
+}
+
+/// Finite grammar-constrained JSON repairer (`<= 3` deterministic steps).
+#[derive(Clone, Debug, Default)]
+pub struct BoundedGrammarRepairer;
+
+impl BoundedGrammarRepairer {
+    pub fn repair_raw(raw: &str, max_steps: u8) -> Result<Value, RepairError> {
+        let steps = max_steps.min(3);
+        let mut candidate = raw.trim().to_string();
+        for step in 0..=steps {
+            if let Ok(val) = serde_json::from_str::<Value>(&candidate) {
+                return Ok(val);
+            }
+            match step {
+                0 => {
+                    candidate = candidate
+                        .trim()
+                        .trim_start_matches("```json")
+                        .trim_start_matches("```")
+                        .trim_end_matches("```")
+                        .trim()
+                        .to_string();
+                }
+                1 => {
+                    candidate = candidate.replace(",}", "}").replace(",]", "]");
+                }
+                2 => {
+                    let open_braces = candidate.matches('{').count();
+                    let close_braces = candidate.matches('}').count();
+                    for _ in close_braces..open_braces {
+                        candidate.push('}');
+                    }
+                    let open_brackets = candidate.matches('[').count();
+                    let close_brackets = candidate.matches(']').count();
+                    for _ in close_brackets..open_brackets {
+                        candidate.push(']');
+                    }
+                }
+                _ => break,
+            }
+        }
+        Err(RepairError::Unavailable)
+    }
 }
