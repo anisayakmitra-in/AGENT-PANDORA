@@ -1,9 +1,15 @@
 # Changelog
 
+## v4.3.9
+
+### Wave 9: Live Cockpit Web/PWA/TUI Observability & Approvals (Features 81-90)
+- **Cockpit Observability Mesh (crates/pandora-runtime/src/cockpit_observability_mesh.rs)**: Added BoundedSseRingBuffer, MobileApprovalItem, PairingReplayWindow, WebMcpBridgeScope, LiveJepaLatsTelemetry, should_render_tui_frame, OfflineApprovalDeduplicator, alidate_cockpit_bind, erify_unified_service_digest, and OtelSpanRecord.
+
 ## v4.3.8
 
 ### Wave 8: Multi-Agent Worktree Swarm & BFT Consensus (Features 71-80)
-- **Swarm & BFT Consensus (crates/pandora-runtime/src/swarm_consensus_mesh.rs)**: Added pbft_quorum_size, ViewChangeTracker, WorkStealingPool, 	ripartite_merge_lines, SubagentBudget, issue_peer_dispatch_receipt, coordinate_median_aggregate, eclaim_stale_kanban_locks, select_winning_mcts_branch, and SwarmStateCrdt.
+- **Swarm & BFT Consensus (crates/pandora-runtime/src/swarm_consensus_mesh.rs)**: Added pbft_quorum_size, ViewChangeTracker, WorkStealingPool, 	ripartite_merge_lines, SubagentBudget, issue_peer_dispatch_receipt, coordinate_median_aggregate, 
+eclaim_stale_kanban_locks, select_winning_mcts_branch, and SwarmStateCrdt.
 
 ## v4.3.7
 

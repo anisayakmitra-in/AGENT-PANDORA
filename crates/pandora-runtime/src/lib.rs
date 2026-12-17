@@ -23,6 +23,7 @@ pub mod causal_engine;
 pub mod causal_spacetime;
 pub mod ckks_fhe;
 pub mod cockpit;
+pub mod cockpit_observability_mesh;
 pub mod cockpit_web;
 pub mod coding_feedback;
 pub mod colab_bridge;

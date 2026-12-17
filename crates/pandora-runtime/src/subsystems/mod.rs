@@ -48,7 +48,7 @@ impl OlympusSystemOverview {
         let formal = FormalProofEngine::new().verify_centennial_suite(ProofDialect::Lean4);
 
         Self {
-            architecture_version: "4.3.8".to_string(),
+            architecture_version: "4.3.9".to_string(),
             codename: "THANATOS".to_string(),
             cognitive: cog.status(),
             governance: gov.status(),
