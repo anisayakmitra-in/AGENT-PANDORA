@@ -15,8 +15,8 @@ recommended install targets.
 
 The canonical published prerelease tags for this line are `v2.0.0-alpha.1`
 through `v2.0.0-alpha.6`, followed by `v2.0.0-beta.1` through `v2.0.0-beta.10`,
-and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, `v4.2.3`, `v4.2.4`, `v4.2.5`, `v4.2.6`, `v4.2.7`, `v4.2.9`, `v4.3.0`, `v4.3.1`, `v4.3.2`, `v4.3.3`, `v4.3.4`, `v4.3.5`, `v4.3.6`, and `v4.3.7`. The active release identity
-is `v4.3.7`.
+and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, `v4.2.3`, `v4.2.4`, `v4.2.5`, `v4.2.6`, `v4.2.7`, `v4.2.9`, `v4.3.0`, `v4.3.1`, `v4.3.2`, `v4.3.3`, `v4.3.4`, `v4.3.5`, `v4.3.6`, `v4.3.7`, and `v4.3.8`. The active release identity
+is `v4.3.8`.
 
 ## Source-bound release scope
 
@@ -33,6 +33,11 @@ Release-candidate and stable use the same `cli-only` boundary as alpha and beta.
 No release channel requires a platform signature: binaries are not
 Authenticode- or codesign-signed and are not notarized.
 
+
+## v4.3.8
+
+### Wave 8: Multi-Agent Worktree Swarm & BFT Consensus (Features 71-80)
+- **Swarm & BFT Consensus (swarm_consensus_mesh.rs)**: Implemented PBFT quorum & equivocation view-change, work-stealing pool, tripartite merge, subagent budget confinement, A2A dispatch receipt, coordinate-median aggregation, Kanban stale-lock reclaim, speculative MCTS winner selection, and CRDT join.
 
 ## v4.3.7
 

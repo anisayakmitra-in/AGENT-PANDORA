@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.3.8
+
+### Wave 8: Multi-Agent Worktree Swarm & BFT Consensus (Features 71-80)
+- **Swarm & BFT Consensus (crates/pandora-runtime/src/swarm_consensus_mesh.rs)**: Added pbft_quorum_size, ViewChangeTracker, WorkStealingPool, 	ripartite_merge_lines, SubagentBudget, issue_peer_dispatch_receipt, coordinate_median_aggregate, eclaim_stale_kanban_locks, select_winning_mcts_branch, and SwarmStateCrdt.
+
 ## v4.3.7
 
 ### Wave 7: Autonomous Cron/Daemon & Event Mesh (Features 61-70)

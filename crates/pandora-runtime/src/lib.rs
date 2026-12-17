@@ -192,6 +192,7 @@ pub mod subagent;
 pub mod subagent_store;
 pub mod subsystems;
 pub mod swarm_bft;
+pub mod swarm_consensus_mesh;
 pub mod swarm_crdt;
 pub mod swarm_mesh;
 pub mod swarm_mpc;
