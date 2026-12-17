@@ -164,6 +164,7 @@ pub mod replacement;
 pub mod research_artifact;
 pub mod rollout_reducer;
 pub mod run_loop;
+pub mod sandbox_worktree_bridge;
 pub mod secret_vault;
 pub mod self_healing;
 pub mod self_healing_kernel;

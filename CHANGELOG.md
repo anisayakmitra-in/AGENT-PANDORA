@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.3.4
+
+### Wave 4: OS Sandbox & Git Worktree Isolation (Features 31-40)
+- **OS Sandbox & Worktree Isolation (pandora-sandbox/src/os_isolation.rs, pandora-runtime/src/sandbox_worktree_bridge.rs)**: Added LandlockSeccompPolicy, WindowsJobConfinementPolicy, erify_root_containment, dirichlet_confinement_score, parent_fail_closed_gate, EphemeralEgressGate, DeterministicWorktreeSpec, WasmFuelBudget, RaiiTempScrubber, and ContainmentEvidenceReceipt.
+
 ## v4.3.3
 
 ### Wave 3: MCP Stdio/HTTP Isolation & Dynamic Tool Synthesis (Features 21-30)

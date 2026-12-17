@@ -48,6 +48,7 @@ pub mod detect;
 pub mod error;
 pub mod handle;
 pub mod job_object;
+pub mod os_isolation;
 pub mod outcome;
 pub mod profile;
 pub mod protocol;
@@ -61,6 +62,10 @@ pub use handle::{
 
 pub use job_object::{
     DEFAULT_ACTIVE_PROCESS_LIMIT, DEFAULT_JOB_MEMORY_LIMIT_BYTES, JobLimits, JobObject,
+};
+pub use os_isolation::{
+    EphemeralEgressGate, LandlockSeccompPolicy, WindowsJobConfinementPolicy,
+    dirichlet_confinement_score, parent_fail_closed_gate, verify_root_containment,
 };
 pub use outcome::{
     CONFINEMENT_OUTCOME_VERSION, ConfinementOutcome, ProofKind, RefusalReason, ReportedOutcome,
