@@ -152,6 +152,10 @@ mod tests {
             restricted_token: true,
             ..WindowsJobConfinementPolicy::default()
         };
-        assert!(verified.instantiate_job().is_ok());
+        if cfg!(windows) {
+            assert!(verified.instantiate_job().is_ok());
+        } else {
+            assert!(verified.instantiate_job().is_err());
+        }
     }
 }

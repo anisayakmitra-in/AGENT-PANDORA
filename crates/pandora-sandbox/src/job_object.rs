@@ -170,6 +170,13 @@ pub struct JobObject;
 
 #[cfg(not(windows))]
 impl JobObject {
+    pub fn create_with_limits(
+        _active_process_limit: u32,
+        _memory_limit_bytes: usize,
+    ) -> std::io::Result<Self> {
+        Self::create_confined()
+    }
+
     pub fn create_confined() -> std::io::Result<Self> {
         Err(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
