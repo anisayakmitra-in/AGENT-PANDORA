@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.3.11
+
+### Wave 10: Cryptographic Receipts, ZK Attestation & Release Closure (Features 91-100)
+- **Cryptographic Attestation Closure (crates/pandora-runtime/src/attestation_closure.rs)**: Added HashChainedAuditLedger, SignedEffectReceipt (Ed25519 offline verification), check_information_flow (Denning lattice), ttest_goldilocks_transition, erify_constitutional_permit, VaultAeadProfile, export_cosign_bundle, uild_merkle_root_and_proof / erify_merkle_inclusion, compute_execution_profile_digest, and erify_end_to_end_attestation.
+
 ## v4.3.9
 
 ### Wave 9: Live Cockpit Web/PWA/TUI Observability & Approvals (Features 81-90)

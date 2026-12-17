@@ -10,6 +10,7 @@ pub mod approvals;
 pub mod arch_simd;
 pub mod artifact_catalog;
 pub mod assurance_receipt;
+pub mod attestation_closure;
 pub mod autopilot;
 pub mod bandit_router;
 pub mod benamou_brenier;
