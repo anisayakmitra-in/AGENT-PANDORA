@@ -106,9 +106,21 @@ impl HttpSseTransportPolicy {
                 "read ceiling out of bounds",
             ));
         }
-        let is_loopback = url.starts_with("http://127.0.0.1")
-            || url.starts_with("http://localhost")
-            || url.starts_with("http://[::1]");
+        let rest_lo = url.strip_prefix("http://");
+        let is_loopback = rest_lo.is_some_and(|rest| {
+            let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+            if authority.contains('@') {
+                return false;
+            }
+            for host in ["127.0.0.1", "localhost", "[::1]"] {
+                if let Some(after) = authority.strip_prefix(host)
+                    && (after.is_empty() || after.starts_with(':'))
+                {
+                    return true;
+                }
+            }
+            false
+        });
         if url.starts_with("https://") {
             if self.require_bearer_for_remote && !has_bearer_token {
                 return Err(McpIsolationError::InsecureTransport(
@@ -309,6 +321,14 @@ impl McpResourceVirtualMount {
         path: &str,
         content: impl Into<String>,
     ) -> Result<String, McpIsolationError> {
+        if server_id.is_empty()
+            || server_id.contains(['/', '@', '?', '#', '\\', '\0'])
+            || server_id.contains("..")
+        {
+            return Err(McpIsolationError::PathTraversalRejected(
+                server_id.to_string(),
+            ));
+        }
         let uri = format!("mcp://{server_id}/{}", path.trim_start_matches('/'));
         Self::validate_uri(&uri)?;
         self.resources.insert(uri.clone(), content.into());
@@ -325,7 +345,13 @@ impl McpResourceVirtualMount {
     }
 
     fn validate_uri(uri: &str) -> Result<(), McpIsolationError> {
-        if !uri.starts_with("mcp://") || uri.contains("..") || uri.contains('\\') {
+        let lower = uri.to_ascii_lowercase();
+        if !uri.starts_with("mcp://")
+            || uri.contains("..")
+            || uri.contains('\\')
+            || uri.contains('\0')
+            || lower.contains("%2e")
+        {
             return Err(McpIsolationError::PathTraversalRejected(uri.to_string()));
         }
         Ok(())
@@ -430,6 +456,16 @@ mod tests {
         );
         assert!(
             policy
+                .validate_endpoint("http://localhost.evil.com/sse", false, 1024)
+                .is_err()
+        );
+        assert!(
+            policy
+                .validate_endpoint("http://localhost@evil.com/sse", false, 1024)
+                .is_err()
+        );
+        assert!(
+            policy
                 .validate_endpoint("https://mcp.example.com/sse", false, 1024)
                 .is_err()
         );
@@ -476,6 +512,8 @@ mod tests {
         assert_eq!(vfs.read(&uri).unwrap(), Some("hello"));
         assert!(vfs.write(&uri, "mut").is_err());
         assert!(vfs.read("mcp://docs/../etc/passwd").is_err());
+        assert!(vfs.read("mcp://docs/%2e%2e/etc/passwd").is_err());
+        assert!(vfs.mount_read_only("bad/id", "a", "b").is_err());
 
         let mut sem = PerServerSemaphore::new(1);
         assert_eq!(sem.try_acquire("s1").unwrap(), 1);

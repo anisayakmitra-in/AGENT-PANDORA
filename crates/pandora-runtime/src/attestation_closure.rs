@@ -181,9 +181,16 @@ pub struct CosignBundleExport {
 
 pub fn export_cosign_bundle(artifact_bytes: &[u8], signature_hex: &str) -> CosignBundleExport {
     let artifact_sha256 = sha256_hex(artifact_bytes);
-    let canonical_json = format!(
-        "{{\"mediaType\":\"application/vnd.dev.sigstore.bundle+json;version=0.2\",\"artifactSha256\":\"{artifact_sha256}\",\"signatureHex\":\"{signature_hex}\"}}"
-    );
+    let sanitized_sig: String = signature_hex
+        .chars()
+        .filter(|c| c.is_ascii_hexdigit())
+        .collect();
+    let canonical_json = serde_json::json!({
+        "mediaType": "application/vnd.dev.sigstore.bundle+json;version=0.2",
+        "artifactSha256": artifact_sha256,
+        "signatureHex": sanitized_sig,
+    })
+    .to_string();
     CosignBundleExport {
         artifact_sha256,
         media_type: "application/vnd.dev.sigstore.bundle+json;version=0.2",
@@ -260,7 +267,8 @@ pub fn verify_end_to_end_attestation(
     merkle_proof: &MerkleInclusionProof,
     zk_proof: &GoldilocksTransitionProof,
 ) -> bool {
-    receipt.verify_offline(verifying_key)
+    receipt.payload_digest == sha256_hex(leaf_payload)
+        && receipt.verify_offline(verifying_key)
         && verify_merkle_inclusion(leaf_payload, merkle_proof)
         && zk_proof.pre_state_commitment < GOLDILOCKS_PRIME
         && zk_proof.post_state_commitment < GOLDILOCKS_PRIME
@@ -314,9 +322,18 @@ mod tests {
         assert!(verify_end_to_end_attestation(
             &receipt, &vk, b"leaf-1", &proof, &zk
         ));
+        let unrelated_receipt = SignedEffectReceipt::sign(&sk, b"other-payload");
+        assert!(!verify_end_to_end_attestation(
+            &unrelated_receipt,
+            &vk,
+            b"leaf-1",
+            &proof,
+            &zk
+        ));
 
-        let bundle = export_cosign_bundle(b"binary", "deadbeef");
+        let bundle = export_cosign_bundle(b"binary", "deadbeef\"injected");
         assert!(bundle.canonical_json.contains("sigstore.bundle"));
+        assert!(!bundle.canonical_json.contains("injected"));
         let prof = compute_execution_profile_digest("4.3.11", "strict", true);
         assert_eq!(prof.len(), 64);
     }
