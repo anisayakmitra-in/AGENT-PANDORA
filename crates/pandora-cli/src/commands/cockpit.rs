@@ -547,16 +547,25 @@ pub(crate) fn web(args: &[String]) -> Result<CommandResult, CliError> {
         sse_tick_interval_ms: DEFAULT_SSE_TICK_MS,
     };
 
-    let mut server = CockpitWebServer::with_config(config, None).map_err(|e| {
+    let storage_opt = super::load_config_storage(&parsed).ok();
+    let approval_store = storage_opt
+        .as_ref()
+        .and_then(|s| pandora_runtime::ApprovalStore::open(s.data_dir().join("approvals.db")).ok())
+        .map(std::sync::Arc::new);
+
+    let mut server = CockpitWebServer::with_config(config, approval_store).map_err(|e| {
         CliError::execution(
             format!("failed to bind cockpit web server on {bind_addr}:{port}: {e}"),
             json!({"bind": bind_addr, "port": port}),
         )
     })?;
 
-    if let Ok(storage) = super::load_config_storage(&parsed) {
+    if let Some(storage) = storage_opt {
         let tpath = storage.data_dir().join("cockpit_telemetry.json");
-        server = server.with_telemetry_path(tpath);
+        server = server.with_telemetry_path(tpath).with_cron_monitor(
+            storage.data_dir().join("cron").join("jobs.json"),
+            storage.workspace_dir().to_path_buf(),
+        );
     }
 
     let bound_port = server.port();

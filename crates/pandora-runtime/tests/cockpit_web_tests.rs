@@ -33,7 +33,12 @@ impl Running {
             initial_layout: CockpitLayout::TwelvePanel,
             sse_tick_interval_ms: 100,
         };
-        let server = Arc::new(CockpitWebServer::with_config(config, None).expect("bind"));
+        let srv = CockpitWebServer::with_config(config, None).expect("bind");
+        Self::start_with_server(srv)
+    }
+
+    fn start_with_server(srv: CockpitWebServer) -> Self {
+        let server = Arc::new(srv);
         let port = server.port();
         let flag = server.shutdown_handle();
         let s_clone = Arc::clone(&server);
@@ -933,4 +938,54 @@ fn cockpit_web_serves_a2a_agent_card_and_handles_rpc() {
     let (html_status, html_body) = srv.request("GET", "/", "");
     assert_eq!(html_status, 200);
     assert!(html_body.contains("modelContext"));
+}
+
+#[test]
+fn cockpit_web_lists_pending_approvals_and_cron_jobs() {
+    let temp = std::env::temp_dir().join(format!("pandora_cockpit_appr_{}", std::process::id()));
+    std::fs::create_dir_all(&temp).unwrap();
+    let store = Arc::new(pandora_runtime::ApprovalStore::open(temp.join("approvals.db")).unwrap());
+    let principal = pandora_types::PrincipalId::new("op-1").unwrap();
+    let req = pandora_runtime::ApprovalRequest::new(
+        "appr-queue-1",
+        pandora_types::SessionId::new("sess-1").unwrap(),
+        pandora_types::ExecutionId::new("exec-1").unwrap(),
+        principal.clone(),
+        pandora_types::GeneId::new("memory.write").unwrap(),
+        pandora_types::RequestDigest::new(pandora_types::hash_artifact(b"test")).unwrap(),
+        "Update USER.md",
+        1,
+        pandora_types::Timestamp::from_unix_seconds(u64::MAX / 2),
+    )
+    .unwrap();
+    store.create(req).unwrap();
+
+    let cron_path = temp.join("jobs.json");
+    let cron = pandora_runtime::cron_engine::CronEngine::open(&cron_path).unwrap();
+    cron.add_job("MonJob", "every 5m", "echo ok", None, None, 1000)
+        .unwrap();
+
+    let controller = Arc::new(std::sync::Mutex::new(
+        pandora_runtime::cockpit::CockpitController::new(CockpitLayout::TwelvePanel),
+    ));
+    let srv_raw = CockpitWebServer::new(0, "127.0.0.1", controller, Some(store))
+        .unwrap()
+        .with_cron_monitor(cron_path, &temp);
+    let srv = Running::start_with_server(srv_raw);
+
+    let (st_a, body_a) = srv.request("GET", "/api/approvals?status=pending", "");
+    assert_eq!(st_a, 200);
+    let va: Value = serde_json::from_str(&body_a).unwrap();
+    assert_eq!(va["store_configured"], true);
+    assert_eq!(va["count"], 1);
+    assert_eq!(va["approvals"][0]["id"], "appr-queue-1");
+
+    let (st_c, body_c) = srv.request("GET", "/api/cron/jobs", "");
+    assert_eq!(st_c, 200);
+    let vc: Value = serde_json::from_str(&body_c).unwrap();
+    assert_eq!(vc["configured"], true);
+    assert_eq!(vc["count"], 1);
+    assert_eq!(vc["jobs"][0]["name"], "MonJob");
+
+    let _ = std::fs::remove_dir_all(&temp);
 }

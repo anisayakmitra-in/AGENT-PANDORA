@@ -287,10 +287,20 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
 
         async function approvePending() {
             triggerHaptic("tap");
+            let targetId = "appr-live";
+            try {
+                const listRes = await fetch("/api/approvals?status=pending");
+                if (listRes.ok) {
+                    const data = await listRes.json();
+                    if (Array.isArray(data.approvals) && data.approvals.length > 0) {
+                        targetId = data.approvals[0].id;
+                    }
+                }
+            } catch (_) {}
             await fetch("/api/action/approve", {
                 method: "POST",
                 headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({approval_id: "appr-live", allow: true, approver_id: "mobile-operator"})
+                body: JSON.stringify({approval_id: targetId, allow: true, approver_id: "mobile-operator"})
             });
         }
 
@@ -559,6 +569,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify(args || {})
                     })).json()
+                },
+                {
+                    name: "pandora_list_approvals",
+                    description: "List pending Pandora approvals awaiting operator decision",
+                    inputSchema: { type: "object", properties: { status: { type: "string" } } },
+                    execute: async (args) => (await fetch("/api/approvals?status=" + encodeURIComponent((args && args.status) || "pending"))).json()
                 },
                 {
                     name: "pandora_approve_proposal",

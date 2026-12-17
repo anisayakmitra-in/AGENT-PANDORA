@@ -694,6 +694,7 @@ pub struct CockpitWebServer {
     telemetry_ring: Arc<Mutex<TelemetryRingBuffer>>,
     push_subscriptions: Arc<Mutex<BTreeMap<String, PushSubscription>>>,
     recent_alerts: Arc<Mutex<Vec<PushNotificationPayload>>>,
+    cron_monitor: Option<Arc<(std::path::PathBuf, std::path::PathBuf)>>,
 }
 
 impl CockpitWebServer {
@@ -741,6 +742,7 @@ impl CockpitWebServer {
             telemetry_ring,
             push_subscriptions,
             recent_alerts,
+            cron_monitor: None,
         })
     }
 
@@ -753,6 +755,16 @@ impl CockpitWebServer {
         let mut server = Self::new(config.port, &config.bind_addr, controller, approval_store)?;
         server.config.sse_tick_interval_ms = config.sse_tick_interval_ms.max(50);
         Ok(server)
+    }
+
+    /// Attach a `CronEngine` (`jobs.json` + workspace directory) for background monitor-mode execution.
+    pub fn with_cron_monitor(
+        mut self,
+        storage_path: impl Into<std::path::PathBuf>,
+        workspace_dir: impl Into<std::path::PathBuf>,
+    ) -> Self {
+        self.cron_monitor = Some(Arc::new((storage_path.into(), workspace_dir.into())));
+        self
     }
 
     /// Return the bound socket address (useful when bound to port `0`).
@@ -988,6 +1000,8 @@ impl CockpitWebServer {
     /// Run the blocking accept loop until `shutdown()` is invoked.
     pub fn run(&self) -> IoResult<()> {
         let mut last_tick = std::time::Instant::now();
+        let mut last_cron_tick = std::time::Instant::now();
+        let cron_poll_duration = Duration::from_secs(5);
         const MAX_CONCURRENT_CONNECTIONS: usize = 64;
         struct ActiveConnGuard(Arc<std::sync::atomic::AtomicUsize>);
         impl Drop for ActiveConnGuard {
@@ -1024,6 +1038,7 @@ impl CockpitWebServer {
                     let telemetry_ring = Arc::clone(&self.telemetry_ring);
                     let push_subscriptions = Arc::clone(&self.push_subscriptions);
                     let recent_alerts = Arc::clone(&self.recent_alerts);
+                    let cron_monitor = self.cron_monitor.clone();
                     let local_port = self.local_addr.port();
                     thread::spawn(move || {
                         let _guard = conn_guard;
@@ -1039,6 +1054,7 @@ impl CockpitWebServer {
                             telemetry_ring,
                             push_subscriptions,
                             recent_alerts,
+                            cron_monitor,
                             local_port,
                         );
                     });
@@ -1068,6 +1084,33 @@ impl CockpitWebServer {
                     }),
                 );
                 last_tick = std::time::Instant::now();
+            }
+
+            if last_cron_tick.elapsed() >= cron_poll_duration {
+                if let Some(ref cm) = self.cron_monitor {
+                    let (ref jobs_path, ref workdir) = **cm;
+                    if let Ok(engine) = crate::cron_engine::CronEngine::open(jobs_path)
+                        && let Ok(results) = engine
+                            .execute_due_with_monitor(workdir, (current_epoch_ms() / 1000) as i64)
+                    {
+                        for res in results {
+                            if res.changed {
+                                let payload = json!({
+                                    "event": "cron_monitor",
+                                    "job_id": res.job.id,
+                                    "name": res.job.name,
+                                    "success": res.execution.success,
+                                    "changed": res.changed,
+                                    "output": res.execution.output,
+                                    "timestamp_ms": current_epoch_ms(),
+                                });
+                                Self::broadcast_sse(&self.sse_clients, "cron_monitor", &payload);
+                                Self::broadcast_ws(&self.ws_clients, &payload);
+                            }
+                        }
+                    }
+                }
+                last_cron_tick = std::time::Instant::now();
             }
         }
 

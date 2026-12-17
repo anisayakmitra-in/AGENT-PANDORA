@@ -13,6 +13,7 @@ pub(super) fn handle_connection(
     telemetry_ring: Arc<Mutex<TelemetryRingBuffer>>,
     push_subscriptions: Arc<Mutex<BTreeMap<String, PushSubscription>>>,
     recent_alerts: Arc<Mutex<Vec<PushNotificationPayload>>>,
+    cron_monitor: Option<Arc<(std::path::PathBuf, std::path::PathBuf)>>,
     local_port: u16,
 ) -> IoResult<()> {
     stream.set_nonblocking(false)?;
@@ -165,6 +166,87 @@ pub(super) fn handle_connection(
             stream.write_all(headers.as_bytes())?;
             stream.write_all(html_bytes)?;
             stream.flush()?;
+        }
+        ("GET", "/api/approvals") => {
+            let query = raw_path.split_once('?').map(|(_, q)| q).unwrap_or("");
+            let mut status_filter: Option<String> = None;
+            let mut principal_filter: Option<String> = None;
+            for pair in query.split('&').filter(|s| !s.is_empty()) {
+                if let Some((k, v)) = pair.split_once('=') {
+                    match k {
+                        "status" => status_filter = Some(v.to_string()),
+                        "principal" => principal_filter = Some(v.to_string()),
+                        _ => {}
+                    }
+                }
+            }
+            let now_ts = pandora_types::Timestamp::from_unix_seconds(current_epoch_ms() / 1000);
+            let (store_configured, items) = if let Some(ref store) = approval_store {
+                let raw = if let Some(ref p_str) = principal_filter
+                    && let Ok(principal) = pandora_types::PrincipalId::new(p_str.as_str())
+                {
+                    store.list(&principal).unwrap_or_default()
+                } else {
+                    store.list_all(50).unwrap_or_default()
+                };
+                let mapped: Vec<Value> = raw
+                    .into_iter()
+                    .filter_map(|a| {
+                        let st = a.status_at(now_ts).as_str().to_string();
+                        if let Some(ref wanted) = status_filter
+                            && &st != wanted
+                        {
+                            return None;
+                        }
+                        Some(json!({
+                            "id": a.id(),
+                            "session_id": a.session_id().as_str(),
+                            "execution_id": a.execution_id().as_str(),
+                            "principal_id": a.principal_id().as_str(),
+                            "gene_id": a.gene_id().as_str(),
+                            "request_summary": a.request_summary(),
+                            "status": st,
+                            "expires_at": a.expires_at().as_unix_seconds(),
+                            "created_at": a.created_at().as_unix_seconds(),
+                        }))
+                    })
+                    .collect();
+                (true, mapped)
+            } else {
+                (false, Vec::new())
+            };
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({
+                    "approvals": items,
+                    "count": items.len(),
+                    "store_configured": store_configured,
+                }),
+                local_port,
+            )?;
+        }
+        ("GET", "/api/cron/jobs") => {
+            let (configured, jobs) = if let Some(ref cm) = cron_monitor {
+                let jobs = crate::cron_engine::CronEngine::open(&cm.0)
+                    .and_then(|e| e.list_jobs())
+                    .unwrap_or_default();
+                (true, jobs)
+            } else {
+                (false, Vec::new())
+            };
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({
+                    "jobs": jobs,
+                    "count": jobs.len(),
+                    "configured": configured,
+                }),
+                local_port,
+            )?;
         }
         ("GET", "/api/snapshot") | ("GET", "/api/status") => {
             let snap_val = CockpitWebServer::current_snapshot_json(&controller);

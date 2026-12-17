@@ -328,6 +328,29 @@ impl ApprovalStore {
         .collect()
     }
 
+    pub fn list_all(&self, limit: usize) -> Result<Vec<PendingApproval>, ApprovalError> {
+        let bounded = limit.clamp(1, 100) as i64;
+        let connection = self.lock()?;
+        let mut statement = connection
+            .prepare(
+                "SELECT id, session_id, execution_id, principal_id, gene_id,
+                        request_digest, request_summary, policy_version, expires_at,
+                        status, approver_id, created_at
+                 FROM approvals
+                 ORDER BY created_at DESC, id ASC
+                 LIMIT ?1",
+            )
+            .map_err(|_| ApprovalError::Database)?;
+        let rows = statement
+            .query_map(params![bounded], decode_row)
+            .map_err(|_| ApprovalError::Database)?;
+        rows.map(|row| {
+            row.map_err(|_| ApprovalError::Database)
+                .and_then(decode_raw)
+        })
+        .collect()
+    }
+
     pub fn resolve(
         &self,
         id: &str,
