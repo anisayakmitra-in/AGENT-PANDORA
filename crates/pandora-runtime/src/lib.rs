@@ -95,6 +95,7 @@ pub mod jump_diffusion;
 pub mod kanban_engine;
 pub mod koopman_operator;
 pub mod kzg_commitment;
+pub mod latent_memory_mesh;
 pub mod lats_engine;
 pub mod lattice_iop;
 pub mod lattice_zk_snark;
