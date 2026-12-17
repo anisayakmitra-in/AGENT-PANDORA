@@ -830,7 +830,7 @@ dependencies = [
 
 [[package]]
 name = "pandora-harnesses"
-version = "4.2.9"
+version = "4.3.11"
 dependencies = [
  "pandora-types",
  "serde",
@@ -840,7 +840,7 @@ dependencies = [
 
 [[package]]
 name = "pandora-provider"
-version = "4.2.9"
+version = "4.3.11"
 dependencies = [
  "pandora-types",
  "reqwest",
@@ -851,7 +851,7 @@ dependencies = [
 
 [[package]]
 name = "pandora-runtime"
-version = "4.2.9"
+version = "4.3.11"
 dependencies = [
  "argon2",
  "atomic-write-file",
@@ -877,7 +877,7 @@ dependencies = [
 
 [[package]]
 name = "pandora-sandbox"
-version = "4.2.9"
+version = "4.3.11"
 dependencies = [
  "serde",
  "serde_json",
@@ -886,7 +886,7 @@ dependencies = [
 
 [[package]]
 name = "pandora-types"
-version = "4.2.9"
+version = "4.3.11"
 dependencies = [
  "semver",
  "serde",
