@@ -180,7 +180,8 @@ fn test_cockpit_web_benchmark_and_swarm_endpoints() {
         .expect("read benchmark response");
     assert!(
         response_bench.contains("200 OK"),
-        "benchmark endpoint response: {response_bench}"
+        "benchmark endpoint did not return 200 OK (len={})",
+        response_bench.len()
     );
     assert!(response_bench.contains("theorem_57_pareto_optimality_verified"));
 
@@ -198,7 +199,8 @@ fn test_cockpit_web_benchmark_and_swarm_endpoints() {
         .expect("read swarm response");
     assert!(
         response_swarm.contains("200 OK"),
-        "swarm endpoint response: {response_swarm}"
+        "swarm endpoint did not return 200 OK (len={})",
+        response_swarm.len()
     );
     assert!(response_swarm.contains("task-autonomous-heal-01"));
 

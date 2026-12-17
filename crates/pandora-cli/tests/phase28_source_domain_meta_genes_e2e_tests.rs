@@ -213,7 +213,8 @@ fn test_cockpit_web_harness_tiers_endpoint() {
 
     assert!(
         response.contains("200 OK"),
-        "tiers endpoint response: {response}"
+        "tiers endpoint did not return 200 OK (len={})",
+        response.len()
     );
     assert!(response.contains("\"total_tiers\":3"));
     assert!(response.contains("\"total_registered_genes\":70"));
