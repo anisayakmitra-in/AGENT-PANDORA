@@ -15,8 +15,8 @@ recommended install targets.
 
 The canonical published prerelease tags for this line are `v2.0.0-alpha.1`
 through `v2.0.0-alpha.6`, followed by `v2.0.0-beta.1` through `v2.0.0-beta.10`,
-and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, `v4.2.3`, `v4.2.4`, `v4.2.5`, `v4.2.6`, `v4.2.7`, `v4.2.9`, and `v4.3.0`. The active release identity
-is `v4.3.0`.
+and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, `v4.2.3`, `v4.2.4`, `v4.2.5`, `v4.2.6`, `v4.2.7`, `v4.2.9`, `v4.3.0`, and `v4.3.1`. The active release identity
+is `v4.3.1`.
 
 ## Source-bound release scope
 
@@ -33,6 +33,12 @@ Release-candidate and stable use the same `cli-only` boundary as alpha and beta.
 No release channel requires a platform signature: binaries are not
 Authenticode- or codesign-signed and are not notarized.
 
+
+## v4.3.1
+
+### Wave 1: Custom JEPA World-Model Engine
+- **Pure-Rust JEPA Engine (`jepa_world_model.rs`)**: Added Context/EMA-Target encoders, Action-Conditioned Predictor, H-JEPA slow predictor (`K=4`), VICReg anti-collapse loss, and Welford z-score surprise gating.
+- **Runtime Integration**: Wired JEPA into `LatsEngine::score_candidates_with_jepa`, `SinglePassLogitEngine::score_with_surprise`, `AgentLoop::with_jepa_world_model`, and `CockpitSnapshot::with_jepa_metrics`.
 
 ## v4.3.0
 

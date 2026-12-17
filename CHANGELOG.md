@@ -1,5 +1,14 @@
 # Changelog
 
+## v4.3.1
+
+### Wave 1: Custom JEPA World-Model Engine (Features 1–10)
+- **Pure-Rust JEPA World Model (`crates/pandora-runtime/src/jepa_world_model.rs`)**:
+  - Added `#![forbid(unsafe_code)]` 2-layer MLP Context Encoder (`LayerNorm + SiLU`, analytic backpropagation, AdamW + L2 gradient clipping), Polyak EMA Target Encoder, Action-Conditioned Latent Predictor, and H-JEPA slow predictor (`slow_stride = 4`).
+  - Added VICReg anti-collapse loss (invariance + variance hinge + off-diagonal covariance) and Welford running z-score epistemic surprise gate.
+- **Runtime, Planning & Telemetry Integration**:
+  - Wired `LatsEngine::score_candidates_with_jepa` for zero-cost latent rollout scoring, `SinglePassLogitEngine::score_with_surprise` for surprise-modulated softmax temperature, `AgentLoop::with_jepa_world_model` for online transition training, and `CockpitSnapshot` (`jepa_surprise`, `jepa_vicreg_loss`, `with_jepa_metrics`).
+
 ## v4.3.0
 
 ### Provider Consolidation, Security Hardening & Hermes-Inspired Capabilities
