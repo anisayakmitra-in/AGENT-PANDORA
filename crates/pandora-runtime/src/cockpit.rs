@@ -233,6 +233,10 @@ pub struct CockpitSnapshot {
     pub panels: Vec<PanelStatus>,
     pub timestamp_ms: u64,
     pub snapshot_digest: String,
+    #[serde(default)]
+    pub jepa_surprise: Option<f32>,
+    #[serde(default)]
+    pub jepa_vicreg_loss: Option<f32>,
 }
 
 impl CockpitSnapshot {
@@ -240,6 +244,13 @@ impl CockpitSnapshot {
     pub fn verify_digest(&self) -> bool {
         let expected = compute_snapshot_digest(&self.layout, &self.panels, self.timestamp_ms);
         self.snapshot_digest == expected
+    }
+
+    /// Attach JEPA world-model telemetry metrics to this snapshot.
+    pub fn with_jepa_metrics(mut self, report: &crate::jepa_world_model::JepaStepReport) -> Self {
+        self.jepa_surprise = Some(report.surprise_zscore);
+        self.jepa_vicreg_loss = Some(report.vicreg_loss);
+        self
     }
 }
 
@@ -332,6 +343,8 @@ impl CockpitController {
             panels,
             timestamp_ms,
             snapshot_digest: digest,
+            jepa_surprise: None,
+            jepa_vicreg_loss: None,
         }
     }
 
@@ -2003,5 +2016,23 @@ mod tests {
                 .map(String::as_str),
             Some("true")
         );
+    }
+
+    #[test]
+    fn cockpit_snapshot_attaches_jepa_metrics_and_preserves_digest() {
+        let controller = CockpitController::new(CockpitLayout::TwelvePanel);
+        let mut wm = crate::jepa_world_model::JepaWorldModel::default();
+        let obs_t = crate::jepa_world_model::JepaWorldModel::encode_observation("step 1");
+        let act_t =
+            crate::jepa_world_model::JepaWorldModel::encode_action("workspace.read", &[1u8; 32]);
+        let obs_next = crate::jepa_world_model::JepaWorldModel::encode_observation("ok");
+        let report = wm.observe_transition_and_train(&obs_t, &act_t, &obs_next);
+
+        let snap = controller
+            .capture_snapshot(12345)
+            .with_jepa_metrics(&report);
+        assert!(snap.verify_digest());
+        assert_eq!(snap.jepa_surprise, Some(report.surprise_zscore));
+        assert_eq!(snap.jepa_vicreg_loss, Some(report.vicreg_loss));
     }
 }

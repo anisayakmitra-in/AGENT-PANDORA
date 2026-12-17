@@ -718,6 +718,8 @@ pub struct AgentLoop {
     context: ContextEngine,
     lats_config: Option<LatsLoopConfig>,
     telemetry_path: Option<std::path::PathBuf>,
+    jepa_world_model:
+        Option<std::sync::Arc<std::sync::Mutex<crate::jepa_world_model::JepaWorldModel>>>,
 }
 
 impl AgentLoop {
@@ -736,7 +738,38 @@ impl AgentLoop {
             context: ContextEngine::new(),
             lats_config: None,
             telemetry_path: None,
+            jepa_world_model: None,
         })
+    }
+
+    pub fn with_jepa_world_model(
+        mut self,
+        world_model: std::sync::Arc<std::sync::Mutex<crate::jepa_world_model::JepaWorldModel>>,
+    ) -> Self {
+        self.jepa_world_model = Some(world_model);
+        self
+    }
+
+    pub fn jepa_world_model(
+        &self,
+    ) -> Option<&std::sync::Arc<std::sync::Mutex<crate::jepa_world_model::JepaWorldModel>>> {
+        self.jepa_world_model.as_ref()
+    }
+
+    fn record_jepa_transition(&self, prev_obs_text: &str, tool_name: &str, result_text: &str) {
+        let Some(wm_lock) = self.jepa_world_model.as_ref() else {
+            return;
+        };
+        if let Ok(mut wm) = wm_lock.lock() {
+            use sha2::{Digest, Sha256};
+            let obs_t = crate::jepa_world_model::JepaWorldModel::encode_observation(prev_obs_text);
+            let mut hasher = Sha256::new();
+            hasher.update(tool_name.as_bytes());
+            let digest: [u8; 32] = hasher.finalize().into();
+            let act_t = crate::jepa_world_model::JepaWorldModel::encode_action(tool_name, &digest);
+            let obs_next = crate::jepa_world_model::JepaWorldModel::encode_observation(result_text);
+            let _ = wm.observe_transition_and_train(&obs_t, &act_t, &obs_next);
+        }
     }
 
     pub fn with_lats(mut self, config: LatsLoopConfig) -> Self {
@@ -1134,6 +1167,11 @@ impl AgentLoop {
                         } else if is_ver && !failed {
                             verified_after_modification = true;
                         }
+                        self.record_jepa_transition(
+                            &format!("turn:{}:tool:{}", turns, call.name()),
+                            call.name(),
+                            &result,
+                        );
                         messages.push(untrusted_tool_result(
                             call.id(),
                             Some(call.name()),
@@ -1756,6 +1794,11 @@ impl AgentLoop {
                         } else if is_ver && !failed {
                             verified_after_modification = true;
                         }
+                        self.record_jepa_transition(
+                            &format!("turn:{}:tool:{}", turns, call.name()),
+                            call.name(),
+                            &result,
+                        );
                         messages.push(untrusted_tool_result(
                             call.id(),
                             Some(call.name()),
@@ -3099,5 +3142,21 @@ mod m3_agent_telemetry_tests {
             assert!(outcome.martingale_summary.is_finite());
             assert_ne!(outcome.martingale_summary.verdict, "rollback_regression");
         }
+    }
+
+    #[test]
+    fn agent_loop_with_jepa_world_model_trains_online_on_transitions() {
+        let wm = std::sync::Arc::new(std::sync::Mutex::new(
+            crate::jepa_world_model::JepaWorldModel::default(),
+        ));
+        let loop_engine = AgentLoop::new(4, 8)
+            .unwrap()
+            .with_jepa_world_model(std::sync::Arc::clone(&wm));
+        assert!(loop_engine.jepa_world_model().is_some());
+        loop_engine.record_jepa_transition("turn:1:tool:workspace.read", "workspace.read", "ok");
+        let guard = wm.lock().unwrap();
+        let report = guard.last_report().expect("JEPA step report recorded");
+        assert!(report.raw_surprise.is_finite());
+        assert!(report.vicreg_loss.is_finite());
     }
 }

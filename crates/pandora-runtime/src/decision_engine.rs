@@ -2382,6 +2382,23 @@ impl SinglePassLogitEngine {
 
         self.score_candidates(candidates, &logits, None)
     }
+
+    /// Score candidates with JEPA surprise-modulated softmax temperature:
+    /// `T = T_0 * (1 + 0.25 * max(0, surprise_zscore))`.
+    pub fn score_with_surprise<T: DecisionChoice>(
+        &self,
+        candidates: &[T],
+        raw_logits: &[f64],
+        surprise_zscore: f64,
+    ) -> Result<DecisionVerdict<T>, DecisionError> {
+        let z = if surprise_zscore.is_finite() {
+            surprise_zscore.max(0.0)
+        } else {
+            0.0
+        };
+        let temp = self.default_temperature * (1.0 + 0.25 * z);
+        self.score_candidates(candidates, raw_logits, Some(temp))
+    }
 }
 
 #[cfg(test)]
@@ -2775,5 +2792,39 @@ mod tests {
             sym_calibrated.sha256_digest,
             sym_calibrated.compute_digest()
         );
+    }
+
+    #[test]
+    fn surprise_zscore_raises_entropy_and_flattens_confidence() {
+        let engine = SinglePassLogitEngine::new();
+        let candidates = vec![
+            ToolSafetyChoice::Allow,
+            ToolSafetyChoice::RequireConfirm,
+            ToolSafetyChoice::Reject,
+        ];
+        let logits = vec![2.5, 0.5, -1.0];
+        let calm = engine
+            .score_with_surprise(&candidates, &logits, 0.0)
+            .unwrap();
+        let surprised = engine
+            .score_with_surprise(&candidates, &logits, 4.0)
+            .unwrap();
+        let shannon = |verdict: &DecisionVerdict<ToolSafetyChoice>| -> f64 {
+            verdict
+                .distribution
+                .candidates
+                .iter()
+                .map(|c| {
+                    if c.probability > 0.0 {
+                        -c.probability * c.probability.ln()
+                    } else {
+                        0.0
+                    }
+                })
+                .sum()
+        };
+        assert!(surprised.distribution.temperature > calm.distribution.temperature);
+        assert!(shannon(&surprised) > shannon(&calm));
+        assert!(surprised.confidence < calm.confidence);
     }
 }

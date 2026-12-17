@@ -89,6 +89,7 @@ pub mod identity;
 pub mod indistinguishability_obfuscation;
 pub mod inference_infra;
 pub mod information_geometry;
+pub mod jepa_world_model;
 pub mod job_store;
 pub mod jump_diffusion;
 pub mod kanban_engine;

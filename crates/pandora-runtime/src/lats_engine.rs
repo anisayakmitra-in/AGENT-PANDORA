@@ -785,6 +785,29 @@ impl LatsEngine {
             _marker: std::marker::PhantomData,
         })
     }
+
+    /// Zero-cost JEPA latent rollout scoring for candidate actions.
+    /// Returns a stability score in `(0.0, 1.0]` per candidate: `1.0 / (1.0 + cum_drift)`.
+    pub fn score_candidates_with_jepa(
+        &self,
+        world_model: &crate::jepa_world_model::JepaWorldModel,
+        obs: &[f32; crate::jepa_world_model::JEPA_OBS_DIM],
+        candidate_actions: &[[f32; crate::jepa_world_model::JEPA_ACTION_DIM]],
+        horizon: usize,
+    ) -> Vec<f64> {
+        if horizon == 0 {
+            return vec![1.0; candidate_actions.len()];
+        }
+        candidate_actions
+            .iter()
+            .map(|action| {
+                let rollout_actions = vec![*action; horizon];
+                let traj = world_model.imagine_rollout(obs, &rollout_actions);
+                let final_drift = traj.last().map(|(_, d)| *d as f64).unwrap_or(0.0);
+                (1.0 / (1.0 + final_drift.max(0.0))).clamp(0.0, 1.0)
+            })
+            .collect()
+    }
 }
 
 /// 4-bit uniform quantization key for 7D [`crate::decision_engine::DecisionFeatures`] ($L_\infty$ error $\le 1/30$).
@@ -1307,5 +1330,19 @@ mod tests {
             )
             .expect("search_with_tropical_prompt succeeds");
         assert_eq!(res_prompt.best_action, Some(0));
+    }
+
+    #[test]
+    fn jepa_latent_rollout_scores_candidates_within_unit_interval() {
+        let engine = engine();
+        let wm = crate::jepa_world_model::JepaWorldModel::default();
+        let obs = crate::jepa_world_model::JepaWorldModel::encode_observation("workspace clean");
+        let actions = vec![
+            crate::jepa_world_model::JepaWorldModel::encode_action("workspace.read", &[1u8; 32]),
+            crate::jepa_world_model::JepaWorldModel::encode_action("workspace.patch", &[2u8; 32]),
+        ];
+        let scores = engine.score_candidates_with_jepa(&wm, &obs, &actions, 3);
+        assert_eq!(scores.len(), 2);
+        assert!(scores.iter().all(|&s| s > 0.0 && s <= 1.0 && s.is_finite()));
     }
 }
