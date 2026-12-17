@@ -178,6 +178,7 @@ pub mod shadow_council;
 pub mod sheaf_context;
 pub mod simplicial_homology;
 pub mod skill_engine;
+pub mod skill_evolution;
 pub mod society_engine;
 pub mod spectral_topology;
 pub mod speculative_decoding;

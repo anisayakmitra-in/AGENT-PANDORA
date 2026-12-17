@@ -321,7 +321,7 @@ fn test_subsystems_cockpit_web_routes_and_olympus_overview() {
     // 6. Olympus Overview
     let (code, overview) = query_http(port, "/api/olympus/overview");
     assert_eq!(code, 200);
-    assert_eq!(overview["architecture_version"], "4.3.4");
+    assert_eq!(overview["architecture_version"], "4.3.5");
     assert_eq!(overview["total_theorems_enforced"], 334);
     assert_eq!(overview["codename"], "THANATOS");
     assert_eq!(overview["cognitive"]["status"], "ready");

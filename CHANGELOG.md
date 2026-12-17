@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.3.5
+
+### Wave 5: Self-Improving Skill & Prompt Evolution (Features 41-50)
+- **Skill & Prompt Evolution (crates/pandora-runtime/src/skill_evolution.rs)**: Added GepaParetoFrontier, JEPA surprise mutation prioritization, TripartiteActors non-reflexive gating, ayesian_beta_lcb_95 canary gate, SkillAdmissionLint, ReflexionLessonStore deduplication, is_holdout_case, VersionedCanaryPointer::rollback_o1, shadow_council_permits_promotion, and EvolutionLineageDag.
+
 ## v4.3.4
 
 ### Wave 4: OS Sandbox & Git Worktree Isolation (Features 31-40)
