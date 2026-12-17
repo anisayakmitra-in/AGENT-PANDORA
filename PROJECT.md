@@ -1,4 +1,4 @@
-# Project: AGENT-PANDORA (v4.3.2 Release: THANATOS - Full 120-Phase Centennial Singularity, Theorems 1–334)
+# Project: AGENT-PANDORA (v4.3.3 Release: THANATOS - Full 120-Phase Centennial Singularity, Theorems 1–334)
 
 ## Architecture
 AGENT-PANDORA is an autonomous software engineering agent across 7 workspace crates:

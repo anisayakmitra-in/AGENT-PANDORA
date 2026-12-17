@@ -344,7 +344,7 @@ fn test_phase94_95_96_cockpit_web_rest_endpoints() {
     // 4. Cockpit Overview & Centennial Suite (262 Theorems)
     let (code, val) = query_http(port, "/api/cockpit/overview");
     assert_eq!(code, 200);
-    assert_eq!(val["architecture_version"], "4.3.2");
+    assert_eq!(val["architecture_version"], "4.3.3");
     assert_eq!(val["codename"], "THANATOS");
     assert_eq!(val["total_theorems_enforced"], 334);
     assert_eq!(val["formal_verification"]["all_proofs_valid"], true);
@@ -390,7 +390,7 @@ fn test_phase94_95_96_subsystem_status_and_olympus_overview() {
     use pandora_runtime::subsystems::OlympusSystemOverview;
 
     let overview = OlympusSystemOverview::inspect();
-    assert_eq!(overview.architecture_version, "4.3.2");
+    assert_eq!(overview.architecture_version, "4.3.3");
     assert_eq!(overview.codename, "THANATOS");
     assert_eq!(overview.total_theorems_enforced, 334);
 

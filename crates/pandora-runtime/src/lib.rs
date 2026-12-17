@@ -106,6 +106,7 @@ pub mod martingale_gate;
 pub mod mckean_vlasov_jump;
 pub mod mcp;
 pub mod mcp_catalog;
+pub mod mcp_isolation;
 pub mod mean_field_control;
 pub mod mean_field_game;
 pub mod mean_field_master;

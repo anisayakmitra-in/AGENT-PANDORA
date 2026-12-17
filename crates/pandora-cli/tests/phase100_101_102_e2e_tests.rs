@@ -354,7 +354,7 @@ fn test_cockpit_web_phase100_101_102_endpoints_and_overview() {
     // 4. Test /api/cockpit/overview
     let (status, overview_json) = query_http(port, "/api/cockpit/overview");
     assert_eq!(status, 200);
-    assert_eq!(overview_json["architecture_version"], "4.3.2");
+    assert_eq!(overview_json["architecture_version"], "4.3.3");
     assert_eq!(overview_json["total_theorems_enforced"], 334);
 
     shutdown_handle.store(true, Ordering::SeqCst);
@@ -413,6 +413,6 @@ fn test_subsystems_v424_and_governance() {
     assert!(cog_status.theorems_enforced.contains(&280));
 
     let overview = OlympusSystemOverview::inspect();
-    assert_eq!(overview.architecture_version, "4.3.2");
+    assert_eq!(overview.architecture_version, "4.3.3");
     assert_eq!(overview.total_theorems_enforced, 334);
 }

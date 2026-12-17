@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.3.3
+
+### Wave 3: MCP Stdio/HTTP Isolation & Dynamic Tool Synthesis (Features 21-30)
+- **MCP Isolation & Synthesis (crates/pandora-runtime/src/mcp_isolation.rs)**: Added StdioSpawnSpec fail-closed confinement verifier, HttpSseTransportPolicy, DynamicToolSynthesizer (JSON Schema Draft-2020 subset), AffineMcpCapability, erify_catalog_pin, IdempotentToolDedupCache, sanitize_untrusted_mcp_payload, McpResourceVirtualMount (mcp://), PerServerSemaphore, and ind_mcp_effect_receipt.
+
 ## v4.3.2
 
 ### Wave 2: Streaming Multi-Provider & KV-Cache Routing (Features 11-20)
