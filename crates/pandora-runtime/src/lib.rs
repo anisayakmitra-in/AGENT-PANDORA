@@ -39,6 +39,7 @@ pub mod context_vfs;
 pub mod contractive_mdp;
 pub mod cron_engine;
 pub mod curator;
+pub mod daemon_event_mesh;
 pub mod decision_engine;
 pub mod device_trust;
 pub mod differential_privacy;

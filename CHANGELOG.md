@@ -1,9 +1,15 @@
 # Changelog
 
+## v4.3.7
+
+### Wave 7: Autonomous Cron/Daemon & Event Mesh (Features 61-70)
+- **Daemon & Event Mesh (crates/pandora-runtime/src/daemon_event_mesh.rs)**: Added poisson_jitter_ms, monitor_digest_changed, write_bounded_scratchpad, DeadLetterQueue, BoundedEventMesh, IdempotentRpcLedger, GracefulDrainCoordinator, WorkerHeartbeatLease, TriggerDebouncer, and issue_cron_receipt.
+
 ## v4.3.6
 
 ### Wave 6: Hierarchical FTS5 + HNSW + JEPA Latent Memory (Features 51-60)
-- **Hierarchical Latent Memory (crates/pandora-runtime/src/latent_memory_mesh.rs)**: Added L0-L4 MemoryTier promotion gating, eciprocal_rank_fusion (RRF_K=60), cluster_jepa_episodes, QuantizedLatentVec (Int8), PVHN v1 atomic persistence with SHA-256 trailer, scrub_pii_for_memory, SequentialPrivacyLedger, compact_preserving_pairs, evict_with_temporal_decay, and MemoryAuditTrail.
+- **Hierarchical Latent Memory (crates/pandora-runtime/src/latent_memory_mesh.rs)**: Added L0-L4 MemoryTier promotion gating, 
+eciprocal_rank_fusion (RRF_K=60), cluster_jepa_episodes, QuantizedLatentVec (Int8), PVHN v1 atomic persistence with SHA-256 trailer, scrub_pii_for_memory, SequentialPrivacyLedger, compact_preserving_pairs, evict_with_temporal_decay, and MemoryAuditTrail.
 
 ## v4.3.5
 
