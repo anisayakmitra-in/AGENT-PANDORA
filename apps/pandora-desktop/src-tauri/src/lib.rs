@@ -265,6 +265,61 @@ fn read_workspace_file(rel_path: String, state: State<'_, DesktopState>) -> Resu
 }
 
 #[tauri::command]
+fn write_workspace_file(
+    rel_path: String,
+    content: String,
+    state: State<'_, DesktopState>,
+) -> Result<String, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let target = resolve_contained_path(&root, &rel_path)?;
+    if !target.is_file() {
+        return Err("target is not an existing file".to_string());
+    }
+    fs::write(&target, content.as_bytes()).map_err(|e| format!("failed to write file: {e}"))?;
+    Ok(format!("Saved {rel_path} ({} bytes)", content.len()))
+}
+
+#[tauri::command]
+async fn run_workspace_command(
+    command: String,
+    state: State<'_, DesktopState>,
+) -> Result<String, String> {
+    let trimmed = command.trim().to_string();
+    if trimmed.is_empty() || trimmed.len() > 2048 {
+        return Err("command must be 1..=2048 characters".to_string());
+    }
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let out = if cfg!(windows) {
+            std::process::Command::new("powershell")
+                .args(["-NoProfile", "-Command", &trimmed])
+                .current_dir(&root)
+                .output()
+        } else {
+            std::process::Command::new("sh")
+                .args(["-c", &trimmed])
+                .current_dir(&root)
+                .output()
+        }
+        .map_err(|e| format!("failed to run command: {e}"))?;
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let code = out.status.code().unwrap_or(-1);
+        Ok(format!("[exit {code}]\n{stdout}{stderr}"))
+    })
+    .await
+    .map_err(|e| format!("command join error: {e}"))?
+}
+
+#[tauri::command]
 fn configure_provider(
     protocol: String,
     model_id: String,
@@ -460,6 +515,8 @@ pub fn run() {
             set_workspace_root,
             list_workspace_entries,
             read_workspace_file,
+            write_workspace_file,
+            run_workspace_command,
             configure_provider,
             send_chat_message,
             clear_chat_history,

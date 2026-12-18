@@ -44,10 +44,65 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+function renderSafeContent(container, text) {
+  const parts = String(text).split(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g);
+  for (let i = 0; i < parts.length; i += 3) {
+    const prose = parts[i];
+    if (prose && prose.trim()) {
+      const p = document.createElement("p");
+      p.textContent = prose.trim();
+      container.appendChild(p);
+    }
+    if (i + 2 < parts.length) {
+      const lang = parts[i + 1] || "code";
+      const code = parts[i + 2] || "";
+      const card = document.createElement("div");
+      card.className = "code-card";
+      const head = document.createElement("div");
+      head.className = "code-card-head";
+      const lbl = document.createElement("span");
+      lbl.textContent = lang;
+      const copyBtn = document.createElement("button");
+      copyBtn.className = "code-copy-btn";
+      copyBtn.type = "button";
+      copyBtn.textContent = "Copy";
+      copyBtn.onclick = () => {
+        navigator.clipboard?.writeText(code);
+        copyBtn.textContent = "Copied";
+        setTimeout(() => { copyBtn.textContent = "Copy"; }, 1200);
+      };
+      head.appendChild(lbl);
+      head.appendChild(copyBtn);
+      const pre = document.createElement("pre");
+      pre.textContent = code.trimEnd();
+      card.appendChild(head);
+      card.appendChild(pre);
+      container.appendChild(card);
+    }
+  }
+}
+
+function makeSvgIcon(pathD, extraClass) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", `m3-icon-sm ${extraClass}`);
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", pathD);
+  svg.appendChild(p);
+  return svg;
+}
+
+function formatBytes(bytes) {
+  if (!bytes) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}
+
 function renderState(state) {
   document.getElementById("ws-path-input").value = state.workspace_root || "";
   document.getElementById("active-provider-pill").textContent =
-    `${state.provider.protocol} / ${state.provider.model_id}`;
+    `${state.provider.protocol} • ${state.provider.model_id}`;
 
   const snap = state.cockpit;
   document.getElementById("m-panels").textContent = snap.panel_count ?? "—";
@@ -86,7 +141,8 @@ function renderState(state) {
         box.appendChild(meta);
       }
       const body = document.createElement("div");
-      body.textContent = turn.content;
+      body.className = "chat-body";
+      renderSafeContent(body, turn.content);
       box.appendChild(body);
       thread.appendChild(box);
     });
@@ -111,18 +167,34 @@ async function loadExplorer(relPath) {
     listEl.innerHTML = "";
     entries.forEach((entry) => {
       const btn = document.createElement("button");
-      btn.className = "file-row";
+      btn.className = `file-row${entry.rel_path === selectedFileRel ? " selected" : ""}`;
       btn.type = "button";
-      btn.textContent = `${entry.is_dir ? "[DIR] " : ""}${entry.name}`;
+      const icon = entry.is_dir
+        ? makeSvgIcon("M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z", "ico-dir")
+        : makeSvgIcon("M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z", "ico-file");
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "file-name";
+      nameSpan.textContent = entry.name;
+      btn.appendChild(icon);
+      btn.appendChild(nameSpan);
+      if (!entry.is_dir) {
+        const sizeSpan = document.createElement("span");
+        sizeSpan.className = "file-size";
+        sizeSpan.textContent = formatBytes(entry.size_bytes);
+        btn.appendChild(sizeSpan);
+      }
       btn.onclick = async () => {
         if (entry.is_dir) {
           await loadExplorer(entry.rel_path);
         } else {
           selectedFileRel = entry.rel_path;
+          document.querySelectorAll(".file-row").forEach((r) => r.classList.remove("selected"));
+          btn.classList.add("selected");
           document.getElementById("preview-filename").textContent = entry.rel_path;
           document.getElementById("ask-file-btn").disabled = false;
+          document.getElementById("save-file-btn").disabled = false;
           const content = await invoke("read_workspace_file", { relPath: entry.rel_path });
-          document.getElementById("file-preview").textContent = content;
+          document.getElementById("file-preview").value = content;
         }
       };
       listEl.appendChild(btn);
@@ -145,13 +217,21 @@ async function sendChat() {
   try {
     const nextState = await invoke("send_chat_message", { prompt });
     renderState(nextState);
-    statusLine.textContent = "In-process AgentLoop + JEPA World Model + Workspace Tools";
+    statusLine.textContent = "Zero telemetry • Local-first execution";
   } catch (err) {
     statusLine.textContent = `Error: ${err}`;
   } finally {
     btn.disabled = false;
   }
 }
+
+document.querySelectorAll(".prompt-chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    const input = document.getElementById("chat-input");
+    input.value = chip.dataset.prompt || "";
+    sendChat();
+  });
+});
 
 document.getElementById("send-chat-btn").addEventListener("click", sendChat);
 document.getElementById("chat-input").addEventListener("keydown", (e) => {
@@ -164,7 +244,7 @@ document.getElementById("chat-input").addEventListener("keydown", (e) => {
 document.getElementById("clear-chat-btn").addEventListener("click", async () => {
   if (!invoke) return;
   await invoke("clear_chat_history");
-  document.getElementById("chat-thread").innerHTML = "";
+  location.reload();
 });
 
 document.getElementById("ws-set-btn").addEventListener("click", async () => {
@@ -191,6 +271,44 @@ document.getElementById("ask-file-btn").addEventListener("click", () => {
   const input = document.getElementById("chat-input");
   input.value = `Inspect \`${selectedFileRel}\` in the workspace and explain what it does and any improvements.`;
   input.focus();
+});
+
+document.getElementById("save-file-btn").addEventListener("click", async () => {
+  if (!invoke || !selectedFileRel) return;
+  const content = document.getElementById("file-preview").value;
+  const out = document.getElementById("term-output");
+  try {
+    out.textContent = await invoke("write_workspace_file", { relPath: selectedFileRel, content });
+  } catch (err) {
+    out.textContent = `Save error: ${err}`;
+  }
+});
+
+document.getElementById("term-run-btn").addEventListener("click", async () => {
+  if (!invoke) return;
+  const cmd = document.getElementById("term-cmd-input").value.trim();
+  if (!cmd) return;
+  const out = document.getElementById("term-output");
+  out.textContent = `Running: ${cmd}…`;
+  try {
+    out.textContent = await invoke("run_workspace_command", { command: cmd });
+  } catch (err) {
+    out.textContent = `Error: ${err}`;
+  }
+});
+
+document.getElementById("theme-select").addEventListener("change", (e) => {
+  document.body.setAttribute("data-theme", e.target.value);
+});
+
+document.getElementById("export-chat-btn").addEventListener("click", async () => {
+  if (!invoke) return;
+  const st = await invoke("get_app_state");
+  const md = (st.chat_history || [])
+    .map((t) => `### ${t.role === "user" ? "User" : "Pandora"}\n\n${t.content}\n`)
+    .join("\n---\n\n");
+  navigator.clipboard?.writeText(md || "# Empty Chat");
+  document.getElementById("chat-status-line").textContent = "Chat transcript copied as Markdown.";
 });
 
 document.getElementById("refresh-snapshot-btn").addEventListener("click", loadState);
@@ -224,7 +342,7 @@ document.getElementById("save-provider-btn").addEventListener("click", async () 
       baseUrl: document.getElementById("p-url").value,
       apiKey: document.getElementById("p-key").value,
     });
-    document.getElementById("active-provider-pill").textContent = `${info.protocol} / ${info.model_id}`;
+    document.getElementById("active-provider-pill").textContent = `${info.protocol} • ${info.model_id}`;
     status.textContent = "Provider configured in local memory.";
   } catch (err) {
     status.textContent = `Error: ${err}`;

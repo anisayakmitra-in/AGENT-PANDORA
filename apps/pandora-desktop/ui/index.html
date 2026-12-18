@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AGENT-PANDORA — Embedded Desktop IDE &amp; Chat</title>
+    <title>AGENT-PANDORA — Studio</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -17,8 +17,8 @@
             </svg>
           </div>
           <div>
-            <h1>PANDORA</h1>
-            <span id="version-badge" class="m3-subtitle">v4.3.11 Embedded</span>
+            <h1>Pandora</h1>
+            <span id="version-badge" class="m3-subtitle">v4.3.11 Studio</span>
           </div>
         </div>
 
@@ -29,7 +29,7 @@
           </button>
           <button id="nav-explorer" class="m3-nav-item" role="tab" aria-selected="false" aria-controls="tab-explorer" data-tab="explorer">
             <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
-            <span>Workspace Files</span>
+            <span>Workspace</span>
           </button>
           <button id="nav-cockpit" class="m3-nav-item" role="tab" aria-selected="false" aria-controls="tab-cockpit" data-tab="cockpit">
             <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
@@ -37,7 +37,7 @@
           </button>
           <button id="nav-provider" class="m3-nav-item" role="tab" aria-selected="false" aria-controls="tab-provider" data-tab="provider">
             <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
-            <span>Model &amp; Provider</span>
+            <span>Models</span>
           </button>
           <button id="nav-legal" class="m3-nav-item" role="tab" aria-selected="false" aria-controls="tab-legal" data-tab="legal">
             <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm-1.06 13.54L7.4 12l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41-5.64 5.66z"/></svg>
@@ -45,84 +45,105 @@
           </button>
         </nav>
 
-        <div class="m3-card m3-status-card" aria-live="polite">
+        <div class="m3-status-pill" aria-live="polite">
           <div class="status-row">
             <span id="status-dot" class="dot online" aria-hidden="true"></span>
-            <span id="status-label">Embedded Runtime Ready</span>
+            <span id="status-label">Local Runtime Active</span>
           </div>
-          <div class="m3-mini-meta">
-            <span id="active-provider-pill" class="m3-chip-muted">ollama / qwen2.5-coder:7b</span>
-          </div>
+          <span id="active-provider-pill" class="m3-chip-muted">ollama • qwen2.5-coder:7b</span>
         </div>
       </aside>
 
       <main id="main-content" class="m3-main" tabindex="-1">
-        <div class="ws-topbar">
-          <label for="ws-path-input" class="m3-label">Workspace</label>
-          <input id="ws-path-input" class="m3-input-inline" type="text" placeholder="Path to your project folder…" />
-          <button id="ws-set-btn" class="m3-btn m3-btn-tonal" type="button">Open Folder</button>
-        </div>
+        <header class="glass-header">
+          <div class="ws-pill-wrap">
+            <svg class="m3-icon-sm muted-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
+            <label for="ws-path-input" class="sr-only">Workspace Path</label>
+            <input id="ws-path-input" class="ws-path-input" type="text" placeholder="Workspace folder path…" />
+            <button id="ws-set-btn" class="m3-btn-chip" type="button">Set</button>
+          </div>
+          <div class="header-actions">
+            <select id="theme-select" class="m3-btn-chip" aria-label="Theme">
+              <option value="aurora">Aurora Glass</option>
+              <option value="oled">Midnight OLED</option>
+              <option value="light">Light Glass</option>
+            </select>
+            <button id="export-chat-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Export MD</button>
+            <button id="clear-chat-btn" class="m3-btn m3-btn-outlined m3-btn-sm" type="button">New Chat</button>
+          </div>
+        </header>
 
         <!-- TAB 1: AGENT CHAT -->
         <section id="tab-chat" class="tab active" role="tabpanel" aria-labelledby="nav-chat">
-          <header class="m3-appbar">
-            <div>
-              <h2>Embedded Pandora Agent</h2>
-              <p id="chat-status-line" class="m3-overline">In-process AgentLoop + JEPA World Model + Workspace Tools</p>
-            </div>
-            <button id="clear-chat-btn" class="m3-btn m3-btn-outlined" type="button">New Chat</button>
-          </header>
-
           <div id="chat-thread" class="chat-thread" aria-live="polite">
-            <div class="m3-card m3-outlined chat-welcome">
-              <h3>Ready inside your workspace</h3>
-              <p>Ask Pandora to inspect files, explain architecture, or solve coding tasks using the embedded Rust runtime. Configure <strong>Ollama (Local)</strong> or <strong>Gemini / OpenAI / Anthropic</strong> in <em>Model &amp; Provider</em>.</p>
+            <div class="chat-hero">
+              <div class="hero-glow" aria-hidden="true">
+                <svg class="hero-icon" viewBox="0 0 24 24"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V13H5V6.3l7-3.11v9.8z"/></svg>
+              </div>
+              <h2>What should we build today?</h2>
+              <p>Embedded Rust <code>AgentLoop</code> + <code>JEPA</code> world model running locally in your workspace.</p>
+              <div class="prompt-chips">
+                <button class="prompt-chip" type="button" data-prompt="Summarize the architecture of this workspace">Summarize architecture</button>
+                <button class="prompt-chip" type="button" data-prompt="List the main files and modules in this project">List main modules</button>
+                <button class="prompt-chip" type="button" data-prompt="Check Cargo.toml or package.json and explain dependencies">Inspect dependencies</button>
+                <button class="prompt-chip" type="button" data-prompt="Audit recent code for potential bugs or edge cases">Audit for bugs</button>
+              </div>
             </div>
           </div>
 
-          <div class="chat-composer m3-card">
-            <label for="chat-input" class="sr-only">Message Pandora</label>
-            <textarea id="chat-input" class="m3-textfield" rows="3" placeholder="Ask Pandora about your workspace… (Enter to send, Shift+Enter for newline)"></textarea>
-            <div class="composer-actions">
-              <span class="hint">Zero telemetry • Local-first execution</span>
-              <button id="send-chat-btn" class="m3-btn m3-btn-filled" type="button">
-                <svg class="m3-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
-                <span>Send</span>
-              </button>
+          <div class="composer-dock">
+            <div class="composer-glass">
+              <label for="chat-input" class="sr-only">Message Pandora</label>
+              <textarea id="chat-input" rows="2" placeholder="Ask Pandora anything about your codebase… (Enter to send)"></textarea>
+              <div class="composer-footer">
+                <span id="chat-status-line" class="hint">Zero telemetry • Local-first execution</span>
+                <button id="send-chat-btn" class="m3-btn m3-btn-filled" type="button">
+                  <svg class="m3-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+                  <span>Send</span>
+                </button>
+              </div>
             </div>
           </div>
         </section>
 
         <!-- TAB 2: WORKSPACE EXPLORER -->
         <section id="tab-explorer" class="tab" role="tabpanel" aria-labelledby="nav-explorer" hidden>
-          <header class="m3-appbar">
+          <div class="section-head">
             <div>
               <h2>Workspace Explorer</h2>
               <p id="explorer-cwd" class="m3-overline">/</p>
             </div>
-            <button id="explorer-up-btn" class="m3-btn m3-btn-tonal" type="button">Up Directory</button>
-          </header>
+            <button id="explorer-up-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Up Level</button>
+          </div>
           <div class="explorer-split">
             <div id="file-list" class="m3-card file-list" role="list"></div>
             <div class="m3-card file-preview-card">
               <div class="preview-header">
-                <strong id="preview-filename">Select a file to inspect</strong>
-                <button id="ask-file-btn" class="m3-btn m3-btn-filled" type="button" disabled>Ask Pandora</button>
+                <strong id="preview-filename">Select a file to inspect or edit</strong>
+                <div class="header-actions">
+                  <button id="save-file-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button" disabled>Save File</button>
+                  <button id="ask-file-btn" class="m3-btn m3-btn-filled m3-btn-sm" type="button" disabled>Ask Pandora</button>
+                </div>
               </div>
-              <pre id="file-preview" class="m3-terminal"></pre>
+              <textarea id="file-preview" class="m3-terminal m3-editor" spellcheck="false" placeholder="Select a file from the left tree…"></textarea>
+              <div class="terminal-bar">
+                <input id="term-cmd-input" class="m3-input-inline" type="text" placeholder="Run command in workspace (e.g. git status, cargo test)…" />
+                <button id="term-run-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Run</button>
+              </div>
+              <pre id="term-output" class="m3-terminal m3-term-mini">Terminal ready.</pre>
             </div>
           </div>
         </section>
 
         <!-- TAB 3: MISSION CONTROL -->
         <section id="tab-cockpit" class="tab" role="tabpanel" aria-labelledby="nav-cockpit" hidden>
-          <header class="m3-appbar">
+          <div class="section-head">
             <div>
-              <h2>Mission Control (12-Panel + JEPA)</h2>
-              <p class="m3-overline">Live In-Process Telemetry from Embedded Runtime</p>
+              <h2>Mission Control</h2>
+              <p class="m3-overline">12-Panel Runtime Telemetry &amp; JEPA World Model</p>
             </div>
-            <button id="refresh-snapshot-btn" class="m3-btn m3-btn-tonal" type="button">Refresh</button>
-          </header>
+            <button id="refresh-snapshot-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Refresh</button>
+          </div>
           <div class="m3-kpi-grid">
             <div class="m3-card m3-kpi"><span>Panels</span><strong id="m-panels">—</strong></div>
             <div class="m3-card m3-kpi"><span>Healthy</span><strong id="m-healthy">—</strong></div>
@@ -134,12 +155,12 @@
 
         <!-- TAB 4: PROVIDER SETUP -->
         <section id="tab-provider" class="tab" role="tabpanel" aria-labelledby="nav-provider" hidden>
-          <header class="m3-appbar">
+          <div class="section-head">
             <div>
-              <h2>Model &amp; Provider Configuration</h2>
+              <h2>Model &amp; Provider</h2>
               <p class="m3-overline">Keys stay in local memory only — never logged or uploaded</p>
             </div>
-          </header>
+          </div>
           <div class="m3-card m3-form">
             <label class="m3-label" for="p-proto">Provider Protocol</label>
             <select id="p-proto" class="m3-textfield">
@@ -167,12 +188,12 @@
 
         <!-- TAB 5: PRIVACY & LEGAL -->
         <section id="tab-legal" class="tab" role="tabpanel" aria-labelledby="nav-legal" hidden>
-          <header class="m3-appbar">
+          <div class="section-head">
             <div>
-              <h2>Privacy, Legal &amp; Local Data Control</h2>
+              <h2>Privacy &amp; Legal</h2>
               <p class="m3-overline">Zero Telemetry • Zero Tracking Cookies • Local-First</p>
             </div>
-          </header>
+          </div>
           <div class="m3-legal-grid">
             <article class="m3-card">
               <h3>Privacy &amp; Zero-Telemetry Policy</h3>
