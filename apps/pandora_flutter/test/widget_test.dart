@@ -25,16 +25,21 @@ class _FakeCockpitRepo extends CockpitRepository {
           title: 'JEPA World Model',
           health: 'Healthy',
         ),
+        CockpitPanel(
+          kind: 'FactoryContainment',
+          title: 'Factory Containment',
+          health: 'Healthy',
+        ),
       ],
     );
   }
 }
 
 void main() {
-  testWidgets('renders Cockpit KPIs, navigates to Privacy, and confirms purge', (
+  testWidgets('renders KPIs, filters panels, navigates tabs, and confirms purge', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1024, 768);
+    tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
 
@@ -47,20 +52,35 @@ void main() {
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.text('12/12'), findsOneWidget);
     expect(find.text('0.425'), findsOneWidget);
+    expect(find.text('JEPA World Model'), findsOneWidget);
+    expect(find.text('Factory Containment'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('panel_search_field')),
+      'Factory',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('JEPA World Model'), findsNothing);
+    expect(find.text('Factory Containment'), findsOneWidget);
+
+    await tester.tap(find.text('JEPA'));
+    await tester.pumpAndSettle();
+    expect(find.text('JEPA Latent World Model'), findsOneWidget);
+
+    await tester.tap(find.text('Factory'));
+    await tester.pumpAndSettle();
+    expect(find.text('Software Factory Pipeline'), findsOneWidget);
 
     await tester.tap(find.text('Privacy'));
     await tester.pumpAndSettle();
-
     await tester.tap(find.byKey(const ValueKey('purge_button')));
     await tester.pumpAndSettle();
-
     await tester.tap(find.byKey(const ValueKey('confirm_purge_button')));
     await tester.pumpAndSettle();
-
     expect(find.byKey(const ValueKey('purged_notice')), findsOneWidget);
   });
 
-  testWidgets('renders Bengali localization and NavigationBar on narrow screens', (
+  testWidgets('toggles EN/BN locale live and uses NavigationBar on mobile', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(400, 800);
@@ -70,12 +90,14 @@ void main() {
     final vm = MissionControlViewModel(repository: _FakeCockpitRepo());
     await vm.refresh();
 
-    await tester.pumpWidget(
-      PandoraCockpitApp(viewModel: vm, locale: const Locale('bn')),
-    );
+    await tester.pumpWidget(PandoraCockpitApp(viewModel: vm));
     await tester.pumpAndSettle();
 
     expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('Pandora Cockpit'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('locale_toggle')));
+    await tester.pumpAndSettle();
     expect(find.text('প্যান্ডোরা ককপিট'), findsOneWidget);
   });
 }

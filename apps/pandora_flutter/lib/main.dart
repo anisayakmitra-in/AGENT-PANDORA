@@ -37,24 +37,29 @@ class _PandoraCockpitAppState extends State<PandoraCockpitApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp.router(
-      routerConfig: _router,
-      locale: widget.locale,
-      onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      supportedLocales: const [
-        Locale('en'),
-        Locale('bn'),
-      ],
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        colorSchemeSeed: const Color(0xFF38BDF8),
-        scaffoldBackgroundColor: const Color(0xFF0B0F17),
-      ),
+    return ListenableBuilder(
+      listenable: widget.viewModel,
+      builder: (context, _) {
+        return MaterialApp.router(
+          routerConfig: _router,
+          locale: widget.viewModel.locale ?? widget.locale,
+          onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: const [
+            Locale('en'),
+            Locale('bn'),
+          ],
+          theme: ThemeData(
+            useMaterial3: true,
+            brightness: Brightness.dark,
+            colorSchemeSeed: const Color(0xFF38BDF8),
+            scaffoldBackgroundColor: const Color(0xFF0B0F17),
+          ),
+        );
+      },
     );
   }
 }

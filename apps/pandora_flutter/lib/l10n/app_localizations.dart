@@ -149,6 +149,18 @@ abstract class AppLocalizations {
   /// **'VICReg Loss'**
   String get kpiVicregLossTitle;
 
+  /// No description provided for @kpiContainmentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Root Guard'**
+  String get kpiContainmentTitle;
+
+  /// No description provided for @kpiContainmentValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified'**
+  String get kpiContainmentValue;
+
   /// No description provided for @offlineBanner.
   ///
   /// In en, this message translates to:
@@ -160,6 +172,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Retry'**
   String get retryAction;
+
+  /// No description provided for @searchPanelsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search panels...'**
+  String get searchPanelsHint;
+
+  /// No description provided for @filterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get filterAll;
+
+  /// No description provided for @filterHealthy.
+  ///
+  /// In en, this message translates to:
+  /// **'Healthy'**
+  String get filterHealthy;
+
+  /// No description provided for @jepaSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'JEPA Latent World Model'**
+  String get jepaSectionTitle;
+
+  /// No description provided for @jepaSectionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Real-time prediction surprise and VICReg regularization telemetry from local loopback.'**
+  String get jepaSectionSubtitle;
+
+  /// No description provided for @factorySectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Software Factory Pipeline'**
+  String get factorySectionTitle;
+
+  /// No description provided for @factorySectionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Contained workspace execution stages with strict root-path verification.'**
+  String get factorySectionSubtitle;
+
+  /// No description provided for @factoryStageSpec.
+  ///
+  /// In en, this message translates to:
+  /// **'1. Spec & Plan'**
+  String get factoryStageSpec;
+
+  /// No description provided for @factoryStageBuild.
+  ///
+  /// In en, this message translates to:
+  /// **'2. Sandbox Build'**
+  String get factoryStageBuild;
+
+  /// No description provided for @factoryStageVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'3. Verification Gate'**
+  String get factoryStageVerify;
 
   /// No description provided for @purgeTitle.
   ///
@@ -209,11 +281,29 @@ abstract class AppLocalizations {
   /// **'Local in-memory telemetry cleared.'**
   String get purgedNotice;
 
+  /// No description provided for @legalSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'License & Data Guarantees'**
+  String get legalSectionTitle;
+
+  /// No description provided for @legalSectionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Licensed under GPL-3.0-or-later. Zero third-party analytics SDKs, zero cookies, and strict loopback-only IPC.'**
+  String get legalSectionBody;
+
   /// No description provided for @panelDetailTitle.
   ///
   /// In en, this message translates to:
   /// **'Panel Details'**
   String get panelDetailTitle;
+
+  /// No description provided for @noPanelsMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No panels match the current filter.'**
+  String get noPanelsMatch;
 }
 
 class _AppLocalizationsDelegate

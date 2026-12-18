@@ -37,11 +37,49 @@ class AppLocalizationsBn extends AppLocalizations {
   String get kpiVicregLossTitle => 'VICReg লস';
 
   @override
+  String get kpiContainmentTitle => 'রুট গার্ড';
+
+  @override
+  String get kpiContainmentValue => 'যাচাইকৃত';
+
+  @override
   String get offlineBanner =>
       'লোকালহোস্ট লুপব্যাক পাওয়া যায়নি — প্যান্ডোরা ডেস্কটপ চালু আছে কিনা দেখুন।';
 
   @override
   String get retryAction => 'আবার চেষ্টা করুন';
+
+  @override
+  String get searchPanelsHint => 'প্যানেল খুঁজুন...';
+
+  @override
+  String get filterAll => 'সব';
+
+  @override
+  String get filterHealthy => 'সুস্থ';
+
+  @override
+  String get jepaSectionTitle => 'জেপা ল্যাটেন্ট ওয়ার্ল্ড মডেল';
+
+  @override
+  String get jepaSectionSubtitle =>
+      'লোকাল লুপব্যাক থেকে রিয়েল-টাইম প্রেডিকশন সারপ্রাইজ এবং VICReg টেলিমেট্রি।';
+
+  @override
+  String get factorySectionTitle => 'সফটওয়্যার ফ্যাক্টরি পাইপলাইন';
+
+  @override
+  String get factorySectionSubtitle =>
+      'কঠোর রুট-পাথ যাচাইকরণসহ নিরাপদ স্যান্ডবক্স ধাপসমূহ।';
+
+  @override
+  String get factoryStageSpec => '১. স্পেক ও প্ল্যান';
+
+  @override
+  String get factoryStageBuild => '২. স্যান্ডবক্স বিল্ড';
+
+  @override
+  String get factoryStageVerify => '৩. ভেরিফিকেশন গেট';
 
   @override
   String get purgeTitle => 'জিরো-টেলিমেট্রি ও লোকাল ডেটা মুছুন';
@@ -70,5 +108,15 @@ class AppLocalizationsBn extends AppLocalizations {
   String get purgedNotice => 'লোকাল ইন-মেমরি টেলিমেট্রি পরিষ্কার করা হয়েছে।';
 
   @override
+  String get legalSectionTitle => 'লাইসেন্স ও ডেটা সুরক্ষা';
+
+  @override
+  String get legalSectionBody =>
+      'GPL-3.0-or-later লাইসেন্সে প্রকাশিত। কোনো থার্ড-পার্টি অ্যানালিটিক্স বা কুকি নেই, কেবল লুপব্যাক IPC।';
+
+  @override
   String get panelDetailTitle => 'প্যানেল বিস্তারিত';
+
+  @override
+  String get noPanelsMatch => 'বর্তমান ফিল্টারে কোনো প্যানেল পাওয়া যায়নি।';
 }
