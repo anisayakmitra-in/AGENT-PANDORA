@@ -1,34 +1,40 @@
-/* Material Design 3 (M3) / MUI Dark Tonal Palette (WCAG AA/AAA Verified) */
+/* Material You (M3) + Google Frosted Glassmorphism (WCAG AA/AAA Verified) */
 :root {
-  --md-sys-color-background: #111318;
-  --md-sys-color-surface: #111318;
-  --md-sys-color-surface-container-low: #191c20;
-  --md-sys-color-surface-container: #1d2024;
-  --md-sys-color-surface-container-high: #282a2f;
-  --md-sys-color-on-surface: #e2e2e9;
-  --md-sys-color-on-surface-variant: #c4c6d0;
-  --md-sys-color-outline: #8e9099;
-  --md-sys-color-outline-variant: #44474e;
-  --md-sys-color-primary: #aac7ff;
-  --md-sys-color-on-primary: #0a305f;
-  --md-sys-color-primary-container: #284777;
-  --md-sys-color-on-primary-container: #d6e3ff;
-  --md-sys-color-secondary-container: #3e4759;
-  --md-sys-color-on-secondary-container: #dae2f9;
+  --md-sys-color-background: #0d1017;
+  --md-sys-color-surface: rgba(17, 20, 28, 0.74);
+  --md-sys-color-surface-container-low: rgba(23, 27, 36, 0.68);
+  --md-sys-color-surface-container: rgba(29, 34, 46, 0.66);
+  --md-sys-color-surface-container-high: rgba(39, 45, 61, 0.78);
+  --md-sys-color-on-surface: #f1f3f9;
+  --md-sys-color-on-surface-variant: #cbd5e1;
+  --md-sys-color-outline: #94a3b8;
+  --md-sys-color-outline-variant: rgba(255, 255, 255, 0.14);
+  --md-sys-color-glass-highlight: rgba(255, 255, 255, 0.22);
+  --md-sys-color-primary: #a8c7fa;
+  --md-sys-color-on-primary: #062e6f;
+  --md-sys-color-primary-container: rgba(40, 71, 119, 0.72);
+  --md-sys-color-on-primary-container: #d3e3fd;
+  --md-sys-color-secondary-container: rgba(168, 199, 250, 0.2);
+  --md-sys-color-on-secondary-container: #e2ecff;
   --md-sys-color-tertiary: #6dd58c;
   --md-sys-color-error: #ffb4ab;
-  --md-sys-color-on-error: #690005;
-  --md-sys-color-error-container: #93000a;
+  --md-sys-color-error-container: rgba(147, 0, 10, 0.85);
   --md-sys-color-on-error-container: #ffdad6;
-  --md-elevation-1: 0 1px 3px 1px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.45);
-  --md-elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.5);
+  --glass-blur: blur(18px) saturate(145%);
+  --md-elevation-glass:
+    0 8px 28px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 * { box-sizing: border-box; }
 body {
   margin: 0;
   font-family: "Segoe UI", "Roboto", system-ui, -apple-system, sans-serif;
-  background: var(--md-sys-color-background);
+  background:
+    radial-gradient(circle at 12% 14%, rgba(56, 189, 248, 0.22) 0%, transparent 42%),
+    radial-gradient(circle at 86% 18%, rgba(129, 140, 248, 0.24) 0%, transparent 46%),
+    radial-gradient(circle at 72% 88%, rgba(109, 213, 140, 0.14) 0%, transparent 44%),
+    var(--md-sys-color-background);
   color: var(--md-sys-color-on-surface);
   height: 100vh;
   overflow: hidden;
@@ -72,9 +78,11 @@ body {
   height: 100vh;
 }
 
-/* M3 Navigation Drawer */
+/* Material You + Frosted Glass Navigation Drawer */
 .m3-drawer {
   background: var(--md-sys-color-surface-container-low);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   border-right: 1px solid var(--md-sys-color-outline-variant);
   padding: 20px 12px;
   display: flex;
@@ -89,16 +97,17 @@ body {
   padding: 4px 12px;
 }
 .m3-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
   background: var(--md-sys-color-primary-container);
   color: var(--md-sys-color-on-primary-container);
+  border: 1px solid var(--md-sys-color-glass-highlight);
   display: grid;
   place-items: center;
-  box-shadow: var(--md-elevation-1);
+  box-shadow: var(--md-elevation-glass);
 }
-.m3-brand h1 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: 0.5px; }
+.m3-brand h1 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: 0.6px; }
 .m3-subtitle { font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
 
 .m3-nav { display: flex; flex-direction: column; gap: 4px; }
@@ -110,21 +119,23 @@ body {
   text-align: left;
   background: transparent;
   color: var(--md-sys-color-on-surface-variant);
-  border: none;
+  border: 1px solid transparent;
   padding: 12px 16px;
   border-radius: 9999px;
   cursor: pointer;
   font-size: 14px;
   font-weight: 500;
-  transition: background-color 0.16s ease, color 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 .m3-nav-item:hover {
-  background: rgba(226, 226, 233, 0.08);
+  background: rgba(255, 255, 255, 0.08);
   color: var(--md-sys-color-on-surface);
 }
 .m3-nav-item.active {
   background: var(--md-sys-color-secondary-container);
   color: var(--md-sys-color-on-secondary-container);
+  border-color: rgba(168, 199, 250, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
   font-weight: 600;
 }
 
@@ -136,14 +147,14 @@ body {
 }
 .status-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-.dot.online { background: var(--md-sys-color-tertiary); }
+.dot.online { background: var(--md-sys-color-tertiary); box-shadow: 0 0 10px var(--md-sys-color-tertiary); }
 .dot.offline { background: var(--md-sys-color-error); }
 
-/* M3 Main Content & App Bar */
+/* Main Content & App Bar */
 .m3-main {
   padding: 24px 28px;
   overflow-y: auto;
-  background: var(--md-sys-color-surface);
+  background: transparent;
 }
 .tab { display: none; }
 .tab.active { display: block; }
@@ -157,7 +168,7 @@ body {
 .m3-appbar h2 { margin: 0; font-size: 22px; font-weight: 600; }
 .m3-overline { margin: 4px 0 0; font-size: 13px; color: var(--md-sys-color-on-surface-variant); }
 
-/* M3 Buttons (Pill Shape + State Layer) */
+/* M3 Pill Buttons with Glass Specular Edge */
 .m3-btn {
   display: inline-flex;
   align-items: center;
@@ -168,7 +179,7 @@ body {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  border: 1px solid transparent;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   transition: filter 0.15s ease, transform 0.08s ease;
 }
 .m3-btn:hover { filter: brightness(1.08); }
@@ -177,13 +188,15 @@ body {
 .m3-btn-filled {
   background: var(--md-sys-color-primary);
   color: var(--md-sys-color-on-primary);
+  border-color: rgba(255, 255, 255, 0.28);
 }
 .m3-btn-tonal {
   background: var(--md-sys-color-secondary-container);
   color: var(--md-sys-color-on-secondary-container);
+  backdrop-filter: blur(12px);
 }
 .m3-btn-outlined {
-  background: transparent;
+  background: rgba(255, 255, 255, 0.04);
   color: var(--md-sys-color-primary);
   border-color: var(--md-sys-color-outline);
 }
@@ -192,19 +205,21 @@ body {
   color: var(--md-sys-color-on-error-container);
 }
 
-/* M3 Cards & Grids */
+/* Frosted Glass M3 Cards */
 .m3-card {
   background: var(--md-sys-color-surface-container);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: 16px;
+  border-radius: 18px;
   padding: 16px;
-  box-shadow: var(--md-elevation-1);
+  box-shadow: var(--md-elevation-glass);
 }
 .m3-outlined {
   background: var(--md-sys-color-surface-container-low);
 }
 .m3-danger-card {
-  border-color: var(--md-sys-color-error);
+  border-color: rgba(255, 180, 171, 0.5);
 }
 .m3-card h3 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
 
@@ -234,8 +249,9 @@ body {
   font-size: 12px;
   font-weight: 600;
   padding: 4px 10px;
-  border-radius: 8px;
-  background: rgba(109, 213, 140, 0.16);
+  border-radius: 9999px;
+  background: rgba(109, 213, 140, 0.18);
+  border: 1px solid rgba(109, 213, 140, 0.35);
   color: var(--md-sys-color-tertiary);
 }
 
@@ -244,17 +260,18 @@ body {
 .m3-textfield {
   width: 100%;
   background: var(--md-sys-color-surface-container-high);
+  backdrop-filter: blur(12px);
   color: var(--md-sys-color-on-surface);
-  border: 1px solid var(--md-sys-color-outline);
-  border-radius: 12px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 14px;
   padding: 12px 14px;
   font-family: inherit;
   font-size: 14px;
 }
 .m3-terminal {
-  background: #0b0d10;
+  background: rgba(8, 10, 15, 0.85);
   border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: 12px;
+  border-radius: 14px;
   padding: 14px;
   min-height: 240px;
   max-height: 440px;
@@ -265,3 +282,15 @@ body {
 }
 .approval-actions { display: flex; gap: 10px; margin-top: 12px; }
 .hint { color: var(--md-sys-color-on-surface-variant); font-size: 13px; line-height: 1.5; }
+
+@media (prefers-reduced-transparency: reduce) {
+  .m3-drawer, .m3-card, .m3-textfield, .m3-btn-tonal {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: #1d2024;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m3-nav-item, .m3-btn { transition: none; }
+}
