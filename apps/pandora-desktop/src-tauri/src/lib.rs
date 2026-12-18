@@ -61,17 +61,53 @@ pub struct WorkspaceEntry {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FeatureFlags {
+    pub jepa_surprise_gating: bool,
+    pub automated_check_brake: bool,
+    pub cold_diff_review_brake: bool,
+}
+
+impl Default for FeatureFlags {
+    fn default() -> Self {
+        Self {
+            jepa_surprise_gating: true,
+            automated_check_brake: true,
+            cold_diff_review_brake: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FactoryRunRecord {
+    pub run_id: u64,
+    pub task_kind: String,
+    pub status: String,
+    pub checks_passed: bool,
+    pub summary: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct GitReviewSnapshot {
+    pub status_lines: Vec<String>,
+    pub diff_text: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AppStateSnapshot {
     pub workspace_root: String,
     pub provider: ProviderPublicInfo,
     pub cockpit: CockpitSnapshot,
     pub chat_history: Vec<ChatTurnRecord>,
+    pub feature_flags: FeatureFlags,
+    pub factory_runs: Vec<FactoryRunRecord>,
 }
 
 pub struct DesktopState {
     pub workspace_root: Mutex<PathBuf>,
     pub provider: Mutex<ProviderSetup>,
     pub chat_history: Mutex<Vec<ChatTurnRecord>>,
+    pub feature_flags: Mutex<FeatureFlags>,
+    pub factory_runs: Mutex<Vec<FactoryRunRecord>>,
     pub jepa: Arc<Mutex<JepaWorldModel>>,
     pub cockpit: CockpitController,
 }
@@ -83,6 +119,8 @@ impl Default for DesktopState {
             workspace_root: Mutex::new(initial_ws),
             provider: Mutex::new(ProviderSetup::default()),
             chat_history: Mutex::new(Vec::new()),
+            feature_flags: Mutex::new(FeatureFlags::default()),
+            factory_runs: Mutex::new(Vec::new()),
             jepa: Arc::new(Mutex::new(JepaWorldModel::default())),
             cockpit: CockpitController::new(CockpitLayout::TwelvePanel),
         }
@@ -169,6 +207,16 @@ fn get_app_state(state: State<'_, DesktopState>) -> Result<AppStateSnapshot, Str
         .lock()
         .map_err(|_| "history lock poisoned")?
         .clone();
+    let feature_flags = state
+        .feature_flags
+        .lock()
+        .map_err(|_| "flags lock poisoned")?
+        .clone();
+    let factory_runs = state
+        .factory_runs
+        .lock()
+        .map_err(|_| "runs lock poisoned")?
+        .clone();
     let cockpit = capture_live_cockpit(&state.cockpit, &state.jepa);
     Ok(AppStateSnapshot {
         workspace_root: ws,
@@ -180,6 +228,8 @@ fn get_app_state(state: State<'_, DesktopState>) -> Result<AppStateSnapshot, Str
         },
         cockpit,
         chat_history: history,
+        feature_flags,
+        factory_runs,
     })
 }
 
@@ -506,6 +556,192 @@ fn purge_local_data() -> Result<String, String> {
     purge_local_data_at(&dir)
 }
 
+#[tauri::command]
+fn set_feature_flag(
+    key: String,
+    enabled: bool,
+    state: State<'_, DesktopState>,
+) -> Result<FeatureFlags, String> {
+    let mut flags = state
+        .feature_flags
+        .lock()
+        .map_err(|_| "flags lock poisoned")?;
+    match key.as_str() {
+        "jepa_surprise_gating" => flags.jepa_surprise_gating = enabled,
+        "automated_check_brake" => flags.automated_check_brake = enabled,
+        "cold_diff_review_brake" => flags.cold_diff_review_brake = enabled,
+        _ => return Err(format!("unknown feature flag: {key}")),
+    }
+    Ok(flags.clone())
+}
+
+#[tauri::command]
+async fn run_factory_task(
+    task_kind: String,
+    state: State<'_, DesktopState>,
+) -> Result<FactoryRunRecord, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let jepa = Arc::clone(&state.jepa);
+    let kind = task_kind.trim().to_ascii_lowercase();
+
+    let (checks_passed, summary) = tauri::async_runtime::spawn_blocking(move || -> Result<(bool, String), String> {
+        match kind.as_str() {
+            "explore" => {
+                let mut count = 0usize;
+                if let Ok(rd) = fs::read_dir(&root) {
+                    count = rd.flatten().count();
+                }
+                Ok((true, format!("Explored workspace root ({count} top-level entries)")))
+            }
+            "review" => {
+                let out = std::process::Command::new("git")
+                    .args(["diff", "--stat"])
+                    .current_dir(&root)
+                    .output()
+                    .map_err(|e| format!("git diff failed: {e}"))?;
+                let txt = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                Ok((
+                    out.status.success(),
+                    if txt.is_empty() {
+                        "Working tree clean — no unreviewed diff.".to_string()
+                    } else {
+                        txt
+                    },
+                ))
+            }
+            "ratchet" => {
+                let out = if cfg!(windows) {
+                    std::process::Command::new("powershell")
+                        .args(["-NoProfile", "-Command", "cargo fmt --all -- --check"])
+                        .current_dir(&root)
+                        .output()
+                } else {
+                    std::process::Command::new("sh")
+                        .args(["-c", "cargo fmt --all -- --check"])
+                        .current_dir(&root)
+                        .output()
+                }
+                .map_err(|e| format!("ratchet check failed: {e}"))?;
+                let ok = out.status.success();
+                let msg = if ok {
+                    "Ratchet gate passed: cargo fmt --all -- --check".to_string()
+                } else {
+                    String::from_utf8_lossy(&out.stdout).to_string()
+                };
+                Ok((ok, msg))
+            }
+            "chaos_probe" => {
+                let traversal_blocked = resolve_contained_path(&root, "../etc/passwd").is_err();
+                let mut jepa_ok = false;
+                if let Ok(mut guard) = jepa.lock() {
+                    let obs_a = JepaWorldModel::encode_observation("normal step");
+                    let obs_b = JepaWorldModel::encode_observation("anomaly panic segfault");
+                    let act = JepaWorldModel::encode_action("chaos.probe", &[9u8; 32]);
+                    let rep = guard.observe_transition_and_train(&obs_a, &act, &obs_b);
+                    jepa_ok = rep.raw_surprise.is_finite() && rep.vicreg_loss.is_finite();
+                }
+                let ok = traversal_blocked && jepa_ok;
+                Ok((
+                    ok,
+                    format!(
+                        "Chaos Probe: traversal_blocked={traversal_blocked}, jepa_fault_injection_ok={jepa_ok}"
+                    ),
+                ))
+            }
+            _ => Err(format!("unknown factory task: {kind}")),
+        }
+    })
+    .await
+    .map_err(|e| format!("factory join error: {e}"))??;
+
+    let mut runs = state
+        .factory_runs
+        .lock()
+        .map_err(|_| "runs lock poisoned")?;
+    let record = FactoryRunRecord {
+        run_id: runs.len() as u64 + 1,
+        task_kind,
+        status: if checks_passed {
+            "passed".to_string()
+        } else {
+            "failed".to_string()
+        },
+        checks_passed,
+        summary,
+    };
+    runs.push(record.clone());
+    Ok(record)
+}
+
+#[tauri::command]
+fn get_git_review(state: State<'_, DesktopState>) -> Result<GitReviewSnapshot, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let status_out = std::process::Command::new("git")
+        .args(["status", "--short"])
+        .current_dir(&root)
+        .output()
+        .map_err(|e| format!("git status failed: {e}"))?;
+    let diff_out = std::process::Command::new("git")
+        .args(["diff"])
+        .current_dir(&root)
+        .output()
+        .map_err(|e| format!("git diff failed: {e}"))?;
+    let status_lines = String::from_utf8_lossy(&status_out.stdout)
+        .lines()
+        .map(|l| l.to_string())
+        .collect();
+    let mut diff_text = String::from_utf8_lossy(&diff_out.stdout).to_string();
+    if diff_text.len() > 64 * 1024 {
+        diff_text.truncate(64 * 1024);
+        diff_text.push_str("\n... [diff truncated]");
+    }
+    Ok(GitReviewSnapshot {
+        status_lines,
+        diff_text,
+    })
+}
+
+#[tauri::command]
+fn commit_reviewed_changes(
+    message: String,
+    state: State<'_, DesktopState>,
+) -> Result<String, String> {
+    let trimmed = message.trim();
+    if trimmed.is_empty() || trimmed.len() > 200 {
+        return Err("commit message must be 1..=200 chars".to_string());
+    }
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let add = std::process::Command::new("git")
+        .args(["add", "-A"])
+        .current_dir(&root)
+        .output()
+        .map_err(|e| format!("git add failed: {e}"))?;
+    if !add.status.success() {
+        return Err(String::from_utf8_lossy(&add.stderr).to_string());
+    }
+    let commit = std::process::Command::new("git")
+        .args(["commit", "-m", trimmed])
+        .current_dir(&root)
+        .output()
+        .map_err(|e| format!("git commit failed: {e}"))?;
+    if !commit.status.success() {
+        return Err(String::from_utf8_lossy(&commit.stderr).to_string());
+    }
+    Ok(String::from_utf8_lossy(&commit.stdout).trim().to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -520,6 +756,10 @@ pub fn run() {
             configure_provider,
             send_chat_message,
             clear_chat_history,
+            set_feature_flag,
+            run_factory_task,
+            get_git_review,
+            commit_reviewed_changes,
             purge_local_data,
         ])
         .run(tauri::generate_context!())

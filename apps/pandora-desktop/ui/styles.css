@@ -245,6 +245,9 @@ body {
 }
 .console-actions { display: flex; gap: 12px; align-items: center; margin-top: 6px; }
 .header-actions { display: flex; align-items: center; gap: 8px; }
+.factory-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px; }
+.flag-row { display: flex; align-items: center; gap: 10px; font-size: 13.5px; cursor: pointer; }
+.run-item { padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid var(--border); font-size: 12.5px; }
 .m3-editor { resize: none; outline: none; color: var(--text); }
 .terminal-bar { display: flex; gap: 8px; align-items: center; }
 .m3-term-mini { max-height: 130px; min-height: 70px; font-size: 12px; }

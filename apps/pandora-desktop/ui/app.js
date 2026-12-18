@@ -1,6 +1,6 @@
 const invoke = window.__TAURI__?.core?.invoke;
 const listen = window.__TAURI__?.event?.listen;
-const tabOrder = ["chat", "explorer", "cockpit", "provider", "legal"];
+const tabOrder = ["chat", "explorer", "cockpit", "factory", "provider", "legal"];
 
 let currentRelDir = "";
 let selectedFileRel = "";
@@ -126,6 +126,23 @@ function renderState(state) {
     card.appendChild(badge);
     grid.appendChild(card);
   });
+
+  if (state.feature_flags) {
+    document.getElementById("flag-jepa").checked = !!state.feature_flags.jepa_surprise_gating;
+    document.getElementById("flag-check").checked = !!state.feature_flags.automated_check_brake;
+    document.getElementById("flag-review").checked = !!state.feature_flags.cold_diff_review_brake;
+  }
+
+  const runsEl = document.getElementById("factory-runs-list");
+  if (runsEl && state.factory_runs) {
+    runsEl.innerHTML = "";
+    state.factory_runs.slice().reverse().slice(0, 6).forEach((r) => {
+      const div = document.createElement("div");
+      div.className = "run-item";
+      div.textContent = `#${r.run_id} [${r.task_kind}] ${r.status.toUpperCase()} — ${r.summary}`;
+      runsEl.appendChild(div);
+    });
+  }
 
   const thread = document.getElementById("chat-thread");
   if (state.chat_history && state.chat_history.length > 0) {
@@ -312,6 +329,53 @@ document.getElementById("export-chat-btn").addEventListener("click", async () =>
 });
 
 document.getElementById("refresh-snapshot-btn").addEventListener("click", loadState);
+
+document.querySelectorAll(".factory-run-btn").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    if (!invoke) return;
+    await invoke("run_factory_task", { taskKind: btn.dataset.task });
+    await loadState();
+  });
+});
+
+async function refreshGitDiff() {
+  if (!invoke) return;
+  const view = document.getElementById("git-diff-view");
+  try {
+    const snap = await invoke("get_git_review");
+    const header = snap.status_lines.length
+      ? snap.status_lines.join("\n") + "\n\n"
+      : "Working tree clean.\n";
+    view.textContent = header + (snap.diff_text || "");
+  } catch (err) {
+    view.textContent = `Error: ${err}`;
+  }
+}
+
+document.getElementById("refresh-git-btn").addEventListener("click", refreshGitDiff);
+
+document.getElementById("approve-commit-btn").addEventListener("click", async () => {
+  if (!invoke) return;
+  const msg = document.getElementById("commit-msg-input").value;
+  const view = document.getElementById("git-diff-view");
+  try {
+    view.textContent = await invoke("commit_reviewed_changes", { message: msg });
+    document.getElementById("commit-msg-input").value = "";
+  } catch (err) {
+    view.textContent = `Commit error: ${err}`;
+  }
+});
+
+[
+  ["flag-jepa", "jepa_surprise_gating"],
+  ["flag-check", "automated_check_brake"],
+  ["flag-review", "cold_diff_review_brake"],
+].forEach(([id, key]) => {
+  document.getElementById(id).addEventListener("change", async (e) => {
+    if (!invoke) return;
+    await invoke("set_feature_flag", { key, enabled: e.target.checked });
+  });
+});
 
 document.getElementById("p-proto").addEventListener("change", (e) => {
   const v = e.target.value;

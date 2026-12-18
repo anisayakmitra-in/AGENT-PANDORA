@@ -35,6 +35,10 @@
             <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
             <span>Mission Control</span>
           </button>
+          <button id="nav-factory" class="m3-nav-item" role="tab" aria-selected="false" aria-controls="tab-factory" data-tab="factory">
+            <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 22H2v-2h20v2zM2 18h20v-8l-6 3V8l-6 3V4H2v14z"/></svg>
+            <span>Software Factory</span>
+          </button>
           <button id="nav-provider" class="m3-nav-item" role="tab" aria-selected="false" aria-controls="tab-provider" data-tab="provider">
             <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
             <span>Models</span>
@@ -151,6 +155,50 @@
             <div class="m3-card m3-kpi"><span>VICReg Loss</span><strong id="m-vicreg">0.0000</strong></div>
           </div>
           <div id="panels-grid" class="m3-panels-grid" aria-live="polite"></div>
+        </section>
+
+        <!-- TAB: SOFTWARE FACTORY -->
+        <section id="tab-factory" class="tab" role="tabpanel" aria-labelledby="nav-factory" hidden>
+          <div class="section-head">
+            <div>
+              <h2>Software Factory</h2>
+              <p class="m3-overline">Tasks, Deterministic Brakes, Local Feature Flags &amp; Chaos Probes</p>
+            </div>
+            <button id="refresh-git-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Refresh Diff</button>
+          </div>
+
+          <div class="factory-grid">
+            <div class="m3-card">
+              <h3>Factory Tasks &amp; Chaos Probes</h3>
+              <div class="prompt-chips">
+                <button class="m3-btn m3-btn-tonal m3-btn-sm factory-run-btn" type="button" data-task="explore">Explore</button>
+                <button class="m3-btn m3-btn-tonal m3-btn-sm factory-run-btn" type="button" data-task="review">Cold Diff Review</button>
+                <button class="m3-btn m3-btn-tonal m3-btn-sm factory-run-btn" type="button" data-task="ratchet">Ratchet (fmt)</button>
+                <button class="m3-btn m3-btn-filled m3-btn-sm factory-run-btn" type="button" data-task="chaos_probe">Chaos Probe</button>
+              </div>
+              <div id="factory-runs-list" class="m3-stack" style="margin-top:12px;"></div>
+            </div>
+
+            <div class="m3-card">
+              <h3>Local Feature Flags</h3>
+              <div class="m3-stack">
+                <label class="flag-row"><input id="flag-jepa" type="checkbox" checked /> <span>JEPA Surprise Gate</span></label>
+                <label class="flag-row"><input id="flag-check" type="checkbox" checked /> <span>Automated Check Brake</span></label>
+                <label class="flag-row"><input id="flag-review" type="checkbox" checked /> <span>Cold Diff Review Brake</span></label>
+              </div>
+            </div>
+          </div>
+
+          <div class="m3-card" style="margin-top:14px;">
+            <div class="preview-header">
+              <h3>Human Review Brake &amp; Git Diff</h3>
+              <div class="header-actions">
+                <input id="commit-msg-input" class="ws-path-input" style="max-width:300px;border:1px solid var(--border);border-radius:9999px;padding:6px 12px;" type="text" placeholder="Commit message after review…" />
+                <button id="approve-commit-btn" class="m3-btn m3-btn-filled m3-btn-sm" type="button">Approve &amp; Commit</button>
+              </div>
+            </div>
+            <pre id="git-diff-view" class="m3-terminal" style="margin-top:10px;max-height:260px;">Click "Refresh Diff" to inspect workspace changes.</pre>
+          </div>
         </section>
 
         <!-- TAB 4: PROVIDER SETUP -->
