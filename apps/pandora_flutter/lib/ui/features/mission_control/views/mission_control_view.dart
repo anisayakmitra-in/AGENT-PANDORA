@@ -1,276 +1,308 @@
-import 'package:flutter/material.dart';
+// Copyright (c) 2026 AGENT-PANDORA Contributors
+// Licensed under GPL-3.0-or-later
 
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../domain/models/cockpit_models.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../view_models/mission_control_vm.dart';
+import '../widgets/kpi_tile.dart';
 
-class MissionControlView extends StatefulWidget {
-  const MissionControlView({super.key, required this.viewModel});
+class MissionControlShellView extends StatelessWidget {
+  const MissionControlShellView({
+    super.key,
+    required this.navigationShell,
+    required this.viewModel,
+  });
 
+  final StatefulNavigationShell navigationShell;
   final MissionControlViewModel viewModel;
 
   @override
-  State<MissionControlView> createState() => _MissionControlViewState();
-}
-
-class _MissionControlViewState extends State<MissionControlView> {
-  int _selectedIndex = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.viewModel.refresh();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.viewModel,
-      builder: (context, _) {
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final isWide = constraints.maxWidth >= 720;
-            final body = _buildTabBody(context, isWide);
+    final l10n = AppLocalizations.of(context)!;
+    final destinations = [
+      NavigationDestination(
+        icon: const Icon(Icons.dashboard_outlined),
+        selectedIcon: const Icon(Icons.dashboard),
+        label: l10n.navOverview,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.psychology_outlined),
+        selectedIcon: const Icon(Icons.psychology),
+        label: l10n.navJepa,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.factory_outlined),
+        selectedIcon: const Icon(Icons.factory),
+        label: l10n.navFactory,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.privacy_tip_outlined),
+        selectedIcon: const Icon(Icons.privacy_tip),
+        label: l10n.navPrivacy,
+      ),
+    ];
 
-            return Scaffold(
-              appBar: AppBar(
-                title: const Text('AGENT-PANDORA Studio'),
-                actions: [
-                  IconButton(
-                    tooltip: 'Refresh Telemetry',
-                    onPressed: widget.viewModel.refresh,
-                    icon: const Icon(Icons.refresh),
-                  ),
-                ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useRail = constraints.maxWidth >= 840;
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(l10n.appTitle),
+            actions: [
+              IconButton(
+                key: const ValueKey('refresh_button'),
+                tooltip: l10n.refreshTooltip,
+                onPressed: viewModel.loading ? null : viewModel.refresh,
+                icon: const Icon(Icons.refresh),
               ),
-              body: isWide
-                  ? Row(
-                      children: [
-                        NavigationRail(
-                          selectedIndex: _selectedIndex,
-                          onDestinationSelected: (i) =>
-                              setState(() => _selectedIndex = i),
-                          labelType: NavigationRailLabelType.all,
-                          destinations: const [
-                            NavigationRailDestination(
-                              icon: Icon(Icons.dashboard_outlined),
-                              selectedIcon: Icon(Icons.dashboard),
-                              label: Text('Cockpit'),
-                            ),
-                            NavigationRailDestination(
-                              icon: Icon(Icons.gpp_good_outlined),
-                              selectedIcon: Icon(Icons.gpp_good),
-                              label: Text('Privacy'),
-                            ),
-                          ],
+            ],
+          ),
+          body: Row(
+            children: [
+              if (useRail)
+                NavigationRail(
+                  selectedIndex: navigationShell.currentIndex,
+                  onDestinationSelected: (idx) => navigationShell.goBranch(
+                    idx,
+                    initialLocation: idx == navigationShell.currentIndex,
+                  ),
+                  labelType: NavigationRailLabelType.all,
+                  destinations: destinations
+                      .map(
+                        (d) => NavigationRailDestination(
+                          icon: d.icon,
+                          selectedIcon: d.selectedIcon,
+                          label: Text(d.label),
                         ),
-                        const VerticalDivider(width: 1),
-                        Expanded(child: body),
-                      ],
-                    )
-                  : body,
-              bottomNavigationBar: isWide
-                  ? null
-                  : NavigationBar(
-                      selectedIndex: _selectedIndex,
-                      onDestinationSelected: (i) =>
-                          setState(() => _selectedIndex = i),
-                      destinations: const [
-                        NavigationDestination(
-                          icon: Icon(Icons.dashboard_outlined),
-                          selectedIcon: Icon(Icons.dashboard),
-                          label: 'Cockpit',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(Icons.gpp_good_outlined),
-                          selectedIcon: Icon(Icons.gpp_good),
-                          label: 'Privacy',
-                        ),
-                      ],
-                    ),
-            );
-          },
+                      )
+                      .toList(),
+                ),
+              Expanded(child: navigationShell),
+            ],
+          ),
+          bottomNavigationBar: useRail
+              ? null
+              : NavigationBar(
+                  selectedIndex: navigationShell.currentIndex,
+                  onDestinationSelected: (idx) => navigationShell.goBranch(
+                    idx,
+                    initialLocation: idx == navigationShell.currentIndex,
+                  ),
+                  destinations: destinations,
+                ),
         );
       },
     );
   }
+}
 
-  Widget _buildTabBody(BuildContext context, bool isWide) {
-    if (_selectedIndex == 1) {
-      return _PrivacyView(viewModel: widget.viewModel);
-    }
-    final vm = widget.viewModel;
-    if (vm.loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    final t = vm.telemetry;
-    if (t == null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.sensors_off, size: 36),
-                  const SizedBox(height: 12),
-                  Text(
-                    vm.error ?? 'Local Cockpit offline (127.0.0.1:8787)',
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: vm.refresh,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Retry Loopback'),
-                  ),
-                ],
+class MissionControlBranchBody extends StatelessWidget {
+  const MissionControlBranchBody({
+    super.key,
+    required this.branchIndex,
+    required this.viewModel,
+  });
+
+  final int branchIndex;
+  final MissionControlViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+
+    return ListenableBuilder(
+      listenable: viewModel,
+      builder: (context, _) {
+        final telemetry = viewModel.telemetry;
+        final child = switch (branchIndex) {
+          3 => _PrivacyTab(viewModel: viewModel),
+          _ => _TelemetryTab(
+              branchIndex: branchIndex,
+              telemetry: telemetry,
+              loading: viewModel.loading,
+              error: viewModel.error,
+              onRetry: viewModel.refresh,
+            ),
+        };
+
+        return AnimatedSwitcher(
+          duration: Duration(milliseconds: reducedMotion ? 140 : 240),
+          switchInCurve: pandoraDecelCurve,
+          child: KeyedSubtree(
+            key: ValueKey('branch_$branchIndex'),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _TelemetryTab extends StatelessWidget {
+  const _TelemetryTab({
+    required this.branchIndex,
+    required this.telemetry,
+    required this.loading,
+    required this.error,
+    required this.onRetry,
+  });
+
+  final int branchIndex;
+  final CockpitTelemetry? telemetry;
+  final bool loading;
+  final String? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final panels = telemetry?.panels ?? const <CockpitPanel>[];
+
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        if (loading) const LinearProgressIndicator(),
+        if (error != null)
+          Card(
+            color: theme.colorScheme.errorContainer,
+            child: ListTile(
+              title: Text(l10n.offlineBanner),
+              subtitle: Text(error!),
+              trailing: FilledButton(
+                onPressed: onRetry,
+                child: Text(l10n.retryAction),
               ),
             ),
           ),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            KpiTile(
+              key: const ValueKey('kpi_panels'),
+              title: l10n.kpiPanelsTitle,
+              value:
+                  '${telemetry?.healthyPanels ?? 0}/${telemetry?.panelCount ?? 0}',
+              accentColor: const Color(0xFF34D399),
+            ),
+            KpiTile(
+              key: const ValueKey('kpi_jepa_surprise'),
+              title: l10n.kpiJepaSurpriseTitle,
+              value: (telemetry?.jepaSurprise ?? 0).toStringAsFixed(3),
+              accentColor: const Color(0xFF38BDF8),
+            ),
+            KpiTile(
+              key: const ValueKey('kpi_vicreg_loss'),
+              title: l10n.kpiVicregLossTitle,
+              value: (telemetry?.jepaVicregLoss ?? 0).toStringAsFixed(4),
+              accentColor: const Color(0xFFA78BFA),
+            ),
+          ],
         ),
-      );
-    }
+        const SizedBox(height: 20),
+        ...panels
+            .where((p) => branchIndex != 1 || p.kind.contains('Jepa'))
+            .map(
+              (panel) => Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                child: ListTile(
+                  title: Text(panel.title),
+                  subtitle: Text(panel.kind),
+                  trailing: Chip(label: Text(panel.health)),
+                  onTap: () => context.push('/panel/${panel.kind}'),
+                ),
+              ),
+            ),
+      ],
+    );
+  }
+}
 
+class _PrivacyTab extends StatelessWidget {
+  const _PrivacyTab({required this.viewModel});
+
+  final MissionControlViewModel viewModel;
+
+  Future<void> _confirmAndPurge(BuildContext context) async {
+    final l10n = AppLocalizations.of(context)!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.purgeConfirmTitle),
+        content: Text(l10n.purgeConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l10n.purgeCancel),
+          ),
+          FilledButton(
+            key: const ValueKey('confirm_purge_button'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l10n.purgeConfirmAction),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      viewModel.markLocalDataPurged();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              _KpiTile(label: 'Panels', value: '${t.panelCount}'),
-              _KpiTile(label: 'Healthy', value: '${t.healthyPanels}'),
-              _KpiTile(
-                label: 'JEPA Surprise (z)',
-                value: t.jepaSurprise.toStringAsFixed(3),
-              ),
-              _KpiTile(
-                label: 'VICReg Loss',
-                value: t.jepaVicregLoss.toStringAsFixed(4),
-              ),
-            ],
+          Text(
+            l10n.purgeTitle,
+            style: Theme.of(context).textTheme.headlineSmall,
           ),
-          const SizedBox(height: 16),
-          Expanded(
-            child: GridView.builder(
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: isWide ? 3 : 1,
-                childAspectRatio: isWide ? 2.4 : 3.2,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-              ),
-              itemCount: t.panels.length,
-              itemBuilder: (context, index) {
-                final panel = t.panels[index];
-                return Card(
-                  child: ListTile(
-                    title: Text(panel.title),
-                    subtitle: Text(panel.health),
-                  ),
-                );
-              },
+          const SizedBox(height: 12),
+          Text(l10n.purgeDescription),
+          const SizedBox(height: 20),
+          FilledButton.tonalIcon(
+            key: const ValueKey('purge_button'),
+            onPressed: () => _confirmAndPurge(context),
+            icon: const Icon(Icons.delete_sweep_outlined),
+            label: Text(l10n.purgeButton),
+          ),
+          if (viewModel.localDataPurged) ...[
+            const SizedBox(height: 16),
+            Text(
+              l10n.purgedNotice,
+              key: const ValueKey('purged_notice'),
+              style: TextStyle(color: Theme.of(context).colorScheme.primary),
             ),
-          ),
+          ],
         ],
       ),
     );
   }
 }
 
-class _KpiTile extends StatelessWidget {
-  const _KpiTile({required this.label, required this.value});
+class PanelDetailView extends StatelessWidget {
+  const PanelDetailView({super.key, required this.panelKind});
 
-  final String label;
-  final String value;
+  final String panelKind;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: Theme.of(context).textTheme.labelMedium),
-            const SizedBox(height: 4),
-            Text(value, style: Theme.of(context).textTheme.titleLarge),
-          ],
+    final l10n = AppLocalizations.of(context)!;
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.panelDetailTitle)),
+      body: Center(
+        child: Text(
+          panelKind,
+          style: Theme.of(context).textTheme.headlineMedium,
         ),
       ),
-    );
-  }
-}
-
-class _PrivacyView extends StatelessWidget {
-  const _PrivacyView({required this.viewModel});
-
-  final MissionControlViewModel viewModel;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const Card(
-          child: ListTile(
-            title: Text('Zero Telemetry & Loopback-Only'),
-            subtitle: Text(
-              'Zero analytics, zero tracking cookies, zero children data. Loopback 127.0.0.1 only.',
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Local Data Deletion',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 8),
-                FilledButton.tonal(
-                  onPressed: () async {
-                    final confirmed = await showDialog<bool>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: const Text('Delete local state?'),
-                        content: const Text(
-                          'Clears cached telemetry state from this app session.',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.of(ctx).pop(false),
-                            child: const Text('Cancel'),
-                          ),
-                          FilledButton(
-                            onPressed: () => Navigator.of(ctx).pop(true),
-                            child: const Text('Delete'),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (confirmed == true) {
-                      viewModel.markLocalDataPurged();
-                    }
-                  },
-                  child: const Text('Delete Local Data'),
-                ),
-                if (viewModel.localDataPurged)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text('Local session data cleared.'),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

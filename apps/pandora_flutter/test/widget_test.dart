@@ -1,4 +1,8 @@
+// Copyright (c) 2026 AGENT-PANDORA Contributors
+// Licensed under GPL-3.0-or-later
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pandora_flutter/data/repositories/cockpit_repository.dart';
 import 'package:pandora_flutter/data/services/cockpit_http_service.dart';
 import 'package:pandora_flutter/domain/models/cockpit_models.dart';
@@ -27,26 +31,51 @@ class _FakeCockpitRepo extends CockpitRepository {
 }
 
 void main() {
-  testWidgets('renders Cockpit KPIs and switches to Privacy tab', (
-    WidgetTester tester,
+  testWidgets('renders Cockpit KPIs, navigates to Privacy, and confirms purge', (
+    tester,
   ) async {
+    tester.view.physicalSize = const Size(1024, 768);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
     final vm = MissionControlViewModel(repository: _FakeCockpitRepo());
-    await tester.pumpWidget(PandoraFlutterApp(viewModel: vm));
+    await vm.refresh();
+
+    await tester.pumpWidget(PandoraCockpitApp(viewModel: vm));
     await tester.pumpAndSettle();
 
-    expect(find.text('AGENT-PANDORA Studio'), findsOneWidget);
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.text('12/12'), findsOneWidget);
     expect(find.text('0.425'), findsOneWidget);
-    expect(find.text('JEPA World Model'), findsOneWidget);
 
     await tester.tap(find.text('Privacy'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Zero Telemetry & Loopback-Only'), findsOneWidget);
-    await tester.tap(find.text('Delete Local Data'));
+    await tester.tap(find.byKey(const ValueKey('purge_button')));
     await tester.pumpAndSettle();
-    expect(find.text('Delete local state?'), findsOneWidget);
-    await tester.tap(find.text('Delete'));
+
+    await tester.tap(find.byKey(const ValueKey('confirm_purge_button')));
     await tester.pumpAndSettle();
-    expect(find.text('Local session data cleared.'), findsOneWidget);
+
+    expect(find.byKey(const ValueKey('purged_notice')), findsOneWidget);
+  });
+
+  testWidgets('renders Bengali localization and NavigationBar on narrow screens', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final vm = MissionControlViewModel(repository: _FakeCockpitRepo());
+    await vm.refresh();
+
+    await tester.pumpWidget(
+      PandoraCockpitApp(viewModel: vm, locale: const Locale('bn')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('প্যান্ডোরা ককপিট'), findsOneWidget);
   });
 }

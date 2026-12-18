@@ -1,33 +1,60 @@
-import 'package:flutter/material.dart';
+// Copyright (c) 2026 AGENT-PANDORA Contributors
+// Licensed under GPL-3.0-or-later
+
+import 'package:material_ui/material_ui.dart';
 
 import 'data/repositories/cockpit_repository.dart';
 import 'data/services/cockpit_http_service.dart';
+import 'l10n/app_localizations.dart';
+import 'routing/app_router.dart';
 import 'ui/features/mission_control/view_models/mission_control_vm.dart';
-import 'ui/features/mission_control/views/mission_control_view.dart';
 
 void main() {
-  final service = CockpitHttpService();
-  final repo = CockpitRepository(service: service);
-  final vm = MissionControlViewModel(repository: repo);
-  runApp(PandoraFlutterApp(viewModel: vm));
+  final vm = MissionControlViewModel(
+    repository: CockpitRepository(service: CockpitHttpService()),
+  )..refresh();
+  runApp(PandoraCockpitApp(viewModel: vm));
 }
 
-class PandoraFlutterApp extends StatelessWidget {
-  const PandoraFlutterApp({super.key, required this.viewModel});
+class PandoraCockpitApp extends StatefulWidget {
+  const PandoraCockpitApp({super.key, required this.viewModel, this.locale});
 
   final MissionControlViewModel viewModel;
+  final Locale? locale;
+
+  @override
+  State<PandoraCockpitApp> createState() => _PandoraCockpitAppState();
+}
+
+class _PandoraCockpitAppState extends State<PandoraCockpitApp> {
+  late final _router = createAppRouter(widget.viewModel);
+
+  @override
+  void dispose() {
+    _router.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'AGENT-PANDORA Studio',
-      themeMode: ThemeMode.dark,
-      darkTheme: ThemeData(
+    return MaterialApp.router(
+      routerConfig: _router,
+      locale: widget.locale,
+      onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: const [
+        Locale('en'),
+        Locale('bn'),
+      ],
+      theme: ThemeData(
         useMaterial3: true,
-        colorSchemeSeed: const Color(0xFF3B82F6),
         brightness: Brightness.dark,
+        colorSchemeSeed: const Color(0xFF38BDF8),
+        scaffoldBackgroundColor: const Color(0xFF0B0F17),
       ),
-      home: MissionControlView(viewModel: viewModel),
     );
   }
 }

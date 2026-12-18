@@ -1,0 +1,23 @@
+{
+  "@@locale": "en",
+  "appTitle": "Pandora Cockpit",
+  "navOverview": "Overview",
+  "navJepa": "JEPA",
+  "navFactory": "Factory",
+  "navPrivacy": "Privacy",
+  "refreshTooltip": "Refresh local loopback snapshot",
+  "kpiPanelsTitle": "Panels",
+  "kpiJepaSurpriseTitle": "JEPA Surprise",
+  "kpiVicregLossTitle": "VICReg Loss",
+  "offlineBanner": "Localhost loopback unreachable — verify Pandora Desktop is running.",
+  "retryAction": "Retry",
+  "purgeTitle": "Zero-Telemetry & Local Purge",
+  "purgeDescription": "Pandora collects zero telemetry and only reads loopback 127.0.0.1. Purging clears in-memory telemetry snapshots immediately.",
+  "purgeButton": "Purge Local Data",
+  "purgeConfirmTitle": "Confirm Local Data Purge",
+  "purgeConfirmBody": "This clears the in-memory telemetry snapshot from this session. No remote data exists.",
+  "purgeCancel": "Cancel",
+  "purgeConfirmAction": "Purge Now",
+  "purgedNotice": "Local in-memory telemetry cleared.",
+  "panelDetailTitle": "Panel Details"
+}
