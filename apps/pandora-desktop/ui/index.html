@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AGENT-PANDORA — Mission Control</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <div class="shell">
+      <aside class="sidebar" aria-label="Primary Navigation">
+        <div class="brand">
+          <div class="orb" role="img" aria-label="Pandora Desktop emblem"></div>
+          <div>
+            <h1>PANDORA</h1>
+            <span id="version-badge">v4.3.11 THANATOS</span>
+          </div>
+        </div>
+        <nav class="nav" role="tablist" aria-label="Sections" aria-orientation="vertical">
+          <button id="nav-cockpit" class="nav-btn active" role="tab" aria-selected="true" aria-controls="tab-cockpit" data-tab="cockpit">1. Mission Control</button>
+          <button id="nav-console" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-console" data-tab="console">2. Agent Console</button>
+          <button id="nav-approvals" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-approvals" data-tab="approvals">3. Approvals</button>
+          <button id="nav-settings" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-settings" data-tab="settings">4. Settings</button>
+          <button id="nav-legal" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-legal" data-tab="legal">5. Privacy &amp; Legal</button>
+        </nav>
+        <div class="status-card" aria-live="polite">
+          <div class="status-row">
+            <span id="status-dot" class="dot offline" aria-hidden="true"></span>
+            <span id="status-label">Checking Cockpit…</span>
+          </div>
+          <button id="launch-cockpit-btn" class="btn-primary" type="button">Start Local Cockpit</button>
+        </div>
+      </aside>
+
+      <main id="main-content" class="content" tabindex="-1">
+        <section id="tab-cockpit" class="tab active" role="tabpanel" aria-labelledby="nav-cockpit">
+          <header class="header">
+            <h2>Live 12-Panel Telemetry &amp; JEPA World Model (Local-Only)</h2>
+            <button id="refresh-snapshot-btn" class="btn-secondary" type="button">Refresh</button>
+          </header>
+          <div class="metrics-bar">
+            <div class="metric"><span>Panels</span><strong id="m-panels">—</strong></div>
+            <div class="metric"><span>Healthy</span><strong id="m-healthy">—</strong></div>
+            <div class="metric"><span>JEPA Surprise (z)</span><strong id="m-jepa">—</strong></div>
+            <div class="metric"><span>VICReg Loss</span><strong id="m-vicreg">—</strong></div>
+          </div>
+          <div id="panels-grid" class="panels-grid" aria-live="polite">
+            <div class="empty-card">Click <strong>Start Local Cockpit</strong> or <strong>Refresh</strong> to load local-only telemetry from <code>127.0.0.1:8787</code>. Zero data leaves your machine.</div>
+          </div>
+        </section>
+
+        <section id="tab-console" class="tab" role="tabpanel" aria-labelledby="nav-console" hidden>
+          <header class="header">
+            <h2>Agent Console (<code>pandora run</code>)</h2>
+          </header>
+          <div class="console-box">
+            <label for="task-input" class="field-label">Governed Task Prompt</label>
+            <textarea id="task-input" rows="4" placeholder="Ask Pandora to inspect, refactor, test, or verify a task…"></textarea>
+            <div class="console-actions">
+              <button id="run-task-btn" class="btn-primary" type="button">Run Governed Task</button>
+            </div>
+            <pre id="task-output" class="terminal-out" aria-live="polite">Ready.</pre>
+          </div>
+        </section>
+
+        <section id="tab-approvals" class="tab" role="tabpanel" aria-labelledby="nav-approvals" hidden>
+          <header class="header">
+            <h2>Pending Effect Approvals</h2>
+            <button id="refresh-approvals-btn" class="btn-secondary" type="button">Reload</button>
+          </header>
+          <div id="approvals-list" class="approvals-list" aria-live="polite">
+            <div class="empty-card">No pending approvals loaded.</div>
+          </div>
+        </section>
+
+        <section id="tab-settings" class="tab" role="tabpanel" aria-labelledby="nav-settings" hidden>
+          <header class="header">
+            <h2>Desktop Runtime Settings</h2>
+          </header>
+          <div class="settings-card">
+            <p><strong>Binary Path:</strong> <code id="s-bin">Detecting…</code></p>
+            <p><strong>CLI Version:</strong> <code id="s-ver">—</code></p>
+            <p><strong>Loopback Cockpit URL:</strong> <code id="s-url">http://127.0.0.1:8787/</code></p>
+            <p><strong>Keyboard Shortcuts:</strong> <code>Alt+1</code>–<code>Alt+5</code> switch tabs; <code>Up/Down</code> arrows navigate sidebar.</p>
+            <p class="hint">100% free &amp; open-source (GPL-3.0-or-later). Unsigned Tauri v2 build — zero paid signing certificate required.</p>
+          </div>
+        </section>
+
+        <section id="tab-legal" class="tab" role="tabpanel" aria-labelledby="nav-legal" hidden>
+          <header class="header">
+            <h2>Privacy, Legal &amp; Local Data Control</h2>
+          </header>
+          <div class="legal-grid">
+            <article class="settings-card">
+              <h3>Privacy &amp; Zero-Telemetry Policy</h3>
+              <p>Pandora Desktop collects <strong>zero telemetry, zero analytics, zero cookies, zero email addresses, and zero children's data</strong>. All UI traffic is restricted by CSP to loopback <code>127.0.0.1</code> only.</p>
+            </article>
+            <article class="settings-card">
+              <h3>Terms, Pricing &amp; Refund Policy</h3>
+              <p>Licensed under <strong>GPL-3.0-or-later</strong>. Pandora Desktop is <strong>$0 (free, no hidden fees, no subscriptions)</strong>, so payment refunds do not apply. Software is provided as-is without warranty.</p>
+            </article>
+            <article class="settings-card">
+              <h3>Third-Party SDKs, Fonts &amp; Maintainer</h3>
+              <p>Zero tracking SDKs. Uses OS system fonts only and original GPL-3.0-or-later procedural icons. Maintainer: <strong>AGENT-PANDORA Open-Source Project</strong> (<code>github.com/anisayakmitra-in/AGENT-PANDORA</code>).</p>
+            </article>
+            <article class="settings-card danger-card">
+              <h3>Local Data Deletion Request</h3>
+              <p>Permanently remove all local Pandora data stored in your local data directory (sessions, cache, local logs). This action is local and cannot be undone.</p>
+              <button id="delete-data-btn" class="btn-danger" type="button">Delete All Local Data</button>
+              <p id="delete-data-status" class="hint" aria-live="polite"></p>
+            </article>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>

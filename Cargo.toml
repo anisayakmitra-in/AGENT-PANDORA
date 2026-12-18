@@ -8,7 +8,7 @@ members = [
     "crates/pandora-sandbox",
     "crates/pandora-cli",
 ]
-exclude = ["fuzz"]
+exclude = ["fuzz", "apps/pandora-desktop/src-tauri"]
 resolver = "3"
 
 [workspace.package]
