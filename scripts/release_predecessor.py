@@ -17,6 +17,7 @@ UNPUBLISHED_TAGS = {
     *(f"v4.0.{i}" for i in range(11)),
     *(f"v4.1.{i}" for i in range(10)),
     *(f"v4.2.{i}" for i in range(8)),
+    *(f"v4.3.{i}" for i in range(1, 11)),
 }
 
 
