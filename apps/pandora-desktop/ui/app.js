@@ -231,11 +231,20 @@ async function sendChat() {
   input.value = "";
   const statusLine = document.getElementById("chat-status-line");
   statusLine.textContent = "Running embedded Pandora AgentLoop…";
+  const thread = document.getElementById("chat-thread");
+  const hero = thread.querySelector(".chat-hero");
+  if (hero) hero.remove();
+  const skel = document.createElement("div");
+  skel.className = "skeleton-msg";
+  skel.innerHTML = '<div class="skeleton-line"></div><div class="skeleton-line short"></div>';
+  thread.appendChild(skel);
+  thread.scrollTop = thread.scrollHeight;
   try {
     const nextState = await invoke("send_chat_message", { prompt });
     renderState(nextState);
     statusLine.textContent = "Zero telemetry • Local-first execution";
   } catch (err) {
+    skel.remove();
     statusLine.textContent = `Error: ${err}`;
   } finally {
     btn.disabled = false;
@@ -413,10 +422,17 @@ document.getElementById("save-provider-btn").addEventListener("click", async () 
   }
 });
 
-document.getElementById("delete-data-btn").addEventListener("click", async () => {
+const deleteDialog = document.getElementById("confirm-delete-dialog");
+document.getElementById("delete-data-btn").addEventListener("click", () => {
+  deleteDialog.showModal();
+});
+document.getElementById("cancel-delete-btn").addEventListener("click", () => {
+  deleteDialog.close();
+});
+document.getElementById("confirm-delete-btn").addEventListener("click", async () => {
+  deleteDialog.close();
   if (!invoke) return;
   const statusEl = document.getElementById("delete-data-status");
-  if (!window.confirm("Delete all local Pandora data? This cannot be undone.")) return;
   try {
     statusEl.textContent = await invoke("purge_local_data");
   } catch (err) {

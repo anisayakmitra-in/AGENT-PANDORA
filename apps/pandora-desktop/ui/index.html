@@ -176,7 +176,7 @@
                 <button class="m3-btn m3-btn-tonal m3-btn-sm factory-run-btn" type="button" data-task="ratchet">Ratchet (fmt)</button>
                 <button class="m3-btn m3-btn-filled m3-btn-sm factory-run-btn" type="button" data-task="chaos_probe">Chaos Probe</button>
               </div>
-              <div id="factory-runs-list" class="m3-stack" style="margin-top:12px;"></div>
+              <div id="factory-runs-list" class="m3-stack factory-runs-wrap"></div>
             </div>
 
             <div class="m3-card">
@@ -189,15 +189,15 @@
             </div>
           </div>
 
-          <div class="m3-card" style="margin-top:14px;">
+          <div class="m3-card diff-card">
             <div class="preview-header">
               <h3>Human Review Brake &amp; Git Diff</h3>
               <div class="header-actions">
-                <input id="commit-msg-input" class="ws-path-input" style="max-width:300px;border:1px solid var(--border);border-radius:9999px;padding:6px 12px;" type="text" placeholder="Commit message after review…" />
+                <input id="commit-msg-input" class="ws-path-input commit-input" type="text" placeholder="Commit message after review…" />
                 <button id="approve-commit-btn" class="m3-btn m3-btn-filled m3-btn-sm" type="button">Approve &amp; Commit</button>
               </div>
             </div>
-            <pre id="git-diff-view" class="m3-terminal" style="margin-top:10px;max-height:260px;">Click "Refresh Diff" to inspect workspace changes.</pre>
+            <pre id="git-diff-view" class="m3-terminal diff-pre">Click "Refresh Diff" to inspect workspace changes.</pre>
           </div>
         </section>
 
@@ -265,6 +265,14 @@
         </section>
       </main>
     </div>
+    <dialog id="confirm-delete-dialog" class="m3-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-dialog-title">
+      <h3>Delete all local Pandora data?</h3>
+      <p id="delete-dialog-title" class="hint">This permanently deletes local sessions, caches, and logs from your data directory. This action cannot be undone.</p>
+      <div class="dialog-actions">
+        <button id="cancel-delete-btn" class="m3-btn m3-btn-outlined m3-btn-sm" type="button">Cancel</button>
+        <button id="confirm-delete-btn" class="m3-btn m3-btn-error m3-btn-sm" type="button">Delete Forever</button>
+      </div>
+    </dialog>
     <script src="app.js"></script>
   </body>
 </html>
