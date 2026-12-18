@@ -176,4 +176,21 @@ document.getElementById("delete-data-btn").addEventListener("click", async () =>
   }
 });
 
-refreshStatus().then(refreshSnapshot);
+async function bootApp() {
+  if (!invoke) return;
+  try {
+    const st = await invoke("get_pandora_status");
+    if (st.binary_path && !st.cockpit_running) {
+      await invoke("start_cockpit", { port: 8787 });
+      await new Promise((r) => setTimeout(r, 800));
+    }
+  } catch (_err) {}
+  await refreshStatus();
+  await refreshSnapshot();
+  setInterval(async () => {
+    await refreshStatus();
+    await refreshSnapshot();
+  }, 5000);
+}
+
+bootApp();
