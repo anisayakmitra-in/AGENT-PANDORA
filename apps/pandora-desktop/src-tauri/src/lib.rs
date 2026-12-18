@@ -1,242 +1,414 @@
 #![forbid(unsafe_code)]
 
+use pandora_provider::{ChatMessage, HttpProvider, ProviderManifest, ProviderProtocol};
+use pandora_runtime::cockpit::{CockpitController, CockpitLayout, CockpitSnapshot};
+use pandora_runtime::executors::WorkspaceRoot;
+use pandora_runtime::jepa_world_model::JepaWorldModel;
+use pandora_runtime::{AgentLoop, AgentRunRequest, ExecutionController};
+use pandora_types::{PrincipalId, Session, SessionId, TenantId, Timestamp, WorkspaceId};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
-use std::time::Duration;
-use tauri::State;
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::{Emitter, State};
 
-pub const DEFAULT_COCKPIT_PORT: u16 = 8787;
+const MAX_FILE_READ_BYTES: usize = 128 * 1024;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ProviderSetup {
+    pub protocol: String,
+    pub model_id: String,
+    pub base_url: String,
+    #[serde(skip_serializing)]
+    pub api_key: String,
+}
+
+impl Default for ProviderSetup {
+    fn default() -> Self {
+        Self {
+            protocol: "ollama".to_string(),
+            model_id: "qwen2.5-coder:7b".to_string(),
+            base_url: "http://127.0.0.1:11434/v1".to_string(),
+            api_key: String::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ProviderPublicInfo {
+    pub protocol: String,
+    pub model_id: String,
+    pub base_url: String,
+    pub has_api_key: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ChatTurnRecord {
+    pub role: String,
+    pub content: String,
+    pub turns: u32,
+    pub tool_calls: u32,
+    pub tools_used: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct WorkspaceEntry {
+    pub name: String,
+    pub rel_path: String,
+    pub is_dir: bool,
+    pub size_bytes: u64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AppStateSnapshot {
+    pub workspace_root: String,
+    pub provider: ProviderPublicInfo,
+    pub cockpit: CockpitSnapshot,
+    pub chat_history: Vec<ChatTurnRecord>,
+}
 
 pub struct DesktopState {
-    pub cockpit_port: Mutex<u16>,
-    pub cockpit_child: Mutex<Option<Child>>,
+    pub workspace_root: Mutex<PathBuf>,
+    pub provider: Mutex<ProviderSetup>,
+    pub chat_history: Mutex<Vec<ChatTurnRecord>>,
+    pub jepa: Arc<Mutex<JepaWorldModel>>,
+    pub cockpit: CockpitController,
 }
 
 impl Default for DesktopState {
     fn default() -> Self {
+        let initial_ws = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         Self {
-            cockpit_port: Mutex::new(DEFAULT_COCKPIT_PORT),
-            cockpit_child: Mutex::new(None),
+            workspace_root: Mutex::new(initial_ws),
+            provider: Mutex::new(ProviderSetup::default()),
+            chat_history: Mutex::new(Vec::new()),
+            jepa: Arc::new(Mutex::new(JepaWorldModel::default())),
+            cockpit: CockpitController::new(CockpitLayout::TwelvePanel),
         }
     }
 }
 
-impl Drop for DesktopState {
-    fn drop(&mut self) {
-        if let Ok(mut guard) = self.cockpit_child.lock()
-            && let Some(mut child) = guard.take()
-        {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-    }
+fn now_unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct PandoraStatus {
-    pub binary_path: Option<String>,
-    pub version: Option<String>,
-    pub cockpit_url: String,
-    pub cockpit_running: bool,
+fn now_unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct TaskRunOutput {
-    pub exit_code: i32,
-    pub stdout: String,
-    pub stderr: String,
-}
-
-/// Discover the installed `pandora` CLI binary across standard locations.
-pub fn discover_pandora_binary() -> Option<PathBuf> {
-    if let Ok(explicit) = std::env::var("PANDORA_BIN") {
-        let p = PathBuf::from(explicit);
-        if p.is_file() {
-            return Some(p);
-        }
-    }
-    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-        let installed = PathBuf::from(local_app_data)
-            .join("Pandora")
-            .join("bin")
-            .join("pandora.exe");
-        if installed.is_file() {
-            return Some(installed);
-        }
-    }
-    let exe_name = if cfg!(windows) {
-        "pandora.exe"
+/// Canonicalize a relative path strictly inside `root` (blocks `..` / symlink escapes).
+pub fn resolve_contained_path(root: &Path, rel_path: &str) -> Result<PathBuf, String> {
+    let canonical_root =
+        fs::canonicalize(root).map_err(|e| format!("workspace root invalid: {e}"))?;
+    let trimmed = rel_path.trim().trim_start_matches(['/', '\\']);
+    let candidate = if trimmed.is_empty() {
+        canonical_root.clone()
     } else {
-        "pandora"
+        canonical_root.join(trimmed)
     };
-    if let Ok(path_var) = std::env::var("PATH") {
-        for dir in std::env::split_paths(&path_var) {
-            let candidate = dir.join(exe_name);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-        }
+    let canonical =
+        fs::canonicalize(&candidate).map_err(|e| format!("cannot open '{trimmed}': {e}"))?;
+    if !canonical.starts_with(&canonical_root) {
+        return Err("path escapes workspace root".to_string());
     }
-    None
+    Ok(canonical)
 }
 
-pub fn build_loopback_url(port: u16, path: &str) -> String {
-    let clean = path.trim_start_matches('/');
-    format!("http://127.0.0.1:{port}/{clean}")
+fn build_manifest(setup: &ProviderSetup) -> Result<ProviderManifest, String> {
+    let proto = match setup.protocol.as_str() {
+        "gemini" => ProviderProtocol::GeminiGenerateContent,
+        "anthropic" => ProviderProtocol::AnthropicMessages,
+        _ => ProviderProtocol::OpenAiCompatible,
+    };
+    ProviderManifest::new_with_protocol(
+        format!("desktop-{}", setup.protocol),
+        format!("Desktop {}", setup.protocol),
+        proto,
+        setup.base_url.trim(),
+        setup.model_id.trim(),
+        "PANDORA_DESKTOP_KEY",
+    )
+    .map_err(|e| format!("invalid provider config: {e}"))
 }
 
-fn http_client() -> Result<reqwest::blocking::Client, String> {
-    reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(5))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| format!("http client error: {e}"))
-}
-
-fn query_binary_version(bin: &Path) -> Option<String> {
-    let out = Command::new(bin).arg("--version").output().ok()?;
-    if out.status.success() {
-        Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
-    } else {
-        None
-    }
-}
-
-#[tauri::command]
-fn get_pandora_status(state: State<'_, DesktopState>) -> PandoraStatus {
-    let port = state
-        .cockpit_port
-        .lock()
-        .map(|g| *g)
-        .unwrap_or(DEFAULT_COCKPIT_PORT);
-    let cockpit_url = build_loopback_url(port, "");
-    let binary = discover_pandora_binary();
-    let version = binary.as_deref().and_then(query_binary_version);
-    let cockpit_running = http_client()
-        .ok()
-        .and_then(|c| c.get(build_loopback_url(port, "api/snapshot")).send().ok())
-        .is_some_and(|r| r.status().is_success());
-
-    PandoraStatus {
-        binary_path: binary.map(|p| p.to_string_lossy().to_string()),
-        version,
-        cockpit_url,
-        cockpit_running,
-    }
-}
-
-#[tauri::command]
-fn start_cockpit(port: Option<u16>, state: State<'_, DesktopState>) -> Result<String, String> {
-    let chosen_port = port.unwrap_or(DEFAULT_COCKPIT_PORT);
-    if let Ok(mut p) = state.cockpit_port.lock() {
-        *p = chosen_port;
-    }
-    if http_client()?
-        .get(build_loopback_url(chosen_port, "api/snapshot"))
-        .send()
-        .is_ok_and(|r| r.status().is_success())
+fn capture_live_cockpit(
+    cockpit: &CockpitController,
+    jepa: &Arc<Mutex<JepaWorldModel>>,
+) -> CockpitSnapshot {
+    let mut snap = cockpit.capture_snapshot(now_unix_ms());
+    if let Ok(guard) = jepa.lock()
+        && let Some(rep) = guard.last_report()
     {
-        return Ok(build_loopback_url(chosen_port, ""));
+        snap = snap.with_jepa_metrics(rep);
     }
-    let bin = discover_pandora_binary()
-        .ok_or_else(|| "pandora binary not found; install Pandora CLI first".to_string())?;
-    let child = Command::new(&bin)
-        .args([
-            "cockpit",
-            "web",
-            "--bind",
-            &format!("127.0.0.1:{chosen_port}"),
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("failed to launch pandora cockpit: {e}"))?;
-    if let Ok(mut guard) = state.cockpit_child.lock()
-        && let Some(mut old) = guard.replace(child)
-    {
-        let _ = old.kill();
-        let _ = old.wait();
-    }
-    Ok(build_loopback_url(chosen_port, ""))
+    snap
 }
 
 #[tauri::command]
-fn fetch_cockpit_snapshot(state: State<'_, DesktopState>) -> Result<Value, String> {
-    let port = state
-        .cockpit_port
+fn get_app_state(state: State<'_, DesktopState>) -> Result<AppStateSnapshot, String> {
+    let ws = state
+        .workspace_root
         .lock()
-        .map(|g| *g)
-        .unwrap_or(DEFAULT_COCKPIT_PORT);
-    let resp = http_client()?
-        .get(build_loopback_url(port, "api/snapshot"))
-        .send()
-        .map_err(|e| format!("cockpit unreachable: {e}"))?;
-    resp.json::<Value>()
-        .map_err(|e| format!("invalid snapshot json: {e}"))
-}
-
-#[tauri::command]
-fn fetch_pending_approvals(state: State<'_, DesktopState>) -> Result<Value, String> {
-    let port = state
-        .cockpit_port
+        .map_err(|_| "workspace lock poisoned")?
+        .to_string_lossy()
+        .to_string();
+    let setup = state
+        .provider
         .lock()
-        .map(|g| *g)
-        .unwrap_or(DEFAULT_COCKPIT_PORT);
-    let resp = http_client()?
-        .get(build_loopback_url(port, "api/approvals"))
-        .send()
-        .map_err(|e| format!("approvals unreachable: {e}"))?;
-    resp.json::<Value>()
-        .map_err(|e| format!("invalid approvals json: {e}"))
-}
-
-#[tauri::command]
-fn resolve_approval(
-    approval_id: String,
-    allow: bool,
-    state: State<'_, DesktopState>,
-) -> Result<Value, String> {
-    if approval_id.trim().is_empty() {
-        return Err("approval_id must not be empty".to_string());
-    }
-    let port = state
-        .cockpit_port
+        .map_err(|_| "provider lock poisoned")?
+        .clone();
+    let history = state
+        .chat_history
         .lock()
-        .map(|g| *g)
-        .unwrap_or(DEFAULT_COCKPIT_PORT);
-    let resp = http_client()?
-        .post(build_loopback_url(port, "api/action/approve"))
-        .json(&serde_json::json!({
-            "approval_id": approval_id,
-            "allow": allow,
-        }))
-        .send()
-        .map_err(|e| format!("approval request failed: {e}"))?;
-    resp.json::<Value>()
-        .map_err(|e| format!("invalid approval response: {e}"))
-}
-
-#[tauri::command]
-fn run_pandora_task(task: String) -> Result<TaskRunOutput, String> {
-    let trimmed = task.trim();
-    if trimmed.is_empty() || trimmed.len() > 8192 {
-        return Err("task must be 1..=8192 characters".to_string());
-    }
-    let bin = discover_pandora_binary()
-        .ok_or_else(|| "pandora binary not found; install Pandora CLI first".to_string())?;
-    let out = Command::new(&bin)
-        .args(["run", trimmed])
-        .output()
-        .map_err(|e| format!("failed to execute pandora run: {e}"))?;
-    Ok(TaskRunOutput {
-        exit_code: out.status.code().unwrap_or(-1),
-        stdout: String::from_utf8_lossy(&out.stdout).to_string(),
-        stderr: String::from_utf8_lossy(&out.stderr).to_string(),
+        .map_err(|_| "history lock poisoned")?
+        .clone();
+    let cockpit = capture_live_cockpit(&state.cockpit, &state.jepa);
+    Ok(AppStateSnapshot {
+        workspace_root: ws,
+        provider: ProviderPublicInfo {
+            protocol: setup.protocol,
+            model_id: setup.model_id,
+            base_url: setup.base_url,
+            has_api_key: !setup.api_key.is_empty(),
+        },
+        cockpit,
+        chat_history: history,
     })
+}
+
+#[tauri::command]
+fn set_workspace_root(path: String, state: State<'_, DesktopState>) -> Result<String, String> {
+    let p = PathBuf::from(path.trim());
+    let canonical = fs::canonicalize(&p).map_err(|e| format!("invalid workspace path: {e}"))?;
+    if !canonical.is_dir() {
+        return Err("selected path is not a directory".to_string());
+    }
+    let mut guard = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?;
+    *guard = canonical.clone();
+    Ok(canonical.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn list_workspace_entries(
+    rel_path: String,
+    state: State<'_, DesktopState>,
+) -> Result<Vec<WorkspaceEntry>, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let canonical_root = fs::canonicalize(&root).map_err(|e| e.to_string())?;
+    let target = resolve_contained_path(&canonical_root, &rel_path)?;
+    if !target.is_dir() {
+        return Err("target is not a directory".to_string());
+    }
+    let mut entries = Vec::new();
+    let rd = fs::read_dir(&target).map_err(|e| format!("read_dir failed: {e}"))?;
+    for item in rd.flatten() {
+        let name = item.file_name().to_string_lossy().to_string();
+        if matches!(
+            name.as_str(),
+            ".git" | "target" | "node_modules" | ".venv" | "__pycache__"
+        ) {
+            continue;
+        }
+        let meta = item.metadata().ok();
+        let is_dir = meta.as_ref().is_some_and(|m| m.is_dir());
+        let size_bytes = meta.as_ref().map_or(0, |m| m.len());
+        let full = item.path();
+        let rel = full
+            .strip_prefix(&canonical_root)
+            .unwrap_or(&full)
+            .to_string_lossy()
+            .replace('\\', "/");
+        entries.push(WorkspaceEntry {
+            name,
+            rel_path: rel,
+            is_dir,
+            size_bytes,
+        });
+    }
+    entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.cmp(&b.name)));
+    entries.truncate(200);
+    Ok(entries)
+}
+
+#[tauri::command]
+fn read_workspace_file(rel_path: String, state: State<'_, DesktopState>) -> Result<String, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let target = resolve_contained_path(&root, &rel_path)?;
+    if !target.is_file() {
+        return Err("target is not a file".to_string());
+    }
+    let bytes = fs::read(&target).map_err(|e| format!("failed to read file: {e}"))?;
+    let bounded = if bytes.len() > MAX_FILE_READ_BYTES {
+        &bytes[..MAX_FILE_READ_BYTES]
+    } else {
+        &bytes
+    };
+    Ok(String::from_utf8_lossy(bounded).to_string())
+}
+
+#[tauri::command]
+fn configure_provider(
+    protocol: String,
+    model_id: String,
+    base_url: String,
+    api_key: String,
+    state: State<'_, DesktopState>,
+) -> Result<ProviderPublicInfo, String> {
+    let mut setup = ProviderSetup {
+        protocol: protocol.trim().to_ascii_lowercase(),
+        model_id: model_id.trim().to_string(),
+        base_url: base_url.trim().to_string(),
+        api_key: api_key.trim().to_string(),
+    };
+    if setup.base_url.is_empty() {
+        setup.base_url = match setup.protocol.as_str() {
+            "gemini" => "https://generativelanguage.googleapis.com/v1beta".to_string(),
+            "anthropic" => "https://api.anthropic.com/v1".to_string(),
+            "openai" => "https://api.openai.com/v1".to_string(),
+            _ => "http://127.0.0.1:11434/v1".to_string(),
+        };
+    }
+    let _ = build_manifest(&setup)?;
+    let info = ProviderPublicInfo {
+        protocol: setup.protocol.clone(),
+        model_id: setup.model_id.clone(),
+        base_url: setup.base_url.clone(),
+        has_api_key: !setup.api_key.is_empty(),
+    };
+    *state
+        .provider
+        .lock()
+        .map_err(|_| "provider lock poisoned")? = setup;
+    Ok(info)
+}
+
+#[tauri::command]
+async fn send_chat_message(
+    prompt: String,
+    app: tauri::AppHandle,
+    state: State<'_, DesktopState>,
+) -> Result<AppStateSnapshot, String> {
+    let trimmed = prompt.trim().to_string();
+    if trimmed.is_empty() || trimmed.len() > 8192 {
+        return Err("prompt must be 1..=8192 characters".to_string());
+    }
+
+    let ws = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let setup = state
+        .provider
+        .lock()
+        .map_err(|_| "provider lock poisoned")?
+        .clone();
+    let prev_turns = state
+        .chat_history
+        .lock()
+        .map_err(|_| "history lock poisoned")?
+        .clone();
+    let jepa = Arc::clone(&state.jepa);
+
+    let _ = app.emit(
+        "chat-status",
+        "Running embedded Pandora AgentLoop + JEPA...",
+    );
+
+    let outcome =
+        tauri::async_runtime::spawn_blocking(move || -> Result<ChatTurnRecord, String> {
+            let manifest = build_manifest(&setup)?;
+            let provider = HttpProvider::new(manifest, setup.api_key.clone())
+                .map_err(|e| format!("provider init error: {e}"))?;
+            let ws_root = WorkspaceRoot::new(ws.clone())
+                .map_err(|e| format!("invalid workspace root: {e:?}"))?;
+            let controller = ExecutionController::new(ws_root);
+            let mut history = Vec::new();
+            for turn in prev_turns.iter().rev().take(12).rev() {
+                if turn.role == "user" {
+                    if let Ok(msg) = ChatMessage::user(turn.content.clone()) {
+                        history.push(msg);
+                    }
+                } else if let Ok(msg) = ChatMessage::assistant(turn.content.clone()) {
+                    history.push(msg);
+                }
+            }
+            let now = Timestamp::from_unix_seconds(now_unix_secs());
+            let session = Session::new(
+                SessionId::new("desktop-session").map_err(|e| format!("session id: {e:?}"))?,
+                PrincipalId::new("desktop-user").map_err(|e| format!("principal id: {e:?}"))?,
+                TenantId::new("local").map_err(|e| format!("tenant id: {e:?}"))?,
+                WorkspaceId::new("desktop-ws").map_err(|e| format!("workspace id: {e:?}"))?,
+                now,
+            );
+            let agent_loop = AgentLoop::new(10, 24)
+                .map_err(|e| format!("agent loop init error: {e:?}"))?
+                .with_jepa_world_model(jepa);
+            let req = AgentRunRequest::new(session, history, trimmed.clone(), now);
+            let summary = agent_loop
+                .run_with_request(&provider, &controller, req)
+                .map_err(|e| format!("agent run error: {e}"))?;
+            let tools_used: Vec<String> = summary
+                .runs()
+                .iter()
+                .map(|r| r.selected_gene().as_str().to_string())
+                .collect();
+            Ok(ChatTurnRecord {
+                role: "assistant".to_string(),
+                content: summary.final_text().to_string(),
+                turns: summary.turns(),
+                tool_calls: summary.tool_calls(),
+                tools_used,
+            })
+        })
+        .await
+        .map_err(|e| format!("task join error: {e}"))??;
+
+    {
+        let mut guard = state
+            .chat_history
+            .lock()
+            .map_err(|_| "history lock poisoned")?;
+        guard.push(ChatTurnRecord {
+            role: "user".to_string(),
+            content: prompt.trim().to_string(),
+            turns: 0,
+            tool_calls: 0,
+            tools_used: Vec::new(),
+        });
+        guard.push(outcome);
+    }
+
+    let _ = app.emit("chat-status", "Idle");
+    get_app_state(state)
+}
+
+#[tauri::command]
+fn clear_chat_history(state: State<'_, DesktopState>) -> Result<(), String> {
+    state
+        .chat_history
+        .lock()
+        .map_err(|_| "history lock poisoned")?
+        .clear();
+    Ok(())
 }
 
 pub fn resolve_local_data_dir() -> Option<PathBuf> {
@@ -265,7 +437,7 @@ pub fn purge_local_data_at(dir: &Path) -> Result<String, String> {
     if !dir.exists() {
         return Ok(format!("No local data found at {}", dir.display()));
     }
-    std::fs::remove_dir_all(dir).map_err(|e| format!("failed to delete {}: {e}", dir.display()))?;
+    fs::remove_dir_all(dir).map_err(|e| format!("failed to delete {}: {e}", dir.display()))?;
     Ok(format!(
         "Deleted all local Pandora data at {}",
         dir.display()
@@ -284,12 +456,13 @@ pub fn run() {
     tauri::Builder::default()
         .manage(DesktopState::default())
         .invoke_handler(tauri::generate_handler![
-            get_pandora_status,
-            start_cockpit,
-            fetch_cockpit_snapshot,
-            fetch_pending_approvals,
-            resolve_approval,
-            run_pandora_task,
+            get_app_state,
+            set_workspace_root,
+            list_workspace_entries,
+            read_workspace_file,
+            configure_provider,
+            send_chat_message,
+            clear_chat_history,
             purge_local_data,
         ])
         .run(tauri::generate_context!())
@@ -301,28 +474,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn loopback_url_builder_strips_leading_slash_and_pins_loopback() {
-        assert_eq!(
-            build_loopback_url(8787, "/api/snapshot"),
-            "http://127.0.0.1:8787/api/snapshot"
-        );
-        assert_eq!(
-            build_loopback_url(9000, "api/approvals"),
-            "http://127.0.0.1:9000/api/approvals"
-        );
+    fn resolve_contained_path_blocks_traversal() {
+        let root = std::env::temp_dir().join("pandora_desktop_ws_test");
+        let _ = fs::create_dir_all(&root);
+        let file = root.join("hello.txt");
+        fs::write(&file, b"hi").unwrap();
+        assert!(resolve_contained_path(&root, "hello.txt").is_ok());
+        assert!(resolve_contained_path(&root, "../etc/passwd").is_err());
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn desktop_state_defaults_to_8787() {
-        let state = DesktopState::default();
-        assert_eq!(*state.cockpit_port.lock().unwrap(), DEFAULT_COCKPIT_PORT);
+    fn build_manifest_supports_local_ollama_and_cloud_protocols() {
+        let ollama = ProviderSetup::default();
+        assert!(build_manifest(&ollama).is_ok());
+        let gemini = ProviderSetup {
+            protocol: "gemini".to_string(),
+            model_id: "gemini-2.5-flash".to_string(),
+            base_url: "https://generativelanguage.googleapis.com/v1beta".to_string(),
+            api_key: "key".to_string(),
+        };
+        assert!(build_manifest(&gemini).is_ok());
     }
 
     #[test]
     fn purge_local_data_removes_directory_safely() {
-        let tmp = std::env::temp_dir().join("pandora_desktop_purge_test");
-        std::fs::create_dir_all(&tmp).unwrap();
-        std::fs::write(tmp.join("session.db"), b"local-data").unwrap();
+        let tmp = std::env::temp_dir().join("pandora_desktop_purge_test2");
+        fs::create_dir_all(&tmp).unwrap();
+        fs::write(tmp.join("session.db"), b"local-data").unwrap();
         let msg = purge_local_data_at(&tmp).unwrap();
         assert!(msg.contains("Deleted"));
         assert!(!tmp.exists());
