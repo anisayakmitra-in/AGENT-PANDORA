@@ -3,111 +3,164 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AGENT-PANDORA — Mission Control</title>
+    <title>AGENT-PANDORA — Material Mission Control</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
-    <div class="shell">
-      <aside class="sidebar" aria-label="Primary Navigation">
-        <div class="brand">
-          <div class="orb" role="img" aria-label="Pandora Desktop emblem"></div>
+    <div class="m3-shell">
+      <aside class="m3-drawer" aria-label="Primary Navigation">
+        <div class="m3-brand">
+          <div class="m3-avatar" role="img" aria-label="Pandora Desktop emblem">
+            <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V13H5V6.3l7-3.11v9.8z"/>
+            </svg>
+          </div>
           <div>
             <h1>PANDORA</h1>
-            <span id="version-badge">v4.3.11 THANATOS</span>
+            <span id="version-badge" class="m3-subtitle">v4.3.11 THANATOS</span>
           </div>
         </div>
-        <nav class="nav" role="tablist" aria-label="Sections" aria-orientation="vertical">
-          <button id="nav-cockpit" class="nav-btn active" role="tab" aria-selected="true" aria-controls="tab-cockpit" data-tab="cockpit">1. Mission Control</button>
-          <button id="nav-console" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-console" data-tab="console">2. Agent Console</button>
-          <button id="nav-approvals" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-approvals" data-tab="approvals">3. Approvals</button>
-          <button id="nav-settings" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-settings" data-tab="settings">4. Settings</button>
-          <button id="nav-legal" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-legal" data-tab="legal">5. Privacy &amp; Legal</button>
+
+        <nav class="m3-nav" role="tablist" aria-label="Sections" aria-orientation="vertical">
+          <button id="nav-cockpit" class="m3-nav-item active" role="tab" aria-selected="true" aria-controls="tab-cockpit" data-tab="cockpit">
+            <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
+            <span>Mission Control</span>
+          </button>
+          <button id="nav-console" class="m3-nav-item" role="tab" aria-selected="false" aria-controls="tab-console" data-tab="console">
+            <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8h16v10zm-2-1h-6v-2h6v2zM7.5 17l-1.41-1.41L8.67 13l-2.59-2.59L7.5 9l4 4-4 4z"/></svg>
+            <span>Agent Console</span>
+          </button>
+          <button id="nav-approvals" class="m3-nav-item" role="tab" aria-selected="false" aria-controls="tab-approvals" data-tab="approvals">
+            <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/></svg>
+            <span>Approvals</span>
+          </button>
+          <button id="nav-settings" class="m3-nav-item" role="tab" aria-selected="false" aria-controls="tab-settings" data-tab="settings">
+            <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+            <span>Settings</span>
+          </button>
+          <button id="nav-legal" class="m3-nav-item" role="tab" aria-selected="false" aria-controls="tab-legal" data-tab="legal">
+            <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm-1.06 13.54L7.4 12l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41-5.64 5.66z"/></svg>
+            <span>Privacy &amp; Legal</span>
+          </button>
         </nav>
-        <div class="status-card" aria-live="polite">
+
+        <div class="m3-card m3-status-card" aria-live="polite">
           <div class="status-row">
             <span id="status-dot" class="dot offline" aria-hidden="true"></span>
             <span id="status-label">Checking Cockpit…</span>
           </div>
-          <button id="launch-cockpit-btn" class="btn-primary" type="button">Start Local Cockpit</button>
+          <button id="launch-cockpit-btn" class="m3-btn m3-btn-filled" type="button">
+            <svg class="m3-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            <span>Start Cockpit</span>
+          </button>
         </div>
       </aside>
 
-      <main id="main-content" class="content" tabindex="-1">
+      <main id="main-content" class="m3-main" tabindex="-1">
         <section id="tab-cockpit" class="tab active" role="tabpanel" aria-labelledby="nav-cockpit">
-          <header class="header">
-            <h2>Live 12-Panel Telemetry &amp; JEPA World Model (Local-Only)</h2>
-            <button id="refresh-snapshot-btn" class="btn-secondary" type="button">Refresh</button>
+          <header class="m3-appbar">
+            <div>
+              <h2>Mission Control</h2>
+              <p class="m3-overline">Local-Only 12-Panel Telemetry &amp; JEPA World Model</p>
+            </div>
+            <button id="refresh-snapshot-btn" class="m3-btn m3-btn-tonal" type="button">
+              <svg class="m3-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+              <span>Refresh</span>
+            </button>
           </header>
-          <div class="metrics-bar">
-            <div class="metric"><span>Panels</span><strong id="m-panels">—</strong></div>
-            <div class="metric"><span>Healthy</span><strong id="m-healthy">—</strong></div>
-            <div class="metric"><span>JEPA Surprise (z)</span><strong id="m-jepa">—</strong></div>
-            <div class="metric"><span>VICReg Loss</span><strong id="m-vicreg">—</strong></div>
+
+          <div class="m3-kpi-grid">
+            <div class="m3-card m3-kpi"><span>Panels</span><strong id="m-panels">—</strong></div>
+            <div class="m3-card m3-kpi"><span>Healthy</span><strong id="m-healthy">—</strong></div>
+            <div class="m3-card m3-kpi"><span>JEPA Surprise (z)</span><strong id="m-jepa">—</strong></div>
+            <div class="m3-card m3-kpi"><span>VICReg Loss</span><strong id="m-vicreg">—</strong></div>
           </div>
-          <div id="panels-grid" class="panels-grid" aria-live="polite">
-            <div class="empty-card">Click <strong>Start Local Cockpit</strong> or <strong>Refresh</strong> to load local-only telemetry from <code>127.0.0.1:8787</code>. Zero data leaves your machine.</div>
+
+          <div id="panels-grid" class="m3-panels-grid" aria-live="polite">
+            <div class="m3-card m3-outlined">Click <strong>Start Cockpit</strong> or <strong>Refresh</strong> to load local-only telemetry from <code>127.0.0.1:8787</code>. Zero data leaves your machine.</div>
           </div>
         </section>
 
         <section id="tab-console" class="tab" role="tabpanel" aria-labelledby="nav-console" hidden>
-          <header class="header">
-            <h2>Agent Console (<code>pandora run</code>)</h2>
-          </header>
-          <div class="console-box">
-            <label for="task-input" class="field-label">Governed Task Prompt</label>
-            <textarea id="task-input" rows="4" placeholder="Ask Pandora to inspect, refactor, test, or verify a task…"></textarea>
-            <div class="console-actions">
-              <button id="run-task-btn" class="btn-primary" type="button">Run Governed Task</button>
+          <header class="m3-appbar">
+            <div>
+              <h2>Agent Console</h2>
+              <p class="m3-overline">Governed Subprocess Execution (<code>pandora run</code>)</p>
             </div>
-            <pre id="task-output" class="terminal-out" aria-live="polite">Ready.</pre>
+          </header>
+          <div class="m3-card m3-console-card">
+            <label for="task-input" class="m3-label">Task Prompt</label>
+            <textarea id="task-input" class="m3-textfield" rows="4" placeholder="Ask Pandora to inspect, refactor, test, or verify a task…"></textarea>
+            <div class="console-actions">
+              <button id="run-task-btn" class="m3-btn m3-btn-filled" type="button">
+                <svg class="m3-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+                <span>Run Governed Task</span>
+              </button>
+            </div>
+            <pre id="task-output" class="m3-terminal" aria-live="polite">Ready.</pre>
           </div>
         </section>
 
         <section id="tab-approvals" class="tab" role="tabpanel" aria-labelledby="nav-approvals" hidden>
-          <header class="header">
-            <h2>Pending Effect Approvals</h2>
-            <button id="refresh-approvals-btn" class="btn-secondary" type="button">Reload</button>
+          <header class="m3-appbar">
+            <div>
+              <h2>Pending Effect Approvals</h2>
+              <p class="m3-overline">Human-in-the-Loop Governance Gate</p>
+            </div>
+            <button id="refresh-approvals-btn" class="m3-btn m3-btn-tonal" type="button">
+              <svg class="m3-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+              <span>Reload</span>
+            </button>
           </header>
-          <div id="approvals-list" class="approvals-list" aria-live="polite">
-            <div class="empty-card">No pending approvals loaded.</div>
+          <div id="approvals-list" class="m3-stack" aria-live="polite">
+            <div class="m3-card m3-outlined">No pending approvals loaded.</div>
           </div>
         </section>
 
         <section id="tab-settings" class="tab" role="tabpanel" aria-labelledby="nav-settings" hidden>
-          <header class="header">
-            <h2>Desktop Runtime Settings</h2>
+          <header class="m3-appbar">
+            <div>
+              <h2>Runtime Settings</h2>
+              <p class="m3-overline">Local Binary &amp; Material UI Configuration</p>
+            </div>
           </header>
-          <div class="settings-card">
+          <div class="m3-card">
             <p><strong>Binary Path:</strong> <code id="s-bin">Detecting…</code></p>
             <p><strong>CLI Version:</strong> <code id="s-ver">—</code></p>
             <p><strong>Loopback Cockpit URL:</strong> <code id="s-url">http://127.0.0.1:8787/</code></p>
-            <p><strong>Keyboard Shortcuts:</strong> <code>Alt+1</code>–<code>Alt+5</code> switch tabs; <code>Up/Down</code> arrows navigate sidebar.</p>
-            <p class="hint">100% free &amp; open-source (GPL-3.0-or-later). Unsigned Tauri v2 build — zero paid signing certificate required.</p>
+            <p><strong>Keyboard Shortcuts:</strong> <code>Alt+1</code>–<code>Alt+5</code> switch tabs; <code>Up/Down</code> arrows navigate drawer.</p>
+            <p class="hint">Styled with Material Design 3 / MUI tonal dark tokens &amp; Google Material Design Icons (Apache-2.0). Unsigned free Tauri v2 build.</p>
           </div>
         </section>
 
         <section id="tab-legal" class="tab" role="tabpanel" aria-labelledby="nav-legal" hidden>
-          <header class="header">
-            <h2>Privacy, Legal &amp; Local Data Control</h2>
+          <header class="m3-appbar">
+            <div>
+              <h2>Privacy, Legal &amp; Local Data Control</h2>
+              <p class="m3-overline">Zero Telemetry • Zero Tracking Cookies • Local-First</p>
+            </div>
           </header>
-          <div class="legal-grid">
-            <article class="settings-card">
+          <div class="m3-legal-grid">
+            <article class="m3-card">
               <h3>Privacy &amp; Zero-Telemetry Policy</h3>
               <p>Pandora Desktop collects <strong>zero telemetry, zero analytics, zero cookies, zero email addresses, and zero children's data</strong>. All UI traffic is restricted by CSP to loopback <code>127.0.0.1</code> only.</p>
             </article>
-            <article class="settings-card">
+            <article class="m3-card">
               <h3>Terms, Pricing &amp; Refund Policy</h3>
               <p>Licensed under <strong>GPL-3.0-or-later</strong>. Pandora Desktop is <strong>$0 (free, no hidden fees, no subscriptions)</strong>, so payment refunds do not apply. Software is provided as-is without warranty.</p>
             </article>
-            <article class="settings-card">
-              <h3>Third-Party SDKs, Fonts &amp; Maintainer</h3>
-              <p>Zero tracking SDKs. Uses OS system fonts only and original GPL-3.0-or-later procedural icons. Maintainer: <strong>AGENT-PANDORA Open-Source Project</strong> (<code>github.com/anisayakmitra-in/AGENT-PANDORA</code>).</p>
+            <article class="m3-card">
+              <h3>Third-Party SDKs, Icons &amp; Maintainer</h3>
+              <p>Zero tracking SDKs. Uses OS system fonts, Google Material Design Icons (Apache-2.0), and Material UI M3 tokens (MIT). Maintainer: <strong>AGENT-PANDORA Open-Source Project</strong>.</p>
             </article>
-            <article class="settings-card danger-card">
+            <article class="m3-card m3-danger-card">
               <h3>Local Data Deletion Request</h3>
-              <p>Permanently remove all local Pandora data stored in your local data directory (sessions, cache, local logs). This action is local and cannot be undone.</p>
-              <button id="delete-data-btn" class="btn-danger" type="button">Delete All Local Data</button>
+              <p>Permanently remove all local Pandora data stored in your local data directory (sessions, cache, local logs). This action cannot be undone.</p>
+              <button id="delete-data-btn" class="m3-btn m3-btn-error" type="button">
+                <svg class="m3-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zm2.46-7.12l1.41-1.41L12 12.59l2.12-2.12 1.41 1.41L13.41 14l2.12 2.12-1.41 1.41L12 15.41l-2.12 2.12-1.41-1.41L10.59 14l-2.13-2.12zM15.5 4l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                <span>Delete All Local Data</span>
+              </button>
               <p id="delete-data-status" class="hint" aria-live="polite"></p>
             </article>
           </div>

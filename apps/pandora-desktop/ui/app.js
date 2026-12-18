@@ -2,7 +2,7 @@ const invoke = window.__TAURI__?.core?.invoke;
 const tabOrder = ["cockpit", "console", "approvals", "settings", "legal"];
 
 function selectTab(name) {
-  document.querySelectorAll(".nav-btn").forEach((b) => {
+  document.querySelectorAll(".m3-nav-item").forEach((b) => {
     const active = b.dataset.tab === name;
     b.classList.toggle("active", active);
     b.setAttribute("aria-selected", active ? "true" : "false");
@@ -14,7 +14,7 @@ function selectTab(name) {
   });
 }
 
-const navButtons = Array.from(document.querySelectorAll(".nav-btn"));
+const navButtons = Array.from(document.querySelectorAll(".m3-nav-item"));
 navButtons.forEach((btn, idx) => {
   btn.addEventListener("click", () => selectTab(btn.dataset.tab));
   btn.addEventListener("keydown", (e) => {
@@ -71,11 +71,11 @@ async function refreshSnapshot() {
     grid.innerHTML = "";
     (snap.panels || []).forEach((p) => {
       const card = document.createElement("div");
-      card.className = "panel-card";
+      card.className = "m3-card";
       const h3 = document.createElement("h3");
       h3.textContent = p.title || p.kind || "Panel";
       const badge = document.createElement("span");
-      badge.className = "badge";
+      badge.className = "m3-chip";
       badge.textContent = p.health || "Healthy";
       card.appendChild(h3);
       card.appendChild(badge);
@@ -83,7 +83,7 @@ async function refreshSnapshot() {
     });
   } catch (_err) {
     document.getElementById("panels-grid").innerHTML =
-      `<div class="empty-card">Cockpit not running yet. Click <strong>Start Local Cockpit</strong>.</div>`;
+      `<div class="m3-card m3-outlined">Cockpit not running yet. Click <strong>Start Cockpit</strong>.</div>`;
   }
 }
 
@@ -94,19 +94,19 @@ async function refreshApprovals() {
     const data = await invoke("fetch_pending_approvals");
     const items = Array.isArray(data) ? data : data.approvals || [];
     if (!items.length) {
-      list.innerHTML = `<div class="empty-card">No pending approvals.</div>`;
+      list.innerHTML = `<div class="m3-card m3-outlined">No pending approvals.</div>`;
       return;
     }
     list.innerHTML = "";
     items.forEach((item) => {
       const card = document.createElement("div");
-      card.className = "approval-card";
+      card.className = "m3-card";
       const title = document.createElement("div");
       title.textContent = `${item.id || item.approval_id} — ${item.tool || item.summary || "Effect"}`;
       const actions = document.createElement("div");
       actions.className = "approval-actions";
       const approveBtn = document.createElement("button");
-      approveBtn.className = "btn-primary";
+      approveBtn.className = "m3-btn m3-btn-filled";
       approveBtn.type = "button";
       approveBtn.textContent = "Approve";
       approveBtn.onclick = async () => {
@@ -114,7 +114,7 @@ async function refreshApprovals() {
         await refreshApprovals();
       };
       const denyBtn = document.createElement("button");
-      denyBtn.className = "btn-secondary";
+      denyBtn.className = "m3-btn m3-btn-outlined";
       denyBtn.type = "button";
       denyBtn.textContent = "Deny";
       denyBtn.onclick = async () => {
@@ -128,7 +128,7 @@ async function refreshApprovals() {
       list.appendChild(card);
     });
   } catch (_err) {
-    list.innerHTML = `<div class="empty-card">Start Local Cockpit to view pending approvals.</div>`;
+    list.innerHTML = `<div class="m3-card m3-outlined">Start Cockpit to view pending approvals.</div>`;
   }
 }
 
