@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../../data/repositories/cockpit_repository.dart';
 import '../../../../domain/models/cockpit_models.dart';
+import '../../../../src/native/pandora_native.dart';
 
 class MissionControlViewModel extends ChangeNotifier {
   MissionControlViewModel({required this.repository, Locale? initialLocale})
@@ -13,7 +14,20 @@ class MissionControlViewModel extends ChangeNotifier {
   final CockpitRepository repository;
 
   CockpitTelemetry? _telemetry;
+  List<ChatTurnRecord> _chatHistory = const [];
+  List<WorkspaceEntry> _workspaceEntries = const [];
+  List<FactoryRunRecord> _factoryRuns = const [];
+  ProviderPublicInfo _provider = const ProviderPublicInfo(
+    protocol: 'ollama',
+    modelId: 'qwen2.5-coder:7b',
+    baseUrl: 'http://127.0.0.1:11434/v1',
+    hasApiKey: false,
+  );
+  String _currentRelPath = '';
   bool _loading = false;
+  bool _sendingChat = false;
+  bool _runningFactory = false;
+  bool _providerSaved = false;
   String? _error;
   bool _localDataPurged = false;
   String _searchQuery = '';
@@ -21,12 +35,26 @@ class MissionControlViewModel extends ChangeNotifier {
   Locale? _locale;
 
   CockpitTelemetry? get telemetry => _telemetry;
+  List<ChatTurnRecord> get chatHistory => _chatHistory;
+  List<WorkspaceEntry> get workspaceEntries => _workspaceEntries;
+  List<FactoryRunRecord> get factoryRuns => _factoryRuns;
+  ProviderPublicInfo get provider => _provider;
+  String get currentRelPath => _currentRelPath;
   bool get loading => _loading;
+  bool get sendingChat => _sendingChat;
+  bool get runningFactory => _runningFactory;
+  bool get providerSaved => _providerSaved;
   String? get error => _error;
   bool get localDataPurged => _localDataPurged;
   String get searchQuery => _searchQuery;
   bool get onlyHealthy => _onlyHealthy;
   Locale? get locale => _locale;
+
+  double get healthScorePercent {
+    final t = _telemetry;
+    if (t == null) return 0.0;
+    return pandoraCockpitHealthScore(t.healthyPanels, t.panelCount);
+  }
 
   List<CockpitPanel> filteredPanels({bool jepaOnly = false}) {
     final panels = _telemetry?.panels ?? const <CockpitPanel>[];
@@ -65,7 +93,31 @@ class MissionControlViewModel extends ChangeNotifier {
     _localDataPurged = false;
     notifyListeners();
     try {
-      _telemetry = await repository.loadTelemetry();
+      final studio = await repository.loadStudioState();
+      _telemetry = studio.cockpit;
+      _chatHistory = studio.chatHistory;
+      _factoryRuns = studio.factoryRuns;
+      _provider = studio.provider;
+      _workspaceEntries = await repository.listWorkspace(_currentRelPath);
+    } catch (_) {
+      try {
+        _telemetry = await repository.loadTelemetry();
+      } catch (e) {
+        _error = e.toString();
+      }
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> openWorkspaceDir(String relPath) async {
+    _loading = true;
+    _error = null;
+    notifyListeners();
+    try {
+      _workspaceEntries = await repository.listWorkspace(relPath);
+      _currentRelPath = relPath;
     } catch (e) {
       _error = e.toString();
     } finally {
@@ -74,8 +126,76 @@ class MissionControlViewModel extends ChangeNotifier {
     }
   }
 
+  Future<void> navigateWorkspaceUp() async {
+    if (_currentRelPath.isEmpty) return;
+    final parts = _currentRelPath.split('/').where((s) => s.isNotEmpty).toList();
+    if (parts.isNotEmpty) {
+      parts.removeLast();
+    }
+    await openWorkspaceDir(parts.join('/'));
+  }
+
+  Future<void> sendChat(String prompt) async {
+    final trimmed = prompt.trim();
+    if (trimmed.isEmpty) return;
+    _sendingChat = true;
+    _error = null;
+    notifyListeners();
+    try {
+      final studio = await repository.sendChat(trimmed);
+      _telemetry = studio.cockpit;
+      _chatHistory = studio.chatHistory;
+    } catch (e) {
+      _error = e.toString();
+    } finally {
+      _sendingChat = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> runFactoryTask(String taskKind) async {
+    _runningFactory = true;
+    _error = null;
+    notifyListeners();
+    try {
+      final rec = await repository.runFactoryTask(taskKind);
+      _factoryRuns = [..._factoryRuns, rec];
+    } catch (e) {
+      _error = e.toString();
+    } finally {
+      _runningFactory = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> saveProvider({
+    required String protocol,
+    required String modelId,
+    required String baseUrl,
+    required String apiKey,
+  }) async {
+    _providerSaved = false;
+    _error = null;
+    notifyListeners();
+    try {
+      _provider = await repository.configureProvider(
+        protocol: protocol,
+        modelId: modelId,
+        baseUrl: baseUrl,
+        apiKey: apiKey,
+      );
+      _providerSaved = true;
+    } catch (e) {
+      _error = e.toString();
+    } finally {
+      notifyListeners();
+    }
+  }
+
   void markLocalDataPurged() {
     _telemetry = null;
+    _chatHistory = const [];
+    _factoryRuns = const [];
     _localDataPurged = true;
     notifyListeners();
   }

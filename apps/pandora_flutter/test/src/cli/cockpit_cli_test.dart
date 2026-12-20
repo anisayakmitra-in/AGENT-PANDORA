@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:io/io.dart' show ExitCode;
 import 'package:pandora_flutter/domain/models/cockpit_models.dart';
 import 'package:pandora_flutter/src/cli/cockpit_cli.dart';
+import 'package:pandora_flutter/src/native/pandora_native.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
@@ -66,6 +67,14 @@ void main() {
       expect(telemetry.healthyPanels, equals(11));
       expect(telemetry.jepaSurprise, closeTo(0.314, 1e-6));
       expect(telemetry.panels.single.kind, equals('JepaWorldModel'));
+    });
+  });
+
+  group('Native FFI math', () {
+    test('computes JEPA surprise z and cockpit health score', () {
+      expect(pandoraJepaSurpriseZ(0.85, 0.25), closeTo(3.4, 1e-6));
+      expect(pandoraCockpitHealthScore(12, 12), closeTo(100.0, 1e-6));
+      expect(pandoraCockpitHealthScore(6, 12), closeTo(50.0, 1e-6));
     });
   });
 }

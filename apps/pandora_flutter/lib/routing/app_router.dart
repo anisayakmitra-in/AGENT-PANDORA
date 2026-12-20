@@ -30,7 +30,7 @@ GoRouter createAppRouter(MissionControlViewModel viewModel) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/jepa',
+                path: '/chat',
                 builder: (context, state) => MissionControlBranchBody(
                   branchIndex: 1,
                   viewModel: viewModel,
@@ -41,7 +41,7 @@ GoRouter createAppRouter(MissionControlViewModel viewModel) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/factory',
+                path: '/workspace',
                 builder: (context, state) => MissionControlBranchBody(
                   branchIndex: 2,
                   viewModel: viewModel,
@@ -52,9 +52,31 @@ GoRouter createAppRouter(MissionControlViewModel viewModel) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/privacy',
+                path: '/jepa',
                 builder: (context, state) => MissionControlBranchBody(
                   branchIndex: 3,
+                  viewModel: viewModel,
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/factory',
+                builder: (context, state) => MissionControlBranchBody(
+                  branchIndex: 4,
+                  viewModel: viewModel,
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/privacy',
+                builder: (context, state) => MissionControlBranchBody(
+                  branchIndex: 5,
                   viewModel: viewModel,
                 ),
               ),

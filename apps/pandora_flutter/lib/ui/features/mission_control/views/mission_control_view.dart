@@ -30,6 +30,16 @@ class MissionControlShellView extends StatelessWidget {
         label: l10n.navOverview,
       ),
       NavigationDestination(
+        icon: const Icon(Icons.chat_bubble_outline),
+        selectedIcon: const Icon(Icons.chat_bubble),
+        label: l10n.navChat,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.folder_outlined),
+        selectedIcon: const Icon(Icons.folder),
+        label: l10n.navWorkspace,
+      ),
+      NavigationDestination(
         icon: const Icon(Icons.psychology_outlined),
         selectedIcon: const Icon(Icons.psychology),
         label: l10n.navJepa,
@@ -45,6 +55,12 @@ class MissionControlShellView extends StatelessWidget {
         label: l10n.navPrivacy,
       ),
     ];
+
+    // Mobile NavigationBar keeps <= 5 primary destinations.
+    const mobileBranchIndices = [0, 1, 2, 4, 5];
+    final mobileSelectedIdx = mobileBranchIndices.indexOf(
+      navigationShell.currentIndex,
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -132,12 +148,17 @@ class MissionControlShellView extends StatelessWidget {
           bottomNavigationBar: useRail
               ? null
               : NavigationBar(
-                  selectedIndex: navigationShell.currentIndex,
-                  onDestinationSelected: (idx) => navigationShell.goBranch(
-                    idx,
-                    initialLocation: idx == navigationShell.currentIndex,
-                  ),
-                  destinations: destinations,
+                  selectedIndex: mobileSelectedIdx < 0 ? 0 : mobileSelectedIdx,
+                  onDestinationSelected: (pos) {
+                    final branchIdx = mobileBranchIndices[pos];
+                    navigationShell.goBranch(
+                      branchIdx,
+                      initialLocation: branchIdx == navigationShell.currentIndex,
+                    );
+                  },
+                  destinations: mobileBranchIndices
+                      .map((idx) => destinations[idx])
+                      .toList(),
                 ),
         );
       },
@@ -163,9 +184,11 @@ class MissionControlBranchBody extends StatelessWidget {
       listenable: viewModel,
       builder: (context, _) {
         final child = switch (branchIndex) {
-          1 => _JepaTab(viewModel: viewModel),
-          2 => _FactoryTab(viewModel: viewModel),
-          3 => _PrivacyTab(viewModel: viewModel),
+          1 => _ChatTab(viewModel: viewModel),
+          2 => _WorkspaceTab(viewModel: viewModel),
+          3 => _JepaTab(viewModel: viewModel),
+          4 => _FactoryTab(viewModel: viewModel),
+          5 => _PrivacyTab(viewModel: viewModel),
           _ => _OverviewTab(viewModel: viewModel),
         };
 
@@ -236,7 +259,7 @@ class _OverviewTab extends StatelessWidget {
             KpiTile(
               key: const ValueKey('kpi_containment'),
               title: l10n.kpiContainmentTitle,
-              value: l10n.kpiContainmentValue,
+              value: '${viewModel.healthScorePercent.toStringAsFixed(0)}%',
               accentColor: const Color(0xFF2DD4BF),
             ),
           ],
@@ -282,6 +305,181 @@ class _OverviewTab extends StatelessWidget {
           )
         else
           _ResponsivePanelGrid(panels: panels),
+      ],
+    );
+  }
+}
+
+class _ChatTab extends StatefulWidget {
+  const _ChatTab({required this.viewModel});
+
+  final MissionControlViewModel viewModel;
+
+  @override
+  State<_ChatTab> createState() => _ChatTabState();
+}
+
+class _ChatTabState extends State<_ChatTab> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty) return;
+    _controller.clear();
+    await widget.viewModel.sendChat(text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final history = widget.viewModel.chatHistory;
+
+    return Column(
+      children: [
+        Expanded(
+          child: history.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          l10n.chatHeroTitle,
+                          style: theme.textTheme.headlineSmall,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          l10n.chatHeroSubtitle,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: history.length,
+                  itemBuilder: (context, index) {
+                    final turn = history[index];
+                    final isUser = turn.role == 'user';
+                    return Align(
+                      alignment:
+                          isUser ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Card(
+                        color: isUser
+                            ? theme.colorScheme.primaryContainer
+                            : theme.colorScheme.surfaceContainerHigh,
+                        margin: const EdgeInsets.only(bottom: 10),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(turn.content),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+        if (widget.viewModel.sendingChat) const LinearProgressIndicator(),
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const ValueKey('chat_prompt_field'),
+                  controller: _controller,
+                  onSubmitted: (_) => _submit(),
+                  decoration: InputDecoration(
+                    hintText: l10n.chatInputHint,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              FilledButton.icon(
+                key: const ValueKey('chat_send_button'),
+                onPressed: widget.viewModel.sendingChat ? null : _submit,
+                icon: const Icon(Icons.send),
+                label: Text(l10n.chatSend),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _WorkspaceTab extends StatelessWidget {
+  const _WorkspaceTab({required this.viewModel});
+
+  final MissionControlViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final entries = viewModel.workspaceEntries;
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '/${viewModel.currentRelPath}',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            FilledButton.tonalIcon(
+              key: const ValueKey('workspace_up_button'),
+              onPressed: viewModel.currentRelPath.isEmpty
+                  ? null
+                  : viewModel.navigateWorkspaceUp,
+              icon: const Icon(Icons.arrow_upward),
+              label: Text(l10n.workspaceUp),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (entries.isEmpty)
+          Text(l10n.workspaceEmpty)
+        else
+          ...entries.map(
+            (entry) => Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: Icon(
+                  entry.isDir ? Icons.folder : Icons.description_outlined,
+                  color: entry.isDir
+                      ? const Color(0xFFFBBF24)
+                      : const Color(0xFF38BDF8),
+                ),
+                title: Text(entry.name),
+                subtitle: entry.relPath != entry.name
+                    ? Text(entry.relPath)
+                    : null,
+                trailing: entry.isDir
+                    ? const Icon(Icons.chevron_right)
+                    : Text('${entry.sizeBytes} B'),
+                onTap: entry.isDir
+                    ? () => viewModel.openWorkspaceDir(entry.relPath)
+                    : null,
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -388,11 +586,7 @@ class _FactoryTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final stages = [
-      (l10n.factoryStageSpec, Icons.architecture_outlined),
-      (l10n.factoryStageBuild, Icons.build_circle_outlined),
-      (l10n.factoryStageVerify, Icons.verified_outlined),
-    ];
+    final runs = viewModel.factoryRuns.reversed.toList();
 
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -406,13 +600,55 @@ class _FactoryTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        ...stages.map(
-          (stage) => Card(
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            FilledButton.tonal(
+              key: const ValueKey('factory_explore_btn'),
+              onPressed: viewModel.runningFactory
+                  ? null
+                  : () => viewModel.runFactoryTask('explore'),
+              child: Text(l10n.factoryRunExplore),
+            ),
+            FilledButton.tonal(
+              onPressed: viewModel.runningFactory
+                  ? null
+                  : () => viewModel.runFactoryTask('review'),
+              child: Text(l10n.factoryRunReview),
+            ),
+            FilledButton.tonal(
+              onPressed: viewModel.runningFactory
+                  ? null
+                  : () => viewModel.runFactoryTask('ratchet'),
+              child: Text(l10n.factoryRunRatchet),
+            ),
+            FilledButton(
+              key: const ValueKey('factory_chaos_btn'),
+              onPressed: viewModel.runningFactory
+                  ? null
+                  : () => viewModel.runFactoryTask('chaos_probe'),
+              child: Text(l10n.factoryRunChaos),
+            ),
+          ],
+        ),
+        if (viewModel.runningFactory) ...[
+          const SizedBox(height: 12),
+          const LinearProgressIndicator(),
+        ],
+        const SizedBox(height: 16),
+        ...runs.map(
+          (run) => Card(
             margin: const EdgeInsets.only(bottom: 10),
             child: ListTile(
-              leading: Icon(stage.$2, color: const Color(0xFF38BDF8)),
-              title: Text(stage.$1),
-              trailing: const Icon(Icons.check_circle, color: Color(0xFF34D399)),
+              leading: Icon(
+                run.checksPassed ? Icons.check_circle : Icons.error_outline,
+                color: run.checksPassed
+                    ? const Color(0xFF34D399)
+                    : theme.colorScheme.error,
+              ),
+              title: Text('#${run.runId} [${run.taskKind}] ${run.status}'),
+              subtitle: Text(run.summary),
             ),
           ),
         ),
@@ -421,10 +657,30 @@ class _FactoryTab extends StatelessWidget {
   }
 }
 
-class _PrivacyTab extends StatelessWidget {
+class _PrivacyTab extends StatefulWidget {
   const _PrivacyTab({required this.viewModel});
 
   final MissionControlViewModel viewModel;
+
+  @override
+  State<_PrivacyTab> createState() => _PrivacyTabState();
+}
+
+class _PrivacyTabState extends State<_PrivacyTab> {
+  late final _modelController =
+      TextEditingController(text: widget.viewModel.provider.modelId);
+  late final _urlController =
+      TextEditingController(text: widget.viewModel.provider.baseUrl);
+  final _keyController = TextEditingController();
+  late String _protocol = widget.viewModel.provider.protocol;
+
+  @override
+  void dispose() {
+    _modelController.dispose();
+    _urlController.dispose();
+    _keyController.dispose();
+    super.dispose();
+  }
 
   Future<void> _confirmAndPurge(BuildContext context) async {
     final l10n = AppLocalizations.of(context)!;
@@ -447,7 +703,7 @@ class _PrivacyTab extends StatelessWidget {
       ),
     );
     if (confirmed == true) {
-      viewModel.markLocalDataPurged();
+      widget.viewModel.markLocalDataPurged();
     }
   }
 
@@ -464,6 +720,64 @@ class _PrivacyTab extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(l10n.providerTitle, style: theme.textTheme.titleLarge),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _protocol,
+                  items: const [
+                    DropdownMenuItem(value: 'ollama', child: Text('Ollama')),
+                    DropdownMenuItem(value: 'gemini', child: Text('Gemini')),
+                    DropdownMenuItem(value: 'openai', child: Text('OpenAI')),
+                    DropdownMenuItem(
+                      value: 'anthropic',
+                      child: Text('Anthropic'),
+                    ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setState(() => _protocol = v);
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _modelController,
+                  decoration: InputDecoration(labelText: l10n.providerModelLabel),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _urlController,
+                  decoration: InputDecoration(
+                    labelText: l10n.providerBaseUrlLabel,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                FilledButton(
+                  key: const ValueKey('save_provider_button'),
+                  onPressed: () => widget.viewModel.saveProvider(
+                    protocol: _protocol,
+                    modelId: _modelController.text,
+                    baseUrl: _urlController.text,
+                    apiKey: _keyController.text,
+                  ),
+                  child: Text(l10n.providerSaveButton),
+                ),
+                if (widget.viewModel.providerSaved) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    l10n.providerSavedNotice,
+                    style: TextStyle(color: theme.colorScheme.primary),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(l10n.purgeTitle, style: theme.textTheme.titleLarge),
                 const SizedBox(height: 10),
                 Text(l10n.purgeDescription),
@@ -474,7 +788,7 @@ class _PrivacyTab extends StatelessWidget {
                   icon: const Icon(Icons.delete_sweep_outlined),
                   label: Text(l10n.purgeButton),
                 ),
-                if (viewModel.localDataPurged) ...[
+                if (widget.viewModel.localDataPurged) ...[
                   const SizedBox(height: 12),
                   Text(
                     l10n.purgedNotice,

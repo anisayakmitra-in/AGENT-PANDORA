@@ -13,6 +13,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'Pandora Cockpit';
 
   @override
+  String get navChat => 'Chat';
+
+  @override
+  String get navWorkspace => 'Workspace';
+
+  @override
   String get navOverview => 'Overview';
 
   @override
@@ -22,7 +28,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navFactory => 'Factory';
 
   @override
-  String get navPrivacy => 'Privacy';
+  String get navPrivacy => 'Models & Privacy';
 
   @override
   String get refreshTooltip => 'Refresh local loopback snapshot';
@@ -37,10 +43,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get kpiVicregLossTitle => 'VICReg Loss';
 
   @override
-  String get kpiContainmentTitle => 'Root Guard';
-
-  @override
-  String get kpiContainmentValue => 'Verified';
+  String get kpiContainmentTitle => 'Health Score';
 
   @override
   String get offlineBanner =>
@@ -59,6 +62,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filterHealthy => 'Healthy';
 
   @override
+  String get chatHeroTitle => 'Ask Pandora AgentLoop';
+
+  @override
+  String get chatHeroSubtitle =>
+      'Connected over localhost 127.0.0.1:47120 with zero external telemetry.';
+
+  @override
+  String get chatInputHint => 'Ask Pandora about this workspace...';
+
+  @override
+  String get chatSend => 'Send';
+
+  @override
+  String get workspaceUp => 'Up';
+
+  @override
+  String get workspaceEmpty => 'No entries in this directory.';
+
+  @override
   String get jepaSectionTitle => 'JEPA Latent World Model';
 
   @override
@@ -70,16 +92,34 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get factorySectionSubtitle =>
-      'Contained workspace execution stages with strict root-path verification.';
+      'Trigger deterministic local checks, cold diff reviews, and chaos probes.';
 
   @override
-  String get factoryStageSpec => '1. Spec & Plan';
+  String get factoryRunExplore => 'Explore';
 
   @override
-  String get factoryStageBuild => '2. Sandbox Build';
+  String get factoryRunReview => 'Cold Review';
 
   @override
-  String get factoryStageVerify => '3. Verification Gate';
+  String get factoryRunRatchet => 'Ratchet';
+
+  @override
+  String get factoryRunChaos => 'Chaos Probe';
+
+  @override
+  String get providerTitle => 'Model & Provider';
+
+  @override
+  String get providerModelLabel => 'Model ID';
+
+  @override
+  String get providerBaseUrlLabel => 'Base URL';
+
+  @override
+  String get providerSaveButton => 'Save Provider';
+
+  @override
+  String get providerSavedNotice => 'Provider updated on local runtime.';
 
   @override
   String get purgeTitle => 'Zero-Telemetry & Local Purge';

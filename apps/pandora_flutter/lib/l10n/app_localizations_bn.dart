@@ -13,6 +13,12 @@ class AppLocalizationsBn extends AppLocalizations {
   String get appTitle => 'প্যান্ডোরা ককপিট';
 
   @override
+  String get navChat => 'চ্যাট';
+
+  @override
+  String get navWorkspace => 'ওয়ার্কস্পেস';
+
+  @override
   String get navOverview => 'ওভারভিউ';
 
   @override
@@ -22,7 +28,7 @@ class AppLocalizationsBn extends AppLocalizations {
   String get navFactory => 'ফ্যাক্টরি';
 
   @override
-  String get navPrivacy => 'গোপনীয়তা';
+  String get navPrivacy => 'মডেল ও গোপনীয়তা';
 
   @override
   String get refreshTooltip => 'লোকাল লুপব্যাক স্ন্যাপশট রিফ্রেশ করুন';
@@ -37,10 +43,7 @@ class AppLocalizationsBn extends AppLocalizations {
   String get kpiVicregLossTitle => 'VICReg লস';
 
   @override
-  String get kpiContainmentTitle => 'রুট গার্ড';
-
-  @override
-  String get kpiContainmentValue => 'যাচাইকৃত';
+  String get kpiContainmentTitle => 'হেলথ স্কোর';
 
   @override
   String get offlineBanner =>
@@ -59,6 +62,25 @@ class AppLocalizationsBn extends AppLocalizations {
   String get filterHealthy => 'সুস্থ';
 
   @override
+  String get chatHeroTitle => 'প্যান্ডোরা AgentLoop-কে জিজ্ঞাসা করুন';
+
+  @override
+  String get chatHeroSubtitle =>
+      'জিরো টেলিমেট্রিসহ লোকালহোস্ট 127.0.0.1:47120-এ যুক্ত।';
+
+  @override
+  String get chatInputHint => 'এই ওয়ার্কস্পেস সম্পর্কে প্রশ্ন লিখুন...';
+
+  @override
+  String get chatSend => 'পাঠান';
+
+  @override
+  String get workspaceUp => 'উপরে';
+
+  @override
+  String get workspaceEmpty => 'এই ডিরেক্টরিতে কোনো ফাইল নেই।';
+
+  @override
   String get jepaSectionTitle => 'জেপা ল্যাটেন্ট ওয়ার্ল্ড মডেল';
 
   @override
@@ -70,16 +92,34 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get factorySectionSubtitle =>
-      'কঠোর রুট-পাথ যাচাইকরণসহ নিরাপদ স্যান্ডবক্স ধাপসমূহ।';
+      'লোকাল চেক, কোল্ড ডিফ রিভিউ এবং কেওস প্রোব চালান।';
 
   @override
-  String get factoryStageSpec => '১. স্পেক ও প্ল্যান';
+  String get factoryRunExplore => 'এক্সপ্লোর';
 
   @override
-  String get factoryStageBuild => '২. স্যান্ডবক্স বিল্ড';
+  String get factoryRunReview => 'কোল্ড রিভিউ';
 
   @override
-  String get factoryStageVerify => '৩. ভেরিফিকেশন গেট';
+  String get factoryRunRatchet => 'র‍্যাচেট';
+
+  @override
+  String get factoryRunChaos => 'কেওস প্রোব';
+
+  @override
+  String get providerTitle => 'মডেল ও প্রোভাইডার';
+
+  @override
+  String get providerModelLabel => 'মডেল আইডি';
+
+  @override
+  String get providerBaseUrlLabel => 'বেস URL';
+
+  @override
+  String get providerSaveButton => 'প্রোভাইডার সেভ করুন';
+
+  @override
+  String get providerSavedNotice => 'লোকাল রানটাইমে প্রোভাইডার আপডেট হয়েছে।';
 
   @override
   String get purgeTitle => 'জিরো-টেলিমেট্রি ও লোকাল ডেটা মুছুন';

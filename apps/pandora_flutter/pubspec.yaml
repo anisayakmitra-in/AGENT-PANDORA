@@ -43,6 +43,9 @@ dependencies:
   args: ^2.7.0
   io: ^1.1.0
   intl: any
+  hooks: ^2.2.0
+  code_assets: ^2.2.0
+  native_toolchain_c: ^0.19.7
 
 dev_dependencies:
   flutter_test:

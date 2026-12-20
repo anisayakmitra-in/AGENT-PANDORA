@@ -8,6 +8,8 @@ use pandora_runtime::{AgentLoop, AgentRunRequest, ExecutionController};
 use pandora_types::{PrincipalId, Session, SessionId, TenantId, Timestamp, WorkspaceId};
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -189,8 +191,75 @@ fn capture_live_cockpit(
     snap
 }
 
-#[tauri::command]
-fn get_app_state(state: State<'_, DesktopState>) -> Result<AppStateSnapshot, String> {
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct PersistedStudioState {
+    pub chat_history: Vec<ChatTurnRecord>,
+    pub feature_flags: FeatureFlags,
+    pub provider_protocol: String,
+    pub provider_model_id: String,
+    pub provider_base_url: String,
+}
+
+fn persist_studio_state(state: &DesktopState) {
+    let Ok(root) = state.workspace_root.lock() else {
+        return;
+    };
+    let dir = root.join(".pandora");
+    if fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let chat_history = state
+        .chat_history
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    let feature_flags = state
+        .feature_flags
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    let provider = state
+        .provider
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    let payload = PersistedStudioState {
+        chat_history,
+        feature_flags,
+        provider_protocol: provider.protocol,
+        provider_model_id: provider.model_id,
+        provider_base_url: provider.base_url,
+    };
+    if let Ok(json) = serde_json::to_string_pretty(&payload) {
+        let _ = fs::write(dir.join("studio_state.json"), json);
+    }
+}
+
+fn load_studio_state(state: &DesktopState) {
+    let Ok(root) = state.workspace_root.lock().map(|g| g.clone()) else {
+        return;
+    };
+    let path = root.join(".pandora").join("studio_state.json");
+    let Ok(raw) = fs::read_to_string(path) else {
+        return;
+    };
+    let Ok(saved) = serde_json::from_str::<PersistedStudioState>(&raw) else {
+        return;
+    };
+    if let Ok(mut guard) = state.chat_history.lock() {
+        *guard = saved.chat_history;
+    }
+    if let Ok(mut guard) = state.feature_flags.lock() {
+        *guard = saved.feature_flags;
+    }
+    if let Ok(mut guard) = state.provider.lock() {
+        guard.protocol = saved.provider_protocol;
+        guard.model_id = saved.provider_model_id;
+        guard.base_url = saved.provider_base_url;
+    }
+}
+
+fn snapshot_state(state: &DesktopState) -> Result<AppStateSnapshot, String> {
     let ws = state
         .workspace_root
         .lock()
@@ -234,32 +303,39 @@ fn get_app_state(state: State<'_, DesktopState>) -> Result<AppStateSnapshot, Str
 }
 
 #[tauri::command]
-fn set_workspace_root(path: String, state: State<'_, DesktopState>) -> Result<String, String> {
+fn get_app_state(state: State<'_, Arc<DesktopState>>) -> Result<AppStateSnapshot, String> {
+    snapshot_state(&state)
+}
+
+#[tauri::command]
+fn set_workspace_root(
+    path: String,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<String, String> {
     let p = PathBuf::from(path.trim());
     let canonical = fs::canonicalize(&p).map_err(|e| format!("invalid workspace path: {e}"))?;
     if !canonical.is_dir() {
         return Err("selected path is not a directory".to_string());
     }
-    let mut guard = state
-        .workspace_root
-        .lock()
-        .map_err(|_| "workspace lock poisoned")?;
-    *guard = canonical.clone();
+    {
+        let mut guard = state
+            .workspace_root
+            .lock()
+            .map_err(|_| "workspace lock poisoned")?;
+        *guard = canonical.clone();
+    }
+    load_studio_state(&state);
     Ok(canonical.to_string_lossy().to_string())
 }
 
-#[tauri::command]
-fn list_workspace_entries(
-    rel_path: String,
-    state: State<'_, DesktopState>,
-) -> Result<Vec<WorkspaceEntry>, String> {
+fn list_entries_in(state: &DesktopState, rel_path: &str) -> Result<Vec<WorkspaceEntry>, String> {
     let root = state
         .workspace_root
         .lock()
         .map_err(|_| "workspace lock poisoned")?
         .clone();
     let canonical_root = fs::canonicalize(&root).map_err(|e| e.to_string())?;
-    let target = resolve_contained_path(&canonical_root, &rel_path)?;
+    let target = resolve_contained_path(&canonical_root, rel_path)?;
     if !target.is_dir() {
         return Err("target is not a directory".to_string());
     }
@@ -295,7 +371,18 @@ fn list_workspace_entries(
 }
 
 #[tauri::command]
-fn read_workspace_file(rel_path: String, state: State<'_, DesktopState>) -> Result<String, String> {
+fn list_workspace_entries(
+    rel_path: String,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<Vec<WorkspaceEntry>, String> {
+    list_entries_in(&state, &rel_path)
+}
+
+#[tauri::command]
+fn read_workspace_file(
+    rel_path: String,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<String, String> {
     let root = state
         .workspace_root
         .lock()
@@ -318,7 +405,7 @@ fn read_workspace_file(rel_path: String, state: State<'_, DesktopState>) -> Resu
 fn write_workspace_file(
     rel_path: String,
     content: String,
-    state: State<'_, DesktopState>,
+    state: State<'_, Arc<DesktopState>>,
 ) -> Result<String, String> {
     let root = state
         .workspace_root
@@ -336,7 +423,7 @@ fn write_workspace_file(
 #[tauri::command]
 async fn run_workspace_command(
     command: String,
-    state: State<'_, DesktopState>,
+    state: State<'_, Arc<DesktopState>>,
 ) -> Result<String, String> {
     let trimmed = command.trim().to_string();
     if trimmed.is_empty() || trimmed.len() > 2048 {
@@ -369,13 +456,12 @@ async fn run_workspace_command(
     .map_err(|e| format!("command join error: {e}"))?
 }
 
-#[tauri::command]
-fn configure_provider(
+fn configure_provider_on(
+    state: &DesktopState,
     protocol: String,
     model_id: String,
     base_url: String,
     api_key: String,
-    state: State<'_, DesktopState>,
 ) -> Result<ProviderPublicInfo, String> {
     let mut setup = ProviderSetup {
         protocol: protocol.trim().to_ascii_lowercase(),
@@ -402,15 +488,22 @@ fn configure_provider(
         .provider
         .lock()
         .map_err(|_| "provider lock poisoned")? = setup;
+    persist_studio_state(state);
     Ok(info)
 }
 
 #[tauri::command]
-async fn send_chat_message(
-    prompt: String,
-    app: tauri::AppHandle,
-    state: State<'_, DesktopState>,
-) -> Result<AppStateSnapshot, String> {
+fn configure_provider(
+    protocol: String,
+    model_id: String,
+    base_url: String,
+    api_key: String,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<ProviderPublicInfo, String> {
+    configure_provider_on(&state, protocol, model_id, base_url, api_key)
+}
+
+fn execute_agent_turn(state: &DesktopState, prompt: &str) -> Result<AppStateSnapshot, String> {
     let trimmed = prompt.trim().to_string();
     if trimmed.is_empty() || trimmed.len() > 8192 {
         return Err("prompt must be 1..=8192 characters".to_string());
@@ -433,59 +526,49 @@ async fn send_chat_message(
         .clone();
     let jepa = Arc::clone(&state.jepa);
 
-    let _ = app.emit(
-        "chat-status",
-        "Running embedded Pandora AgentLoop + JEPA...",
-    );
-
-    let outcome =
-        tauri::async_runtime::spawn_blocking(move || -> Result<ChatTurnRecord, String> {
-            let manifest = build_manifest(&setup)?;
-            let provider = HttpProvider::new(manifest, setup.api_key.clone())
-                .map_err(|e| format!("provider init error: {e}"))?;
-            let ws_root = WorkspaceRoot::new(ws.clone())
-                .map_err(|e| format!("invalid workspace root: {e:?}"))?;
-            let controller = ExecutionController::new(ws_root);
-            let mut history = Vec::new();
-            for turn in prev_turns.iter().rev().take(12).rev() {
-                if turn.role == "user" {
-                    if let Ok(msg) = ChatMessage::user(turn.content.clone()) {
-                        history.push(msg);
-                    }
-                } else if let Ok(msg) = ChatMessage::assistant(turn.content.clone()) {
-                    history.push(msg);
-                }
+    let manifest = build_manifest(&setup)?;
+    let provider = HttpProvider::new(manifest, setup.api_key.clone())
+        .map_err(|e| format!("provider init error: {e}"))?;
+    let ws_root =
+        WorkspaceRoot::new(ws).map_err(|e| format!("invalid workspace root: {e:?}"))?;
+    let controller = ExecutionController::new(ws_root);
+    let mut history = Vec::new();
+    for turn in prev_turns.iter().rev().take(12).rev() {
+        if turn.role == "user" {
+            if let Ok(msg) = ChatMessage::user(turn.content.clone()) {
+                history.push(msg);
             }
-            let now = Timestamp::from_unix_seconds(now_unix_secs());
-            let session = Session::new(
-                SessionId::new("desktop-session").map_err(|e| format!("session id: {e:?}"))?,
-                PrincipalId::new("desktop-user").map_err(|e| format!("principal id: {e:?}"))?,
-                TenantId::new("local").map_err(|e| format!("tenant id: {e:?}"))?,
-                WorkspaceId::new("desktop-ws").map_err(|e| format!("workspace id: {e:?}"))?,
-                now,
-            );
-            let agent_loop = AgentLoop::new(10, 24)
-                .map_err(|e| format!("agent loop init error: {e:?}"))?
-                .with_jepa_world_model(jepa);
-            let req = AgentRunRequest::new(session, history, trimmed.clone(), now);
-            let summary = agent_loop
-                .run_with_request(&provider, &controller, req)
-                .map_err(|e| format!("agent run error: {e}"))?;
-            let tools_used: Vec<String> = summary
-                .runs()
-                .iter()
-                .map(|r| r.selected_gene().as_str().to_string())
-                .collect();
-            Ok(ChatTurnRecord {
-                role: "assistant".to_string(),
-                content: summary.final_text().to_string(),
-                turns: summary.turns(),
-                tool_calls: summary.tool_calls(),
-                tools_used,
-            })
-        })
-        .await
-        .map_err(|e| format!("task join error: {e}"))??;
+        } else if let Ok(msg) = ChatMessage::assistant(turn.content.clone()) {
+            history.push(msg);
+        }
+    }
+    let now = Timestamp::from_unix_seconds(now_unix_secs());
+    let session = Session::new(
+        SessionId::new("desktop-session").map_err(|e| format!("session id: {e:?}"))?,
+        PrincipalId::new("desktop-user").map_err(|e| format!("principal id: {e:?}"))?,
+        TenantId::new("local").map_err(|e| format!("tenant id: {e:?}"))?,
+        WorkspaceId::new("desktop-ws").map_err(|e| format!("workspace id: {e:?}"))?,
+        now,
+    );
+    let agent_loop = AgentLoop::new(10, 24)
+        .map_err(|e| format!("agent loop init error: {e:?}"))?
+        .with_jepa_world_model(jepa);
+    let req = AgentRunRequest::new(session, history, trimmed.clone(), now);
+    let summary = agent_loop
+        .run_with_request(&provider, &controller, req)
+        .map_err(|e| format!("agent run error: {e}"))?;
+    let tools_used: Vec<String> = summary
+        .runs()
+        .iter()
+        .map(|r| r.selected_gene().as_str().to_string())
+        .collect();
+    let outcome = ChatTurnRecord {
+        role: "assistant".to_string(),
+        content: summary.final_text().to_string(),
+        turns: summary.turns(),
+        tool_calls: summary.tool_calls(),
+        tools_used,
+    };
 
     {
         let mut guard = state
@@ -494,25 +577,43 @@ async fn send_chat_message(
             .map_err(|_| "history lock poisoned")?;
         guard.push(ChatTurnRecord {
             role: "user".to_string(),
-            content: prompt.trim().to_string(),
+            content: trimmed,
             turns: 0,
             tool_calls: 0,
             tools_used: Vec::new(),
         });
         guard.push(outcome);
     }
-
-    let _ = app.emit("chat-status", "Idle");
-    get_app_state(state)
+    persist_studio_state(state);
+    snapshot_state(state)
 }
 
 #[tauri::command]
-fn clear_chat_history(state: State<'_, DesktopState>) -> Result<(), String> {
+async fn send_chat_message(
+    prompt: String,
+    app: tauri::AppHandle,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<AppStateSnapshot, String> {
+    let _ = app.emit(
+        "chat-status",
+        "Running embedded Pandora AgentLoop + JEPA...",
+    );
+    let shared = Arc::clone(state.inner());
+    let res = tauri::async_runtime::spawn_blocking(move || execute_agent_turn(&shared, &prompt))
+        .await
+        .map_err(|e| format!("task join error: {e}"))?;
+    let _ = app.emit("chat-status", "Idle");
+    res
+}
+
+#[tauri::command]
+fn clear_chat_history(state: State<'_, Arc<DesktopState>>) -> Result<(), String> {
     state
         .chat_history
         .lock()
         .map_err(|_| "history lock poisoned")?
         .clear();
+    persist_studio_state(&state);
     Ok(())
 }
 
@@ -560,25 +661,28 @@ fn purge_local_data() -> Result<String, String> {
 fn set_feature_flag(
     key: String,
     enabled: bool,
-    state: State<'_, DesktopState>,
+    state: State<'_, Arc<DesktopState>>,
 ) -> Result<FeatureFlags, String> {
-    let mut flags = state
-        .feature_flags
-        .lock()
-        .map_err(|_| "flags lock poisoned")?;
-    match key.as_str() {
-        "jepa_surprise_gating" => flags.jepa_surprise_gating = enabled,
-        "automated_check_brake" => flags.automated_check_brake = enabled,
-        "cold_diff_review_brake" => flags.cold_diff_review_brake = enabled,
-        _ => return Err(format!("unknown feature flag: {key}")),
-    }
-    Ok(flags.clone())
+    let flags = {
+        let mut guard = state
+            .feature_flags
+            .lock()
+            .map_err(|_| "flags lock poisoned")?;
+        match key.as_str() {
+            "jepa_surprise_gating" => guard.jepa_surprise_gating = enabled,
+            "automated_check_brake" => guard.automated_check_brake = enabled,
+            "cold_diff_review_brake" => guard.cold_diff_review_brake = enabled,
+            _ => return Err(format!("unknown feature flag: {key}")),
+        }
+        guard.clone()
+    };
+    persist_studio_state(&state);
+    Ok(flags)
 }
 
-#[tauri::command]
-async fn run_factory_task(
-    task_kind: String,
-    state: State<'_, DesktopState>,
+fn execute_factory_task_sync(
+    state: &DesktopState,
+    task_kind: &str,
 ) -> Result<FactoryRunRecord, String> {
     let root = state
         .workspace_root
@@ -588,75 +692,74 @@ async fn run_factory_task(
     let jepa = Arc::clone(&state.jepa);
     let kind = task_kind.trim().to_ascii_lowercase();
 
-    let (checks_passed, summary) = tauri::async_runtime::spawn_blocking(move || -> Result<(bool, String), String> {
-        match kind.as_str() {
-            "explore" => {
-                let mut count = 0usize;
-                if let Ok(rd) = fs::read_dir(&root) {
-                    count = rd.flatten().count();
-                }
-                Ok((true, format!("Explored workspace root ({count} top-level entries)")))
+    let (checks_passed, summary) = match kind.as_str() {
+        "explore" => {
+            let mut count = 0usize;
+            if let Ok(rd) = fs::read_dir(&root) {
+                count = rd.flatten().count();
             }
-            "review" => {
-                let out = std::process::Command::new("git")
-                    .args(["diff", "--stat"])
+            (
+                true,
+                format!("Explored workspace root ({count} top-level entries)"),
+            )
+        }
+        "review" => {
+            let out = std::process::Command::new("git")
+                .args(["diff", "--stat"])
+                .current_dir(&root)
+                .output()
+                .map_err(|e| format!("git diff failed: {e}"))?;
+            let txt = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            (
+                out.status.success(),
+                if txt.is_empty() {
+                    "Working tree clean — no unreviewed diff.".to_string()
+                } else {
+                    txt
+                },
+            )
+        }
+        "ratchet" => {
+            let out = if cfg!(windows) {
+                std::process::Command::new("powershell")
+                    .args(["-NoProfile", "-Command", "cargo fmt --all -- --check"])
                     .current_dir(&root)
                     .output()
-                    .map_err(|e| format!("git diff failed: {e}"))?;
-                let txt = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                Ok((
-                    out.status.success(),
-                    if txt.is_empty() {
-                        "Working tree clean — no unreviewed diff.".to_string()
-                    } else {
-                        txt
-                    },
-                ))
+            } else {
+                std::process::Command::new("sh")
+                    .args(["-c", "cargo fmt --all -- --check"])
+                    .current_dir(&root)
+                    .output()
             }
-            "ratchet" => {
-                let out = if cfg!(windows) {
-                    std::process::Command::new("powershell")
-                        .args(["-NoProfile", "-Command", "cargo fmt --all -- --check"])
-                        .current_dir(&root)
-                        .output()
-                } else {
-                    std::process::Command::new("sh")
-                        .args(["-c", "cargo fmt --all -- --check"])
-                        .current_dir(&root)
-                        .output()
-                }
-                .map_err(|e| format!("ratchet check failed: {e}"))?;
-                let ok = out.status.success();
-                let msg = if ok {
-                    "Ratchet gate passed: cargo fmt --all -- --check".to_string()
-                } else {
-                    String::from_utf8_lossy(&out.stdout).to_string()
-                };
-                Ok((ok, msg))
-            }
-            "chaos_probe" => {
-                let traversal_blocked = resolve_contained_path(&root, "../etc/passwd").is_err();
-                let mut jepa_ok = false;
-                if let Ok(mut guard) = jepa.lock() {
-                    let obs_a = JepaWorldModel::encode_observation("normal step");
-                    let obs_b = JepaWorldModel::encode_observation("anomaly panic segfault");
-                    let act = JepaWorldModel::encode_action("chaos.probe", &[9u8; 32]);
-                    let rep = guard.observe_transition_and_train(&obs_a, &act, &obs_b);
-                    jepa_ok = rep.raw_surprise.is_finite() && rep.vicreg_loss.is_finite();
-                }
-                let ok = traversal_blocked && jepa_ok;
-                Ok((
-                    ok,
-                    format!(
-                        "Chaos Probe: traversal_blocked={traversal_blocked}, jepa_fault_injection_ok={jepa_ok}"
-                    ),
-                ))
-            }
-            _ => Err(format!("unknown factory task: {kind}")),
+            .map_err(|e| format!("ratchet check failed: {e}"))?;
+            let ok = out.status.success();
+            let msg = if ok {
+                "Ratchet gate passed: cargo fmt --all -- --check".to_string()
+            } else {
+                String::from_utf8_lossy(&out.stdout).to_string()
+            };
+            (ok, msg)
         }
-    })
-    .await
-    .map_err(|e| format!("factory join error: {e}"))??;
+        "chaos_probe" => {
+            let traversal_blocked = resolve_contained_path(&root, "../etc/passwd").is_err();
+            let mut jepa_ok = false;
+            if let Ok(mut guard) = jepa.lock() {
+                let obs_a = JepaWorldModel::encode_observation("normal step");
+                let obs_b = JepaWorldModel::encode_observation("anomaly panic segfault");
+                let act = JepaWorldModel::encode_action("chaos.probe", &[9u8; 32]);
+                let rep = guard.observe_transition_and_train(&obs_a, &act, &obs_b);
+                jepa_ok = rep.raw_surprise.is_finite() && rep.vicreg_loss.is_finite();
+            }
+            let ok = traversal_blocked && jepa_ok;
+            (
+                ok,
+                format!(
+                    "Chaos Probe: traversal_blocked={traversal_blocked}, jepa_fault_injection_ok={jepa_ok}"
+                ),
+            )
+        }
+        _ => return Err(format!("unknown factory task: {kind}")),
+    };
 
     let mut runs = state
         .factory_runs
@@ -664,7 +767,7 @@ async fn run_factory_task(
         .map_err(|_| "runs lock poisoned")?;
     let record = FactoryRunRecord {
         run_id: runs.len() as u64 + 1,
-        task_kind,
+        task_kind: kind,
         status: if checks_passed {
             "passed".to_string()
         } else {
@@ -678,7 +781,18 @@ async fn run_factory_task(
 }
 
 #[tauri::command]
-fn get_git_review(state: State<'_, DesktopState>) -> Result<GitReviewSnapshot, String> {
+async fn run_factory_task(
+    task_kind: String,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<FactoryRunRecord, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || execute_factory_task_sync(&shared, &task_kind))
+        .await
+        .map_err(|e| format!("factory join error: {e}"))?
+}
+
+#[tauri::command]
+fn get_git_review(state: State<'_, Arc<DesktopState>>) -> Result<GitReviewSnapshot, String> {
     let root = state
         .workspace_root
         .lock()
@@ -712,7 +826,7 @@ fn get_git_review(state: State<'_, DesktopState>) -> Result<GitReviewSnapshot, S
 #[tauri::command]
 fn commit_reviewed_changes(
     message: String,
-    state: State<'_, DesktopState>,
+    state: State<'_, Arc<DesktopState>>,
 ) -> Result<String, String> {
     let trimmed = message.trim();
     if trimmed.is_empty() || trimmed.len() > 200 {
@@ -742,10 +856,175 @@ fn commit_reviewed_changes(
     Ok(String::from_utf8_lossy(&commit.stdout).trim().to_string())
 }
 
+#[derive(Deserialize)]
+struct HttpChatPayload {
+    prompt: String,
+}
+
+#[derive(Deserialize)]
+struct HttpFactoryPayload {
+    task_kind: String,
+}
+
+#[derive(Deserialize)]
+struct HttpProviderPayload {
+    protocol: String,
+    model_id: String,
+    base_url: String,
+    #[serde(default)]
+    api_key: String,
+}
+
+pub fn handle_loopback_http(
+    state: &DesktopState,
+    method: &str,
+    target: &str,
+    body: &str,
+) -> (u16, String) {
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let json_err = |code: u16, msg: String| -> (u16, String) {
+        (
+            code,
+            serde_json::json!({ "error": msg }).to_string(),
+        )
+    };
+
+    match (method, path) {
+        ("GET", "/api/cockpit") => {
+            let snap = capture_live_cockpit(&state.cockpit, &state.jepa);
+            match serde_json::to_string(&snap) {
+                Ok(s) => (200, s),
+                Err(e) => json_err(500, e.to_string()),
+            }
+        }
+        ("GET", "/api/state") => match snapshot_state(state) {
+            Ok(st) => match serde_json::to_string(&st) {
+                Ok(s) => (200, s),
+                Err(e) => json_err(500, e.to_string()),
+            },
+            Err(e) => json_err(500, e),
+        },
+        ("GET", "/api/workspace/list") => {
+            let rel_path = query
+                .split('&')
+                .find_map(|pair| pair.strip_prefix("relPath="))
+                .unwrap_or("");
+            let decoded = rel_path.replace("%2F", "/").replace("%2f", "/");
+            match list_entries_in(state, &decoded) {
+                Ok(entries) => match serde_json::to_string(&entries) {
+                    Ok(s) => (200, s),
+                    Err(e) => json_err(500, e.to_string()),
+                },
+                Err(e) => json_err(400, e),
+            }
+        }
+        ("POST", "/api/chat") => match serde_json::from_str::<HttpChatPayload>(body) {
+            Ok(payload) => match execute_agent_turn(state, &payload.prompt) {
+                Ok(st) => match serde_json::to_string(&st) {
+                    Ok(s) => (200, s),
+                    Err(e) => json_err(500, e.to_string()),
+                },
+                Err(e) => json_err(400, e),
+            },
+            Err(e) => json_err(400, format!("invalid chat payload: {e}")),
+        },
+        ("POST", "/api/factory/run") => match serde_json::from_str::<HttpFactoryPayload>(body) {
+            Ok(payload) => match execute_factory_task_sync(state, &payload.task_kind) {
+                Ok(rec) => match serde_json::to_string(&rec) {
+                    Ok(s) => (200, s),
+                    Err(e) => json_err(500, e.to_string()),
+                },
+                Err(e) => json_err(400, e),
+            },
+            Err(e) => json_err(400, format!("invalid factory payload: {e}")),
+        },
+        ("GET", "/api/provider") => match snapshot_state(state) {
+            Ok(st) => match serde_json::to_string(&st.provider) {
+                Ok(s) => (200, s),
+                Err(e) => json_err(500, e.to_string()),
+            },
+            Err(e) => json_err(500, e),
+        },
+        ("POST", "/api/provider") => match serde_json::from_str::<HttpProviderPayload>(body) {
+            Ok(p) => {
+                match configure_provider_on(state, p.protocol, p.model_id, p.base_url, p.api_key) {
+                    Ok(info) => match serde_json::to_string(&info) {
+                        Ok(s) => (200, s),
+                        Err(e) => json_err(500, e.to_string()),
+                    },
+                    Err(e) => json_err(400, e),
+                }
+            }
+            Err(e) => json_err(400, format!("invalid provider payload: {e}")),
+        },
+        _ => json_err(404, format!("unknown route: {method} {path}")),
+    }
+}
+
+fn serve_loopback_connection(mut stream: TcpStream, state: &DesktopState) {
+    let Ok(reader_stream) = stream.try_clone() else {
+        return;
+    };
+    let mut reader = BufReader::new(reader_stream);
+    let mut request_line = String::new();
+    if reader.read_line(&mut request_line).is_err() || request_line.is_empty() {
+        return;
+    }
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next().unwrap_or("");
+    let target = parts.next().unwrap_or("/");
+
+    let mut content_length = 0usize;
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).is_err() || line.trim().is_empty() {
+            break;
+        }
+        if let Some((k, v)) = line.split_once(':')
+            && k.trim().eq_ignore_ascii_case("content-length")
+        {
+            content_length = v.trim().parse::<usize>().unwrap_or(0).min(64 * 1024);
+        }
+    }
+
+    let mut body_buf = vec![0u8; content_length];
+    if content_length > 0 && reader.read_exact(&mut body_buf).is_err() {
+        return;
+    }
+    let body = String::from_utf8_lossy(&body_buf);
+    let (status, json_body) = handle_loopback_http(state, method, target, &body);
+    let status_text = match status {
+        200 => "OK",
+        400 => "Bad Request",
+        404 => "Not Found",
+        _ => "Internal Server Error",
+    };
+    let resp = format!(
+        "HTTP/1.1 {status} {status_text}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json_body}",
+        json_body.len()
+    );
+    let _ = stream.write_all(resp.as_bytes());
+}
+
+fn start_loopback_bridge(state: Arc<DesktopState>) {
+    std::thread::spawn(move || {
+        let Ok(listener) = TcpListener::bind("127.0.0.1:47120") else {
+            return;
+        };
+        for stream in listener.incoming().flatten() {
+            let st = Arc::clone(&state);
+            std::thread::spawn(move || serve_loopback_connection(stream, &st));
+        }
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let shared_state = Arc::new(DesktopState::default());
+    load_studio_state(&shared_state);
+    start_loopback_bridge(Arc::clone(&shared_state));
     tauri::Builder::default()
-        .manage(DesktopState::default())
+        .manage(shared_state)
         .invoke_handler(tauri::generate_handler![
             get_app_state,
             set_workspace_root,
@@ -802,5 +1081,61 @@ mod tests {
         let msg = purge_local_data_at(&tmp).unwrap();
         assert!(msg.contains("Deleted"));
         assert!(!tmp.exists());
+    }
+
+    #[test]
+    fn loopback_http_routes_cockpit_factory_and_provider() {
+        let state = DesktopState::default();
+        let (code, body) = handle_loopback_http(&state, "GET", "/api/cockpit", "");
+        assert_eq!(code, 200);
+        assert!(body.contains("panel_count"));
+
+        let (code_f, body_f) = handle_loopback_http(
+            &state,
+            "POST",
+            "/api/factory/run",
+            r#"{"task_kind":"chaos_probe"}"#,
+        );
+        assert_eq!(code_f, 200);
+        assert!(body_f.contains("chaos_probe"));
+
+        let (code_p, body_p) = handle_loopback_http(
+            &state,
+            "POST",
+            "/api/provider",
+            r#"{"protocol":"ollama","model_id":"qwen2.5-coder:7b","base_url":"http://127.0.0.1:11434/v1"}"#,
+        );
+        assert_eq!(code_p, 200);
+        assert!(body_p.contains("qwen2.5-coder:7b"));
+    }
+
+    #[test]
+    fn studio_state_persists_and_loads_without_secrets() {
+        let tmp = std::env::temp_dir().join("pandora_desktop_persist_test");
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let state = DesktopState::default();
+        *state.workspace_root.lock().unwrap() = tmp.clone();
+        configure_provider_on(
+            &state,
+            "openai".to_string(),
+            "gpt-4o-mini".to_string(),
+            "https://api.openai.com/v1".to_string(),
+            "sk-secret-value".to_string(),
+        )
+        .unwrap();
+
+        let raw = fs::read_to_string(tmp.join(".pandora").join("studio_state.json")).unwrap();
+        assert!(!raw.contains("sk-secret-value"));
+        assert!(raw.contains("gpt-4o-mini"));
+
+        let reloaded = DesktopState::default();
+        *reloaded.workspace_root.lock().unwrap() = tmp.clone();
+        load_studio_state(&reloaded);
+        assert_eq!(reloaded.provider.lock().unwrap().model_id, "gpt-4o-mini");
+        assert!(reloaded.provider.lock().unwrap().api_key.is_empty());
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

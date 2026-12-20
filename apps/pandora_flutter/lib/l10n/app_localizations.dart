@@ -101,6 +101,18 @@ abstract class AppLocalizations {
   /// **'Pandora Cockpit'**
   String get appTitle;
 
+  /// No description provided for @navChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat'**
+  String get navChat;
+
+  /// No description provided for @navWorkspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace'**
+  String get navWorkspace;
+
   /// No description provided for @navOverview.
   ///
   /// In en, this message translates to:
@@ -122,7 +134,7 @@ abstract class AppLocalizations {
   /// No description provided for @navPrivacy.
   ///
   /// In en, this message translates to:
-  /// **'Privacy'**
+  /// **'Models & Privacy'**
   String get navPrivacy;
 
   /// No description provided for @refreshTooltip.
@@ -152,14 +164,8 @@ abstract class AppLocalizations {
   /// No description provided for @kpiContainmentTitle.
   ///
   /// In en, this message translates to:
-  /// **'Root Guard'**
+  /// **'Health Score'**
   String get kpiContainmentTitle;
-
-  /// No description provided for @kpiContainmentValue.
-  ///
-  /// In en, this message translates to:
-  /// **'Verified'**
-  String get kpiContainmentValue;
 
   /// No description provided for @offlineBanner.
   ///
@@ -191,6 +197,42 @@ abstract class AppLocalizations {
   /// **'Healthy'**
   String get filterHealthy;
 
+  /// No description provided for @chatHeroTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask Pandora AgentLoop'**
+  String get chatHeroTitle;
+
+  /// No description provided for @chatHeroSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected over localhost 127.0.0.1:47120 with zero external telemetry.'**
+  String get chatHeroSubtitle;
+
+  /// No description provided for @chatInputHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask Pandora about this workspace...'**
+  String get chatInputHint;
+
+  /// No description provided for @chatSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get chatSend;
+
+  /// No description provided for @workspaceUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Up'**
+  String get workspaceUp;
+
+  /// No description provided for @workspaceEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No entries in this directory.'**
+  String get workspaceEmpty;
+
   /// No description provided for @jepaSectionTitle.
   ///
   /// In en, this message translates to:
@@ -212,26 +254,62 @@ abstract class AppLocalizations {
   /// No description provided for @factorySectionSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Contained workspace execution stages with strict root-path verification.'**
+  /// **'Trigger deterministic local checks, cold diff reviews, and chaos probes.'**
   String get factorySectionSubtitle;
 
-  /// No description provided for @factoryStageSpec.
+  /// No description provided for @factoryRunExplore.
   ///
   /// In en, this message translates to:
-  /// **'1. Spec & Plan'**
-  String get factoryStageSpec;
+  /// **'Explore'**
+  String get factoryRunExplore;
 
-  /// No description provided for @factoryStageBuild.
+  /// No description provided for @factoryRunReview.
   ///
   /// In en, this message translates to:
-  /// **'2. Sandbox Build'**
-  String get factoryStageBuild;
+  /// **'Cold Review'**
+  String get factoryRunReview;
 
-  /// No description provided for @factoryStageVerify.
+  /// No description provided for @factoryRunRatchet.
   ///
   /// In en, this message translates to:
-  /// **'3. Verification Gate'**
-  String get factoryStageVerify;
+  /// **'Ratchet'**
+  String get factoryRunRatchet;
+
+  /// No description provided for @factoryRunChaos.
+  ///
+  /// In en, this message translates to:
+  /// **'Chaos Probe'**
+  String get factoryRunChaos;
+
+  /// No description provided for @providerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Model & Provider'**
+  String get providerTitle;
+
+  /// No description provided for @providerModelLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model ID'**
+  String get providerModelLabel;
+
+  /// No description provided for @providerBaseUrlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Base URL'**
+  String get providerBaseUrlLabel;
+
+  /// No description provided for @providerSaveButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Save Provider'**
+  String get providerSaveButton;
+
+  /// No description provided for @providerSavedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider updated on local runtime.'**
+  String get providerSavedNotice;
 
   /// No description provided for @purgeTitle.
   ///
