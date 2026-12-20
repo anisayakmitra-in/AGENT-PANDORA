@@ -112,6 +112,22 @@ pub struct DesktopState {
     pub factory_runs: Mutex<Vec<FactoryRunRecord>>,
     pub jepa: Arc<Mutex<JepaWorldModel>>,
     pub cockpit: CockpitController,
+    pub bridge_token: String,
+    pub live_status: Mutex<String>,
+}
+
+fn generate_bridge_token() -> String {
+    if let Ok(explicit) = std::env::var("PANDORA_BRIDGE_TOKEN")
+        && !explicit.trim().is_empty()
+    {
+        return explicit.trim().to_string();
+    }
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let pid = u128::from(std::process::id());
+    format!("{:016x}{:016x}", nanos ^ (pid << 32), nanos.rotate_left(19))
 }
 
 impl Default for DesktopState {
@@ -125,6 +141,8 @@ impl Default for DesktopState {
             factory_runs: Mutex::new(Vec::new()),
             jepa: Arc::new(Mutex::new(JepaWorldModel::default())),
             cockpit: CockpitController::new(CockpitLayout::TwelvePanel),
+            bridge_token: generate_bridge_token(),
+            live_status: Mutex::new("Idle".to_string()),
         }
     }
 }
@@ -881,6 +899,16 @@ pub fn handle_loopback_http(
     target: &str,
     body: &str,
 ) -> (u16, String) {
+    handle_loopback_http_with_auth(state, method, target, body, Some(&state.bridge_token))
+}
+
+pub fn handle_loopback_http_with_auth(
+    state: &DesktopState,
+    method: &str,
+    target: &str,
+    body: &str,
+    bearer_token: Option<&str>,
+) -> (u16, String) {
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
     let json_err = |code: u16, msg: String| -> (u16, String) {
         (
@@ -889,7 +917,23 @@ pub fn handle_loopback_http(
         )
     };
 
+    if method == "POST" && bearer_token != Some(state.bridge_token.as_str()) {
+        return json_err(401, "missing or invalid bridge bearer token".to_string());
+    }
+
     match (method, path) {
+        ("GET", "/api/health") => (
+            200,
+            serde_json::json!({ "status": "ok", "auth_required": true }).to_string(),
+        ),
+        ("GET", "/api/chat/status") => {
+            let status = state
+                .live_status
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_else(|_| "Idle".to_string());
+            (200, serde_json::json!({ "status": status }).to_string())
+        }
         ("GET", "/api/cockpit") => {
             let snap = capture_live_cockpit(&state.cockpit, &state.jepa);
             match serde_json::to_string(&snap) {
@@ -975,15 +1019,20 @@ fn serve_loopback_connection(mut stream: TcpStream, state: &DesktopState) {
     let target = parts.next().unwrap_or("/");
 
     let mut content_length = 0usize;
+    let mut bearer_token: Option<String> = None;
     loop {
         let mut line = String::new();
         if reader.read_line(&mut line).is_err() || line.trim().is_empty() {
             break;
         }
-        if let Some((k, v)) = line.split_once(':')
-            && k.trim().eq_ignore_ascii_case("content-length")
-        {
-            content_length = v.trim().parse::<usize>().unwrap_or(0).min(64 * 1024);
+        if let Some((k, v)) = line.split_once(':') {
+            if k.trim().eq_ignore_ascii_case("content-length") {
+                content_length = v.trim().parse::<usize>().unwrap_or(0).min(64 * 1024);
+            } else if k.trim().eq_ignore_ascii_case("authorization")
+                && let Some(tok) = v.trim().strip_prefix("Bearer ")
+            {
+                bearer_token = Some(tok.trim().to_string());
+            }
         }
     }
 
@@ -992,10 +1041,12 @@ fn serve_loopback_connection(mut stream: TcpStream, state: &DesktopState) {
         return;
     }
     let body = String::from_utf8_lossy(&body_buf);
-    let (status, json_body) = handle_loopback_http(state, method, target, &body);
+    let (status, json_body) =
+        handle_loopback_http_with_auth(state, method, target, &body, bearer_token.as_deref());
     let status_text = match status {
         200 => "OK",
         400 => "Bad Request",
+        401 => "Unauthorized",
         404 => "Not Found",
         _ => "Internal Server Error",
     };
@@ -1018,10 +1069,18 @@ fn start_loopback_bridge(state: Arc<DesktopState>) {
     });
 }
 
+fn write_bridge_token_file(token: &str) {
+    if let Some(dir) = resolve_local_data_dir() {
+        let _ = fs::create_dir_all(&dir);
+        let _ = fs::write(dir.join("bridge.token"), token.as_bytes());
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let shared_state = Arc::new(DesktopState::default());
     load_studio_state(&shared_state);
+    write_bridge_token_file(&shared_state.bridge_token);
     start_loopback_bridge(Arc::clone(&shared_state));
     tauri::Builder::default()
         .manage(shared_state)
@@ -1137,5 +1196,42 @@ mod tests {
         assert!(reloaded.provider.lock().unwrap().api_key.is_empty());
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn real_tcp_loopback_enforces_bearer_auth_and_serves_status() {
+        let state = Arc::new(DesktopState::default());
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server_state = Arc::clone(&state);
+        std::thread::spawn(move || {
+            for stream in listener.incoming().take(2).flatten() {
+                serve_loopback_connection(stream, &server_state);
+            }
+        });
+
+        let mut unauth = TcpStream::connect(addr).unwrap();
+        unauth
+            .write_all(
+                b"POST /api/factory/run HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 27\r\n\r\n{\"task_kind\":\"chaos_probe\"}",
+            )
+            .unwrap();
+        let mut unauth_resp = String::new();
+        unauth.read_to_string(&mut unauth_resp).unwrap();
+        assert!(unauth_resp.starts_with("HTTP/1.1 401 Unauthorized"));
+
+        let payload = r#"{"task_kind":"chaos_probe"}"#;
+        let req = format!(
+            "POST /api/factory/run HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {}\r\nContent-Length: {}\r\n\r\n{}",
+            state.bridge_token,
+            payload.len(),
+            payload
+        );
+        let mut authed = TcpStream::connect(addr).unwrap();
+        authed.write_all(req.as_bytes()).unwrap();
+        let mut authed_resp = String::new();
+        authed.read_to_string(&mut authed_resp).unwrap();
+        assert!(authed_resp.starts_with("HTTP/1.1 200 OK"));
+        assert!(authed_resp.contains("chaos_probe"));
     }
 }

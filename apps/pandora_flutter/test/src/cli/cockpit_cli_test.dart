@@ -4,7 +4,10 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:io/io.dart' show ExitCode;
+import 'package:pandora_flutter/data/services/cockpit_http_service.dart';
 import 'package:pandora_flutter/domain/models/cockpit_models.dart';
 import 'package:pandora_flutter/src/cli/cockpit_cli.dart';
 import 'package:pandora_flutter/src/native/pandora_native.dart';
@@ -75,6 +78,33 @@ void main() {
       expect(pandoraJepaSurpriseZ(0.85, 0.25), closeTo(3.4, 1e-6));
       expect(pandoraCockpitHealthScore(12, 12), closeTo(100.0, 1e-6));
       expect(pandoraCockpitHealthScore(6, 12), closeTo(50.0, 1e-6));
+    });
+  });
+
+  group('CockpitHttpService loopback & auth', () {
+    test('attaches Bearer token on POST and blocks non-loopback hosts', () async {
+      String? capturedAuth;
+      final client = MockClient((req) async {
+        capturedAuth = req.headers['Authorization'];
+        return http.Response(
+          '{"run_id":1,"task_kind":"chaos_probe","status":"passed","checks_passed":true,"summary":"ok"}',
+          200,
+        );
+      });
+
+      final service = CockpitHttpService(
+        client: client,
+        bearerToken: 'test-token-123',
+      );
+      final res = await service.runFactoryTask('chaos_probe');
+      expect(capturedAuth, equals('Bearer test-token-123'));
+      expect(res['status'], equals('passed'));
+
+      final remote = CockpitHttpService(
+        client: client,
+        baseUrl: 'https://example.com',
+      );
+      expect(remote.fetchSnapshotJson(), throwsStateError);
     });
   });
 }

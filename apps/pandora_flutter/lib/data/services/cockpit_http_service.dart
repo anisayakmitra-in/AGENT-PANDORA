@@ -5,14 +5,26 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'bridge_token.dart';
+
 class CockpitHttpService {
   CockpitHttpService({
     http.Client? client,
     this.baseUrl = 'http://127.0.0.1:47120',
+    this.bearerToken,
   }) : _client = client ?? http.Client();
 
   final http.Client _client;
   final String baseUrl;
+  final String? bearerToken;
+
+  Map<String, String> _postHeaders() {
+    final token = bearerToken ?? readLocalBridgeToken();
+    return {
+      'Content-Type': 'application/json',
+      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+    };
+  }
 
   Uri _loopbackUri(String pathAndQuery) {
     final uri = Uri.parse('$baseUrl$pathAndQuery');
@@ -55,7 +67,7 @@ class CockpitHttpService {
     final response = await _client
         .post(
           uri,
-          headers: const {'Content-Type': 'application/json'},
+          headers: _postHeaders(),
           body: jsonEncode({'prompt': prompt}),
         )
         .timeout(const Duration(seconds: 45));
@@ -70,7 +82,7 @@ class CockpitHttpService {
     final response = await _client
         .post(
           uri,
-          headers: const {'Content-Type': 'application/json'},
+          headers: _postHeaders(),
           body: jsonEncode({'task_kind': taskKind}),
         )
         .timeout(const Duration(seconds: 30));
@@ -90,7 +102,7 @@ class CockpitHttpService {
     final response = await _client
         .post(
           uri,
-          headers: const {'Content-Type': 'application/json'},
+          headers: _postHeaders(),
           body: jsonEncode({
             'protocol': protocol,
             'model_id': modelId,
