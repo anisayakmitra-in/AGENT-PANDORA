@@ -88,6 +88,7 @@ pub mod hott_univalence;
 pub mod human_review;
 pub mod hyper_vfs;
 pub mod hyperbolic_memory;
+pub mod icm;
 pub mod identity;
 pub mod indistinguishability_obfuscation;
 pub mod inference_infra;

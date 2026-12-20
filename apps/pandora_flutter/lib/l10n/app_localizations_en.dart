@@ -104,6 +104,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get factoryRunRatchet => 'Ratchet';
 
   @override
+  String get factoryRunIcmScaffold => 'ICM Scaffold';
+
+  @override
+  String get factoryRunIcmValidate => 'ICM Walk Test';
+
+  @override
   String get factoryRunChaos => 'Chaos Probe';
 
   @override

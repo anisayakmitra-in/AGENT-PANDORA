@@ -275,6 +275,18 @@ abstract class AppLocalizations {
   /// **'Ratchet'**
   String get factoryRunRatchet;
 
+  /// No description provided for @factoryRunIcmScaffold.
+  ///
+  /// In en, this message translates to:
+  /// **'ICM Scaffold'**
+  String get factoryRunIcmScaffold;
+
+  /// No description provided for @factoryRunIcmValidate.
+  ///
+  /// In en, this message translates to:
+  /// **'ICM Walk Test'**
+  String get factoryRunIcmValidate;
+
   /// No description provided for @factoryRunChaos.
   ///
   /// In en, this message translates to:

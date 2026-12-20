@@ -30,6 +30,8 @@
   "factoryRunExplore": "এক্সপ্লোর",
   "factoryRunReview": "কোল্ড রিভিউ",
   "factoryRunRatchet": "র‍্যাচেট",
+  "factoryRunIcmScaffold": "ICM স্ক্যাফোল্ড",
+  "factoryRunIcmValidate": "ICM ওয়াক টেস্ট",
   "factoryRunChaos": "কেওস প্রোব",
   "providerTitle": "মডেল ও প্রোভাইডার",
   "providerModelLabel": "মডেল আইডি",

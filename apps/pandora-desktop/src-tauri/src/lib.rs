@@ -776,6 +776,38 @@ fn execute_factory_task_sync(
                 ),
             )
         }
+        "icm_scaffold" => {
+            let icm_root = root.join(".pandora").join("icm");
+            let report = pandora_runtime::icm::scaffold_icm_workspace(
+                &icm_root,
+                "Pandora Workspace ICM",
+                pandora_runtime::icm::IcmWorkspaceForm::Pipeline,
+                &[],
+            )?;
+            (
+                true,
+                format!(
+                    "ICM Scaffolded at {} ({} files)",
+                    report.root,
+                    report.created_files.len()
+                ),
+            )
+        }
+        "icm_validate" => {
+            let icm_root = root.join(".pandora").join("icm");
+            let target = if icm_root.exists() { &icm_root } else { &root };
+            let report = pandora_runtime::icm::validate_icm_workspace(target);
+            (
+                report.passed,
+                format!(
+                    "ICM Walk Test: passed={}, stages={}, links={}, broken={}",
+                    report.passed,
+                    report.stage_count,
+                    report.checked_links,
+                    report.broken_links.len()
+                ),
+            )
+        }
         _ => return Err(format!("unknown factory task: {kind}")),
     };
 

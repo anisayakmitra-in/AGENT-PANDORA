@@ -104,6 +104,12 @@ class AppLocalizationsBn extends AppLocalizations {
   String get factoryRunRatchet => 'র‍্যাচেট';
 
   @override
+  String get factoryRunIcmScaffold => 'ICM স্ক্যাফোল্ড';
+
+  @override
+  String get factoryRunIcmValidate => 'ICM ওয়াক টেস্ট';
+
+  @override
   String get factoryRunChaos => 'কেওস প্রোব';
 
   @override

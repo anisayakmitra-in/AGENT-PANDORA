@@ -623,6 +623,20 @@ class _FactoryTab extends StatelessWidget {
                   : () => viewModel.runFactoryTask('ratchet'),
               child: Text(l10n.factoryRunRatchet),
             ),
+            FilledButton.tonal(
+              key: const ValueKey('factory_icm_scaffold_btn'),
+              onPressed: viewModel.runningFactory
+                  ? null
+                  : () => viewModel.runFactoryTask('icm_scaffold'),
+              child: Text(l10n.factoryRunIcmScaffold),
+            ),
+            FilledButton.tonal(
+              key: const ValueKey('factory_icm_validate_btn'),
+              onPressed: viewModel.runningFactory
+                  ? null
+                  : () => viewModel.runFactoryTask('icm_validate'),
+              child: Text(l10n.factoryRunIcmValidate),
+            ),
             FilledButton(
               key: const ValueKey('factory_chaos_btn'),
               onPressed: viewModel.runningFactory

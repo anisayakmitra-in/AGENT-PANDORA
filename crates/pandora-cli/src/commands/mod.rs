@@ -47,6 +47,7 @@ pub(crate) mod governance;
 mod graph;
 pub(crate) mod hardware;
 mod harness;
+mod icm;
 pub(crate) mod importer;
 mod job;
 pub(crate) mod kanban;
@@ -222,6 +223,7 @@ pub fn execute(raw_args: Vec<String>) -> Result<CommandResult, CliError> {
         "cockpit" => cockpit::execute(&args[1..]),
         "completions" => completions::execute(&args[1..]),
         "harness" => harness::execute(&args[1..]),
+        "icm" => icm::execute(&args[1..]),
         "job" => job::execute(&args[1..]),
         "migrate" => migration::execute(&args[1..]),
         "mcp" => mcp::execute(&args[1..]),
