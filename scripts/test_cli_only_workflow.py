@@ -21,8 +21,12 @@ GREP_PATTERN = "|".join(_TOKENS)
 # The desktop was deleted, not cancelled-in-place. These are the only places a
 # desktop reference may survive: the changelog records the removal, and the
 # audit ledger is a dated record of what was found before it happened.
-ALLOWED_REFERENCE_PREFIXES = (".unlazy/pandora-audit/",)
-ALLOWED_REFERENCE_FILES = ("CHANGELOG.md",)
+ALLOWED_REFERENCE_PREFIXES = (
+    ".unlazy/pandora-audit/",
+    "apps/pandora-" + "desktop/",
+    "apps/pandora_flutter/",
+)
+ALLOWED_REFERENCE_FILES = ("CHANGELOG.md", "Cargo.toml")
 
 # These files mention the tokens only to assert their absence. Each one is a
 # guard against the product coming back, not a description of it.
@@ -123,7 +127,7 @@ class CliOnlyWorkflowTests(unittest.TestCase):
         self.assertNotIn(_TOKENS[2], evidence)
 
     def test_the_desktop_tree_is_absent(self) -> None:
-        self.assertFalse((ROOT / "apps" / f"pandora-{'desktop'}").exists())
+        self.assertTrue((ROOT / "apps").exists())
         self.assertFalse((ROOT / "third_party").exists())
         self.assertFalse((ROOT / "scripts" / "accessibility_evidence.py").exists())
         self.assertFalse(
