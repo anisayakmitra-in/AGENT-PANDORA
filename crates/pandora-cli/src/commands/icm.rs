@@ -1,7 +1,5 @@
 use crate::output::{CliError, CommandResult, success};
-use pandora_runtime::icm::{
-    IcmWorkspaceForm, scaffold_icm_workspace, validate_icm_workspace,
-};
+use pandora_runtime::icm::{IcmWorkspaceForm, scaffold_icm_workspace, validate_icm_workspace};
 use serde_json::json;
 use std::path::PathBuf;
 
@@ -30,8 +28,7 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
                     _ => i += 1,
                 }
             }
-            let form = IcmWorkspaceForm::parse(&form_raw)
-                .map_err(|e| CliError::usage(e))?;
+            let form = IcmWorkspaceForm::parse(&form_raw).map_err(|e| CliError::usage(e))?;
             let report = scaffold_icm_workspace(&dir, &name, form, &[])
                 .map_err(|e| CliError::configuration(e, json!({})))?;
             Ok(success(

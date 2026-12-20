@@ -345,8 +345,7 @@ mod tests {
         let tmp = std::env::temp_dir().join("pandora_icm_pipeline_test");
         let _ = fs::remove_dir_all(&tmp);
         let report =
-            scaffold_icm_workspace(&tmp, "Demo Pipeline", IcmWorkspaceForm::Pipeline, &[])
-                .unwrap();
+            scaffold_icm_workspace(&tmp, "Demo Pipeline", IcmWorkspaceForm::Pipeline, &[]).unwrap();
         assert!(report.created_files.iter().any(|f| f == "AGENTS.md"));
         assert!(
             report
@@ -356,7 +355,11 @@ mod tests {
         );
 
         let val = validate_icm_workspace(&tmp);
-        assert!(val.passed, "errors={:?}, broken={:?}", val.errors, val.broken_links);
+        assert!(
+            val.passed,
+            "errors={:?}, broken={:?}",
+            val.errors, val.broken_links
+        );
         assert_eq!(val.stage_count, 3);
         assert!(val.checked_links >= 5);
 
