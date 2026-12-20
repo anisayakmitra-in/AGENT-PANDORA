@@ -4,6 +4,19 @@ const tabOrder = ["chat", "explorer", "cockpit", "factory", "provider", "legal"]
 
 let currentRelDir = "";
 let selectedFileRel = "";
+let fileDirty = false;
+let lastExplorerEntries = [];
+let lastFocusedBeforePalette = null;
+
+function showToast(message, isError = false) {
+  const region = document.getElementById("toast-region");
+  if (!region) return;
+  const el = document.createElement("div");
+  el.className = `toast${isError ? " error" : ""}`;
+  el.textContent = message;
+  region.appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+}
 
 function selectTab(name) {
   document.querySelectorAll(".m3-nav-item").forEach((b) => {
@@ -37,7 +50,10 @@ navButtons.forEach((btn, idx) => {
 });
 
 document.addEventListener("keydown", (e) => {
-  if (e.altKey && e.key >= "1" && e.key <= "5") {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    openCommandPalette();
+  } else if (e.altKey && e.key >= "1" && e.key <= "6") {
     e.preventDefault();
     const target = tabOrder[Number(e.key) - 1];
     if (target) selectTab(target);
@@ -174,48 +190,64 @@ async function loadState() {
   await loadExplorer(currentRelDir);
 }
 
+function renderExplorerList(entries) {
+  const listEl = document.getElementById("file-list");
+  const filter = (document.getElementById("explorer-filter")?.value || "").trim().toLowerCase();
+  listEl.innerHTML = "";
+  const visible = filter
+    ? entries.filter((entry) => entry.name.toLowerCase().includes(filter))
+    : entries;
+
+  if (visible.length === 0) {
+    listEl.innerHTML = '<div class="hint">No matching files.</div>';
+    return;
+  }
+
+  visible.forEach((entry) => {
+    const btn = document.createElement("button");
+    btn.className = `file-row${entry.rel_path === selectedFileRel ? " selected" : ""}`;
+    btn.type = "button";
+    const icon = entry.is_dir
+      ? makeSvgIcon("M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z", "ico-dir")
+      : makeSvgIcon("M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z", "ico-file");
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "file-name";
+    nameSpan.textContent = entry.name;
+    btn.appendChild(icon);
+    btn.appendChild(nameSpan);
+    if (!entry.is_dir) {
+      const sizeSpan = document.createElement("span");
+      sizeSpan.className = "file-size";
+      sizeSpan.textContent = formatBytes(entry.size_bytes);
+      btn.appendChild(sizeSpan);
+    }
+    btn.onclick = async () => {
+      if (entry.is_dir) {
+        await loadExplorer(entry.rel_path);
+      } else {
+        selectedFileRel = entry.rel_path;
+        fileDirty = false;
+        document.querySelectorAll(".file-row").forEach((r) => r.classList.remove("selected"));
+        btn.classList.add("selected");
+        document.getElementById("preview-filename").textContent = entry.rel_path;
+        document.getElementById("ask-file-btn").disabled = false;
+        document.getElementById("save-file-btn").disabled = false;
+        const content = await invoke("read_workspace_file", { relPath: entry.rel_path });
+        document.getElementById("file-preview").value = content;
+      }
+    };
+    listEl.appendChild(btn);
+  });
+}
+
 async function loadExplorer(relPath) {
   if (!invoke) return;
   currentRelDir = relPath;
   document.getElementById("explorer-cwd").textContent = "/" + relPath;
   const listEl = document.getElementById("file-list");
   try {
-    const entries = await invoke("list_workspace_entries", { relPath });
-    listEl.innerHTML = "";
-    entries.forEach((entry) => {
-      const btn = document.createElement("button");
-      btn.className = `file-row${entry.rel_path === selectedFileRel ? " selected" : ""}`;
-      btn.type = "button";
-      const icon = entry.is_dir
-        ? makeSvgIcon("M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z", "ico-dir")
-        : makeSvgIcon("M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z", "ico-file");
-      const nameSpan = document.createElement("span");
-      nameSpan.className = "file-name";
-      nameSpan.textContent = entry.name;
-      btn.appendChild(icon);
-      btn.appendChild(nameSpan);
-      if (!entry.is_dir) {
-        const sizeSpan = document.createElement("span");
-        sizeSpan.className = "file-size";
-        sizeSpan.textContent = formatBytes(entry.size_bytes);
-        btn.appendChild(sizeSpan);
-      }
-      btn.onclick = async () => {
-        if (entry.is_dir) {
-          await loadExplorer(entry.rel_path);
-        } else {
-          selectedFileRel = entry.rel_path;
-          document.querySelectorAll(".file-row").forEach((r) => r.classList.remove("selected"));
-          btn.classList.add("selected");
-          document.getElementById("preview-filename").textContent = entry.rel_path;
-          document.getElementById("ask-file-btn").disabled = false;
-          document.getElementById("save-file-btn").disabled = false;
-          const content = await invoke("read_workspace_file", { relPath: entry.rel_path });
-          document.getElementById("file-preview").value = content;
-        }
-      };
-      listEl.appendChild(btn);
-    });
+    lastExplorerEntries = await invoke("list_workspace_entries", { relPath });
+    renderExplorerList(lastExplorerEntries);
   } catch (err) {
     listEl.innerHTML = `<div class="hint">${err}</div>`;
   }
@@ -299,14 +331,45 @@ document.getElementById("ask-file-btn").addEventListener("click", () => {
   input.focus();
 });
 
-document.getElementById("save-file-btn").addEventListener("click", async () => {
+async function saveCurrentFile() {
   if (!invoke || !selectedFileRel) return;
   const content = document.getElementById("file-preview").value;
   const out = document.getElementById("term-output");
   try {
-    out.textContent = await invoke("write_workspace_file", { relPath: selectedFileRel, content });
+    const msg = await invoke("write_workspace_file", { relPath: selectedFileRel, content });
+    out.textContent = msg;
+    fileDirty = false;
+    document.getElementById("preview-filename").textContent = selectedFileRel;
+    showToast(`Saved ${selectedFileRel}`);
   } catch (err) {
     out.textContent = `Save error: ${err}`;
+    showToast(`Save failed: ${err}`, true);
+  }
+}
+
+document.getElementById("explorer-filter").addEventListener("input", () => {
+  renderExplorerList(lastExplorerEntries);
+});
+
+document.getElementById("file-preview").addEventListener("input", () => {
+  if (!selectedFileRel || fileDirty) return;
+  fileDirty = true;
+  document.getElementById("preview-filename").textContent = `● ${selectedFileRel}`;
+});
+
+document.getElementById("file-preview").addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    saveCurrentFile();
+  }
+});
+
+document.getElementById("save-file-btn").addEventListener("click", saveCurrentFile);
+
+document.getElementById("term-cmd-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    document.getElementById("term-run-btn").click();
   }
 });
 
@@ -323,8 +386,16 @@ document.getElementById("term-run-btn").addEventListener("click", async () => {
   }
 });
 
+const savedTheme = localStorage.getItem("pandora-theme");
+if (savedTheme) {
+  document.body.setAttribute("data-theme", savedTheme);
+  document.getElementById("theme-select").value = savedTheme;
+}
+
 document.getElementById("theme-select").addEventListener("change", (e) => {
   document.body.setAttribute("data-theme", e.target.value);
+  localStorage.setItem("pandora-theme", e.target.value);
+  showToast(`Theme: ${e.target.value}`);
 });
 
 document.getElementById("export-chat-btn").addEventListener("click", async () => {
@@ -335,6 +406,7 @@ document.getElementById("export-chat-btn").addEventListener("click", async () =>
     .join("\n---\n\n");
   navigator.clipboard?.writeText(md || "# Empty Chat");
   document.getElementById("chat-status-line").textContent = "Chat transcript copied as Markdown.";
+  showToast("Chat transcript copied as Markdown");
 });
 
 document.getElementById("refresh-snapshot-btn").addEventListener("click", loadState);
@@ -344,6 +416,7 @@ document.querySelectorAll(".factory-run-btn").forEach((btn) => {
     if (!invoke) return;
     await invoke("run_factory_task", { taskKind: btn.dataset.task });
     await loadState();
+    showToast(`Factory task completed: ${btn.dataset.task}`);
   });
 });
 
@@ -438,6 +511,102 @@ document.getElementById("confirm-delete-btn").addEventListener("click", async ()
   } catch (err) {
     statusEl.textContent = `Error: ${err}`;
   }
+});
+
+const paletteDialog = document.getElementById("command-palette-dialog");
+const paletteSearch = document.getElementById("palette-search");
+const paletteList = document.getElementById("palette-list");
+let paletteActiveIdx = 0;
+
+const paletteCommands = [
+  { label: "Go to Agent Chat", hint: "Alt+1", run: () => selectTab("chat") },
+  { label: "Go to Workspace Explorer", hint: "Alt+2", run: () => selectTab("explorer") },
+  { label: "Go to Mission Control", hint: "Alt+3", run: () => selectTab("cockpit") },
+  { label: "Go to Software Factory", hint: "Alt+4", run: () => selectTab("factory") },
+  { label: "Go to Model & Provider", hint: "Alt+5", run: () => selectTab("provider") },
+  { label: "Go to Privacy & Legal", hint: "Alt+6", run: () => selectTab("legal") },
+  { label: "Refresh Mission Control Snapshot", hint: "Runtime", run: () => loadState() },
+  { label: "Run Factory Chaos Probe", hint: "Factory", run: () => document.querySelector('[data-task="chaos_probe"]')?.click() },
+  { label: "Export Chat Transcript (Markdown)", hint: "Clipboard", run: () => document.getElementById("export-chat-btn").click() },
+  { label: "Switch Theme: Aurora Glass", hint: "Theme", run: () => applyTheme("aurora") },
+  { label: "Switch Theme: Midnight OLED", hint: "Theme", run: () => applyTheme("oled") },
+  { label: "Switch Theme: Light Glass", hint: "Theme", run: () => applyTheme("light") },
+];
+
+function applyTheme(theme) {
+  document.body.setAttribute("data-theme", theme);
+  document.getElementById("theme-select").value = theme;
+  localStorage.setItem("pandora-theme", theme);
+  showToast(`Theme: ${theme}`);
+}
+
+function renderPaletteItems() {
+  const q = paletteSearch.value.trim().toLowerCase();
+  const matches = q
+    ? paletteCommands.filter((c) => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q))
+    : paletteCommands;
+  if (paletteActiveIdx >= matches.length) paletteActiveIdx = 0;
+  paletteList.innerHTML = "";
+  matches.forEach((cmd, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `palette-item${idx === paletteActiveIdx ? " active" : ""}`;
+    btn.setAttribute("role", "option");
+    const lbl = document.createElement("span");
+    lbl.textContent = cmd.label;
+    const hint = document.createElement("span");
+    hint.className = "palette-hint";
+    hint.textContent = cmd.hint;
+    btn.appendChild(lbl);
+    btn.appendChild(hint);
+    btn.onclick = () => {
+      closeCommandPalette();
+      cmd.run();
+    };
+    paletteList.appendChild(btn);
+  });
+  return matches;
+}
+
+function openCommandPalette() {
+  if (!paletteDialog) return;
+  lastFocusedBeforePalette = document.activeElement;
+  paletteSearch.value = "";
+  paletteActiveIdx = 0;
+  renderPaletteItems();
+  paletteDialog.showModal();
+  paletteSearch.focus();
+}
+
+function closeCommandPalette() {
+  paletteDialog?.close();
+  lastFocusedBeforePalette?.focus?.();
+}
+
+document.getElementById("cmd-palette-btn")?.addEventListener("click", openCommandPalette);
+paletteSearch?.addEventListener("input", () => {
+  paletteActiveIdx = 0;
+  renderPaletteItems();
+});
+paletteSearch?.addEventListener("keydown", (e) => {
+  const matches = renderPaletteItems();
+  if (e.key === "ArrowDown" && matches.length) {
+    e.preventDefault();
+    paletteActiveIdx = (paletteActiveIdx + 1) % matches.length;
+    renderPaletteItems();
+  } else if (e.key === "ArrowUp" && matches.length) {
+    e.preventDefault();
+    paletteActiveIdx = (paletteActiveIdx - 1 + matches.length) % matches.length;
+    renderPaletteItems();
+  } else if (e.key === "Enter" && matches[paletteActiveIdx]) {
+    e.preventDefault();
+    const chosen = matches[paletteActiveIdx];
+    closeCommandPalette();
+    chosen.run();
+  }
+});
+paletteDialog?.addEventListener("close", () => {
+  lastFocusedBeforePalette?.focus?.();
 });
 
 if (listen) {

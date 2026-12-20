@@ -67,6 +67,7 @@
             <button id="ws-set-btn" class="m3-btn-chip" type="button">Set</button>
           </div>
           <div class="header-actions">
+            <button id="cmd-palette-btn" class="m3-btn m3-btn-outlined m3-btn-sm" type="button" title="Command Palette (Ctrl+K)">Commands <kbd>Ctrl+K</kbd></button>
             <select id="theme-select" class="m3-btn-chip" aria-label="Theme">
               <option value="aurora">Aurora Glass</option>
               <option value="oled">Midnight OLED</option>
@@ -120,7 +121,11 @@
             <button id="explorer-up-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Up Level</button>
           </div>
           <div class="explorer-split">
-            <div id="file-list" class="m3-card file-list" role="list"></div>
+            <div class="m3-card explorer-sidebar">
+              <label for="explorer-filter" class="sr-only">Filter files</label>
+              <input id="explorer-filter" class="m3-textfield explorer-filter" type="search" placeholder="Filter files…" />
+              <div id="file-list" class="file-list" role="list"></div>
+            </div>
             <div class="m3-card file-preview-card">
               <div class="preview-header">
                 <strong id="preview-filename">Select a file to inspect or edit</strong>
@@ -273,6 +278,12 @@
         <button id="confirm-delete-btn" class="m3-btn m3-btn-error m3-btn-sm" type="button">Delete Forever</button>
       </div>
     </dialog>
+    <dialog id="command-palette-dialog" class="m3-dialog palette-dialog" aria-label="Command Palette">
+      <label for="palette-search" class="sr-only">Search commands</label>
+      <input id="palette-search" class="m3-textfield" type="search" placeholder="Type a command or section…" autocomplete="off" />
+      <div id="palette-list" class="palette-list" role="listbox"></div>
+    </dialog>
+    <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
     <script src="app.js"></script>
   </body>
 </html>

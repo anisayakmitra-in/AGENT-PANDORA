@@ -241,7 +241,13 @@ body {
 .m3-danger-card { border-color: rgba(239, 68, 68, 0.45); }
 
 .explorer-split { display: grid; grid-template-columns: 270px 1fr; gap: 12px; flex: 1; min-height: 0; }
-.file-list { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 8px; }
+.explorer-sidebar { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 10px; }
+.explorer-filter { font-size: 12px; padding: 6px 8px; }
+.file-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.m3-input-inline {
+  flex: 1; min-width: 0; background: var(--surface-elevated); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 10px; font-size: 12.5px;
+}
 .file-row {
   display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--radius-sm);
   background: transparent; color: var(--text); border: 1px solid transparent;
@@ -312,6 +318,38 @@ body {
 .m3-dialog::backdrop { background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(4px); }
 .m3-dialog h3 { margin: 0 0 8px; font-size: 16px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+kbd {
+  font-family: inherit; font-size: 10.5px; padding: 1px 5px;
+  border-radius: 4px; background: var(--surface-hover); border: 1px solid var(--border); color: var(--muted);
+}
+
+.palette-dialog { width: min(520px, 92vw); max-width: 520px; padding: 14px; }
+.palette-list {
+  margin-top: 10px; max-height: 300px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.palette-item {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  width: 100%; text-align: left; background: transparent; color: var(--text);
+  border: 1px solid transparent; border-radius: var(--radius-sm);
+  padding: 8px 10px; font-size: 13px; cursor: pointer;
+}
+.palette-item:hover, .palette-item.active {
+  background: var(--surface-active); border-color: var(--border);
+}
+.palette-hint { font-size: 11px; color: var(--muted); }
+
+.toast-region {
+  position: fixed; right: 18px; bottom: 18px; z-index: 1200;
+  display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+}
+.toast {
+  background: var(--surface-elevated); color: var(--text); box-shadow: var(--shadow-dialog);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  padding: 8px 14px; font-size: 12.5px; animation: panelIn 150ms var(--ease-out);
+}
+.toast.error { border-color: rgba(239, 68, 68, 0.6); }
 
 @media (max-width: 960px) {
   .m3-kpi-grid { grid-template-columns: repeat(2, 1fr); }
