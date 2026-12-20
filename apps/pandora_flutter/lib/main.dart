@@ -57,6 +57,21 @@ class _PandoraCockpitAppState extends State<PandoraCockpitApp> {
             brightness: Brightness.dark,
             colorSchemeSeed: const Color(0xFF38BDF8),
             scaffoldBackgroundColor: const Color(0xFF0B0F17),
+            textSelectionTheme: TextSelectionThemeData(
+              cursorColor: const Color(0xFF38BDF8),
+              selectionColor: const Color(0xFF38BDF8).withValues(alpha: 0.28),
+              selectionHandleColor: const Color(0xFF38BDF8),
+            ),
+            cardTheme: CardThemeData(
+              elevation: 2,
+              shadowColor: Colors.black.withValues(alpha: 0.35),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(
+                  color: Colors.white.withValues(alpha: 0.08),
+                ),
+              ),
+            ),
           ),
         );
       },

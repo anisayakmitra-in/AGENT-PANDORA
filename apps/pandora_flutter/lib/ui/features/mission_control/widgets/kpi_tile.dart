@@ -36,11 +36,18 @@ class KpiTile extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.72),
+          color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.78),
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: accent.withValues(alpha: 0.24),
           ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.22),
+              offset: const Offset(0, 6),
+              blurRadius: 18,
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
