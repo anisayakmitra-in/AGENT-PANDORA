@@ -97,8 +97,7 @@ fn interactive_invocation(
     let command = values
         .next()
         .filter(|command| command.starts_with('/'))
-        .ok_or_else(|| CliError::usage("interactive slash command is missing"))?
-        .to_owned();
+        .ok_or_else(|| CliError::usage("interactive slash command is missing"))?;
     let mut args = values.collect::<Vec<_>>();
     let mut allowed = vec!["config", "data-dir", "workspace"];
     if provider.is_none() {

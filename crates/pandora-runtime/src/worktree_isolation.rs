@@ -263,7 +263,7 @@ impl WorktreeIsolationManager {
                 squash_commit: None,
                 base_branch: ctx.base_branch.clone(),
                 branch_name: ctx.branch_name.clone(),
-                gate_report: Some(report.clone()),
+                gate_report: Some(report),
                 worktree_cleaned: false,
                 message: format!(
                     "PRP validation gates failed for task '{}'. Worktree preserved at {} for diagnosis.",

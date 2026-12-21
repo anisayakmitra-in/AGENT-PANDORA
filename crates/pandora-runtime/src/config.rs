@@ -577,7 +577,7 @@ impl RuntimeConfig {
                 provider_profiles.entry(name.clone())
             {
                 let profile = ProviderProfile::new(
-                    name.clone(),
+                    name,
                     base_url.clone(),
                     provider_model
                         .clone()

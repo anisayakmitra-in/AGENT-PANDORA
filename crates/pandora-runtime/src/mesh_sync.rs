@@ -332,7 +332,7 @@ impl MeshSyncEngine {
 
         let capsule = MemoryCapsule::new(
             format!("capsule-{sop_id}"),
-            stored_sop.sop.clone(),
+            stored_sop.sop,
             identity.peer_id.clone(),
             timestamp,
         )

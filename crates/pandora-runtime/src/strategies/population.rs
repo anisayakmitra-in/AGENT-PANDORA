@@ -1156,7 +1156,7 @@ impl PopulationStrategy {
                 .any(|candidate_parent| !selected_parents.contains(candidate_parent))
         {
             return Err(PopulationStrategyError::InvalidOutcome(
-                candidate_id.clone(),
+                candidate_id,
                 "has invalid lineage parents",
             ));
         }

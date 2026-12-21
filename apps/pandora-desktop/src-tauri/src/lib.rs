@@ -652,7 +652,7 @@ fn execute_agent_turn(state: &DesktopState, prompt: &str) -> Result<AppStateSnap
     let jepa = Arc::clone(&state.jepa);
 
     let manifest = build_manifest(&setup)?;
-    let provider = HttpProvider::new(manifest, setup.api_key.clone())
+    let provider = HttpProvider::new(manifest, setup.api_key)
         .map_err(|e| format!("provider init error: {e}"))?;
     let ws_root =
         WorkspaceRoot::new(ws).map_err(|e| format!("invalid workspace root: {e:?}"))?;

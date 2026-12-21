@@ -315,7 +315,7 @@ impl LatsEngine {
             parent: None,
             children: Vec::new(),
             action: None,
-            state: initial_state.clone(),
+            state: initial_state,
             visits: 0,
             value_sum: 0.0,
             prior: 0.0,

@@ -720,7 +720,7 @@ fn rollback_failed_restore(
     recovery_root: &Path,
     error: CliError,
 ) -> CliError {
-    let error_message = error.message.clone();
+    let error_message = error.message;
     let state_write_error = journal
         .set_state(journal_path, RestoreJournalState::RollingBack)
         .err()

@@ -375,7 +375,7 @@ impl TropicalDagScheduler {
         powers.push(id); // A^0
 
         let current = adjacency.clone();
-        powers.push(current.clone()); // A^1
+        powers.push(current); // A^1
 
         for _ in 2..=n {
             let next_power = powers.last().unwrap().tropical_mul(adjacency)?;

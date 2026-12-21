@@ -245,7 +245,7 @@ fn record(args: &[String]) -> Result<CommandResult, CliError> {
                 .map_err(map_dag_error)?;
 
             store.dag_entries.push(AuditDagEntry {
-                payload_hex: payload_hex.clone(),
+                payload_hex,
                 parent_ids: parent_ids.clone(),
                 timestamp_secs,
                 node: dag_node.clone(),
@@ -698,7 +698,7 @@ fn simulate(args: &[String]) -> Result<CommandResult, CliError> {
     };
 
     // 4. Altered root hash
-    let mut bad_root = base_proof.clone();
+    let mut bad_root = base_proof;
     bad_root.root_hash[0] ^= 0x55;
     let root_tamper_rejected = !bad_root.verify();
 
@@ -719,7 +719,7 @@ fn simulate(args: &[String]) -> Result<CommandResult, CliError> {
         .add_dag_node(b"sim_branch_2", std::slice::from_ref(&n1.id), 1020)
         .expect("dag b2");
     let n4 = dag_log
-        .add_dag_node(b"sim_merge", &[n2.id.clone(), n3.id.clone()], 1030)
+        .add_dag_node(b"sim_merge", &[n2.id, n3.id], 1030)
         .expect("dag merge");
     let dag_lineage_ok = dag_log.verify_causal_lineage(&n4.id).unwrap_or(false);
     let dag_acyclic_ok = dag_log.is_acyclic();

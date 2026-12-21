@@ -59,7 +59,7 @@ pub fn detect_available_agents() -> Vec<DetectedAgent> {
         let claude_json = home_path.join(".claude.json");
         if claude_dir.is_dir() || claude_json.is_file() {
             let config_file = if claude_json.is_file() {
-                Some(claude_json.clone())
+                Some(claude_json)
             } else if claude_dir.join("settings.json").is_file() {
                 Some(claude_dir.join("settings.json"))
             } else if claude_dir.join("claude_desktop_config.json").is_file() {

@@ -3316,7 +3316,7 @@ impl App {
             return Err("guidance instruction cannot be empty");
         }
         let payload = self.steer_control.inject_guidance(trimmed)?;
-        self.steer_pending_guidance.push(payload.clone());
+        self.steer_pending_guidance.push(payload);
         self.push_message(format!("steer> injected guidance: {trimmed}"));
         self.steer_timeline.push(format!(
             "Turn {}: Guidance injected: {}",

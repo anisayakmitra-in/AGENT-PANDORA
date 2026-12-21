@@ -625,11 +625,9 @@ pub(super) fn execute_with_control(
                 planning_model.as_deref(),
             );
             let data = coding_feedback_value
-                .clone()
                 .map(|value| add_detail(data.clone(), "coding_feedback", value))
                 .unwrap_or(data);
             let data = wasm_resolution
-                .clone()
                 .map(|value| add_detail(data.clone(), "artifact_resolution", value))
                 .unwrap_or(data);
             Ok(success(

@@ -1232,7 +1232,7 @@ impl AgentLoop {
                                 provider_receipts: Arc::from(provider_receipts.into_boxed_slice()),
                                 evidence: Arc::new(AgentRunEvidence {
                                     provider_metrics,
-                                    context_receipt: Box::new(context_receipt.clone()),
+                                    context_receipt: Box::new(context_receipt),
                                     lats_telemetry: lats_telemetry.clone(),
                                     dpo_pairs: dpo_pairs.clone(),
                                     pnn_hot_reloads,
@@ -1438,7 +1438,7 @@ impl AgentLoop {
                                     ),
                                     evidence: Arc::new(AgentRunEvidence {
                                         provider_metrics,
-                                        context_receipt: Box::new(context_receipt.clone()),
+                                        context_receipt: Box::new(context_receipt),
                                         lats_telemetry: lats_telemetry.clone(),
                                         dpo_pairs: dpo_pairs.clone(),
                                         pnn_hot_reloads,
@@ -1473,7 +1473,7 @@ impl AgentLoop {
                     provider_receipts: Arc::from(provider_receipts.into_boxed_slice()),
                     evidence: Arc::new(AgentRunEvidence {
                         provider_metrics,
-                        context_receipt: Box::new(context_receipt.clone()),
+                        context_receipt: Box::new(context_receipt),
                         lats_telemetry: lats_telemetry.clone(),
                         dpo_pairs: dpo_pairs.clone(),
                         pnn_hot_reloads,
@@ -1859,7 +1859,7 @@ impl AgentLoop {
                                 provider_receipts: Arc::from(provider_receipts.into_boxed_slice()),
                                 evidence: Arc::new(AgentRunEvidence {
                                     provider_metrics,
-                                    context_receipt: Box::new(context_receipt.clone()),
+                                    context_receipt: Box::new(context_receipt),
                                     lats_telemetry: lats_telemetry.clone(),
                                     dpo_pairs: dpo_pairs.clone(),
                                     pnn_hot_reloads,

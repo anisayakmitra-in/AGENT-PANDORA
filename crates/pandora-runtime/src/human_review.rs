@@ -233,7 +233,7 @@ impl HumanReviewEngine {
             self.audit
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .push(receipt.clone());
+                .push(receipt);
             return Err(ReviewError::Expired);
         }
         record.state = match decision {

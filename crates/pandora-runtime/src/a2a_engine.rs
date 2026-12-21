@@ -184,7 +184,7 @@ impl A2aEngine {
     ) -> Result<A2aTaskResponse, String> {
         let task_id = format!("a2a-task-{:x}", Self::current_timestamp_nanos());
         let request = A2aTaskRequest {
-            task_id: task_id.clone(),
+            task_id,
             from_agent: from_agent.to_string(),
             to_agent: to_agent.to_string(),
             intent: intent.to_string(),

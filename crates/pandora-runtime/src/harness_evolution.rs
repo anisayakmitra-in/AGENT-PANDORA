@@ -246,7 +246,7 @@ impl HarnessEvolutionEngine {
         if improved {
             self.lineage.record_node(EvolutionLineageNode {
                 id: candidate.genome_id.clone(),
-                parent_id: Some(parent.genome_id.clone()),
+                parent_id: Some(parent.genome_id),
                 generation: candidate.generation,
                 score: candidate.fitness_score,
                 latency_ms: candidate.latency_ms,

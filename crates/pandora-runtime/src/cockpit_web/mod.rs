@@ -529,7 +529,7 @@ impl PushNotificationPayload {
 
         let action_data = PushActionData {
             target_view: "/#security".to_string(),
-            alert_id: alert_id.clone(),
+            alert_id,
             severity: "CRITICAL".to_string(),
             metadata,
         };
@@ -565,7 +565,7 @@ impl PushNotificationPayload {
 
         let action_data = PushActionData {
             target_view: "/#canary".to_string(),
-            alert_id: alert_id.clone(),
+            alert_id,
             severity: "HIGH".to_string(),
             metadata,
         };
@@ -604,7 +604,7 @@ impl PushNotificationPayload {
 
         let action_data = PushActionData {
             target_view: "/#consensus".to_string(),
-            alert_id: alert_id.clone(),
+            alert_id,
             severity: "INFO".to_string(),
             metadata,
         };

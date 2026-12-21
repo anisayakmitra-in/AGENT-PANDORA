@@ -1060,7 +1060,7 @@ impl DistributedSwarmNode {
             last_seen: timestamp_ms,
             connected: true,
         };
-        self.peers.insert(handshake.peer_id.clone(), peer);
+        self.peers.insert(handshake.peer_id, peer);
         self.vector_clock.increment(&self.identity.peer_id);
 
         let ack = SwarmPayload::HandshakeAck {

@@ -196,7 +196,7 @@ impl ConnectorEngine {
             provider: session.provider,
             token_masked,
             token_type: "Bearer".to_string(),
-            scopes: session.scopes.clone(),
+            scopes: session.scopes,
             secret_key_id: format!("vault/connectors/{}", connector_id),
             created_at: now,
             expires_at: Some(now + 86400 * 30), // 30 day validity

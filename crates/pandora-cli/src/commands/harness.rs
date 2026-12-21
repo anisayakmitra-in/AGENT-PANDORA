@@ -475,7 +475,7 @@ fn recursive_run(args: &[String]) -> Result<CommandResult, CliError> {
                 diagnostics: vec!["compilation ok".to_owned()],
                 error: None,
             })
-            .map_err(|err| CliError::execution(err.to_string(), json!({})))?,
+            .map_err(|err| CliError::execution(err, json!({})))?,
         RecursionMode::Sequential => runner
             .run_sequential(k, vec![proposals], |candidate| {
                 pandora_harnesses::ProbeOutcome {
@@ -490,7 +490,7 @@ fn recursive_run(args: &[String]) -> Result<CommandResult, CliError> {
                     error: None,
                 }
             })
-            .map_err(|err| CliError::execution(err.to_string(), json!({})))?,
+            .map_err(|err| CliError::execution(err, json!({})))?,
     };
 
     let adopted = runner.reflect_and_adopt(

@@ -1723,7 +1723,7 @@ impl ExecutionController {
                         execution_id,
                         Some(output.selected_harness.clone()),
                         Some(output.selected_gene.clone()),
-                        Some(receipt.clone()),
+                        Some(receipt),
                     ),
                     EventPayload::Effect {
                         capability: permit.request().capability().as_str().to_owned(),

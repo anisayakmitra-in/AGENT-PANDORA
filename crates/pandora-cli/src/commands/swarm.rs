@@ -395,7 +395,7 @@ fn propose(args: &[String]) -> Result<CommandResult, CliError> {
         ));
     }
 
-    state.proposals.push(proposal.clone());
+    state.proposals.push(proposal);
     state.decisions.push((
         proposal_id.clone(),
         DistributedConsensusDecision::Pending {
@@ -1128,7 +1128,7 @@ fn cross_commit(args: &[String]) -> Result<CommandResult, CliError> {
         .collect();
 
     let tx = pandora_runtime::multi_tenant_mesh::CrossClusterTx {
-        tx_id: tx_id.clone(),
+        tx_id,
         origin_cluster: "cluster-0".to_string(),
         target_shards: shards.clone(),
         state_hash: "0xdeadbeef".to_string(),

@@ -2014,7 +2014,7 @@ fn consolidate(args: &[String]) -> Result<CommandResult, CliError> {
     let candidate = MemoryRecord::new_l1(
         target_id.as_str(),
         source.kind(),
-        target_scope.clone(),
+        target_scope,
         source.summary().to_owned(),
         source.classification(),
         now,
@@ -2670,10 +2670,10 @@ fn create_promotion_approval(
     let request = ApprovalRequest::new(
         approval_id,
         session_id.clone(),
-        execution_id.clone(),
+        execution_id,
         principal.clone(),
         gene_id,
-        request_digest.clone(),
+        request_digest,
         format!(
             "Promote memory {} ({}) for provider {}",
             candidate.id(),
