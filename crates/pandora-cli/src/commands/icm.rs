@@ -28,7 +28,7 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
                     _ => i += 1,
                 }
             }
-            let form = IcmWorkspaceForm::parse(&form_raw).map_err(|e| CliError::usage(e))?;
+            let form = IcmWorkspaceForm::parse(&form_raw).map_err(CliError::usage)?;
             let report = scaffold_icm_workspace(&dir, &name, form, &[])
                 .map_err(|e| CliError::configuration(e, json!({})))?;
             Ok(success(

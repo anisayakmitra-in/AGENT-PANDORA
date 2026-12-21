@@ -1075,6 +1075,23 @@ pub fn handle_loopback_http(
     handle_loopback_http_with_auth(state, method, target, body, Some(&state.bridge_token))
 }
 
+fn json_err(code: u16, msg: impl Into<String>) -> (u16, String) {
+    (code, serde_json::json!({ "error": msg.into() }).to_string())
+}
+
+fn json_ok<T: Serialize>(value: &T) -> (u16, String) {
+    serde_json::to_string(value)
+        .map(|s| (200, s))
+        .unwrap_or_else(|e| json_err(500, e.to_string()))
+}
+
+fn json_res<T: Serialize>(res: Result<T, String>, err_code: u16) -> (u16, String) {
+    match res {
+        Ok(v) => json_ok(&v),
+        Err(e) => json_err(err_code, e),
+    }
+}
+
 pub fn handle_loopback_http_with_auth(
     state: &DesktopState,
     method: &str,
@@ -1083,15 +1100,8 @@ pub fn handle_loopback_http_with_auth(
     bearer_token: Option<&str>,
 ) -> (u16, String) {
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let json_err = |code: u16, msg: String| -> (u16, String) {
-        (
-            code,
-            serde_json::json!({ "error": msg }).to_string(),
-        )
-    };
-
     if method == "POST" && bearer_token != Some(state.bridge_token.as_str()) {
-        return json_err(401, "missing or invalid bridge bearer token".to_string());
+        return json_err(401, "missing or invalid bridge bearer token");
     }
 
     match (method, path) {
@@ -1127,109 +1137,55 @@ pub fn handle_loopback_http_with_auth(
             (200, format!("event: status\ndata: {payload}\n\n"))
         }
         ("POST", "/api/sessions") => match serde_json::from_str::<HttpSessionPayload>(body) {
-            Ok(p) => match select_session_on(state, &p.session_id) {
-                Ok(st) => match serde_json::to_string(&st) {
-                    Ok(s) => (200, s),
-                    Err(e) => json_err(500, e.to_string()),
-                },
-                Err(e) => json_err(400, e),
-            },
+            Ok(p) => json_res(select_session_on(state, &p.session_id), 400),
             Err(e) => json_err(400, format!("invalid session payload: {e}")),
         },
-        ("GET", "/api/cockpit") => {
-            let snap = capture_live_cockpit(&state.cockpit, &state.jepa);
-            match serde_json::to_string(&snap) {
-                Ok(s) => (200, s),
-                Err(e) => json_err(500, e.to_string()),
-            }
-        }
-        ("GET", "/api/state") => match snapshot_state(state) {
-            Ok(st) => match serde_json::to_string(&st) {
-                Ok(s) => (200, s),
-                Err(e) => json_err(500, e.to_string()),
-            },
-            Err(e) => json_err(500, e),
-        },
+        ("GET", "/api/cockpit") => json_ok(&capture_live_cockpit(&state.cockpit, &state.jepa)),
+        ("GET", "/api/state") => json_res(snapshot_state(state), 500),
         ("GET", "/api/workspace/list") => {
-            let decoded = query_param(query, "relPath");
-            match list_entries_in(state, &decoded) {
-                Ok(entries) => match serde_json::to_string(&entries) {
-                    Ok(s) => (200, s),
-                    Err(e) => json_err(500, e.to_string()),
-                },
-                Err(e) => json_err(400, e),
-            }
+            json_res(list_entries_in(state, &query_param(query, "relPath")), 400)
         }
         ("GET", "/api/workspace/file") => {
             let decoded = query_param(query, "relPath");
-            match read_file_in(state, &decoded) {
-                Ok(content) => (
-                    200,
-                    serde_json::json!({ "rel_path": decoded, "content": content }).to_string(),
-                ),
-                Err(e) => json_err(400, e),
-            }
+            json_res(
+                read_file_in(state, &decoded)
+                    .map(|content| serde_json::json!({ "rel_path": decoded, "content": content })),
+                400,
+            )
         }
         ("POST", "/api/workspace/file") => {
             match serde_json::from_str::<HttpWriteFilePayload>(body) {
-                Ok(p) => match write_file_in(state, &p.rel_path, &p.content) {
-                    Ok(msg) => (200, serde_json::json!({ "message": msg }).to_string()),
-                    Err(e) => json_err(400, e),
-                },
+                Ok(p) => json_res(
+                    write_file_in(state, &p.rel_path, &p.content)
+                        .map(|msg| serde_json::json!({ "message": msg })),
+                    400,
+                ),
                 Err(e) => json_err(400, format!("invalid write payload: {e}")),
             }
         }
-        ("GET", "/api/git/review") => match git_review_in(state) {
-            Ok(snap) => match serde_json::to_string(&snap) {
-                Ok(s) => (200, s),
-                Err(e) => json_err(500, e.to_string()),
-            },
-            Err(e) => json_err(400, e),
-        },
+        ("GET", "/api/git/review") => json_res(git_review_in(state), 400),
         ("POST", "/api/git/commit") => match serde_json::from_str::<HttpCommitPayload>(body) {
-            Ok(p) => match commit_changes_in(state, &p.message) {
-                Ok(msg) => (200, serde_json::json!({ "message": msg }).to_string()),
-                Err(e) => json_err(400, e),
-            },
+            Ok(p) => json_res(
+                commit_changes_in(state, &p.message)
+                    .map(|msg| serde_json::json!({ "message": msg })),
+                400,
+            ),
             Err(e) => json_err(400, format!("invalid commit payload: {e}")),
         },
         ("POST", "/api/chat") => match serde_json::from_str::<HttpChatPayload>(body) {
-            Ok(payload) => match execute_agent_turn(state, &payload.prompt) {
-                Ok(st) => match serde_json::to_string(&st) {
-                    Ok(s) => (200, s),
-                    Err(e) => json_err(500, e.to_string()),
-                },
-                Err(e) => json_err(400, e),
-            },
+            Ok(payload) => json_res(execute_agent_turn(state, &payload.prompt), 400),
             Err(e) => json_err(400, format!("invalid chat payload: {e}")),
         },
         ("POST", "/api/factory/run") => match serde_json::from_str::<HttpFactoryPayload>(body) {
-            Ok(payload) => match execute_factory_task_sync(state, &payload.task_kind) {
-                Ok(rec) => match serde_json::to_string(&rec) {
-                    Ok(s) => (200, s),
-                    Err(e) => json_err(500, e.to_string()),
-                },
-                Err(e) => json_err(400, e),
-            },
+            Ok(payload) => json_res(execute_factory_task_sync(state, &payload.task_kind), 400),
             Err(e) => json_err(400, format!("invalid factory payload: {e}")),
         },
-        ("GET", "/api/provider") => match snapshot_state(state) {
-            Ok(st) => match serde_json::to_string(&st.provider) {
-                Ok(s) => (200, s),
-                Err(e) => json_err(500, e.to_string()),
-            },
-            Err(e) => json_err(500, e),
-        },
+        ("GET", "/api/provider") => json_res(snapshot_state(state).map(|st| st.provider), 500),
         ("POST", "/api/provider") => match serde_json::from_str::<HttpProviderPayload>(body) {
-            Ok(p) => {
-                match configure_provider_on(state, p.protocol, p.model_id, p.base_url, p.api_key) {
-                    Ok(info) => match serde_json::to_string(&info) {
-                        Ok(s) => (200, s),
-                        Err(e) => json_err(500, e.to_string()),
-                    },
-                    Err(e) => json_err(400, e),
-                }
-            }
+            Ok(p) => json_res(
+                configure_provider_on(state, p.protocol, p.model_id, p.base_url, p.api_key),
+                400,
+            ),
             Err(e) => json_err(400, format!("invalid provider payload: {e}")),
         },
         _ => json_err(404, format!("unknown route: {method} {path}")),
