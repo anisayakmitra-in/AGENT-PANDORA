@@ -7,6 +7,7 @@ use pandora_runtime::jepa_world_model::JepaWorldModel;
 use pandora_runtime::{AgentLoop, AgentRunRequest, ExecutionController};
 use pandora_types::{PrincipalId, Session, SessionId, TenantId, Timestamp, WorkspaceId};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -102,12 +103,16 @@ pub struct AppStateSnapshot {
     pub chat_history: Vec<ChatTurnRecord>,
     pub feature_flags: FeatureFlags,
     pub factory_runs: Vec<FactoryRunRecord>,
+    pub active_session: String,
+    pub session_ids: Vec<String>,
 }
 
 pub struct DesktopState {
     pub workspace_root: Mutex<PathBuf>,
     pub provider: Mutex<ProviderSetup>,
     pub chat_history: Mutex<Vec<ChatTurnRecord>>,
+    pub sessions: Mutex<BTreeMap<String, Vec<ChatTurnRecord>>>,
+    pub active_session: Mutex<String>,
     pub feature_flags: Mutex<FeatureFlags>,
     pub factory_runs: Mutex<Vec<FactoryRunRecord>>,
     pub jepa: Arc<Mutex<JepaWorldModel>>,
@@ -133,10 +138,14 @@ fn generate_bridge_token() -> String {
 impl Default for DesktopState {
     fn default() -> Self {
         let initial_ws = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        let mut sessions = BTreeMap::new();
+        sessions.insert("default".to_string(), Vec::new());
         Self {
             workspace_root: Mutex::new(initial_ws),
             provider: Mutex::new(ProviderSetup::default()),
             chat_history: Mutex::new(Vec::new()),
+            sessions: Mutex::new(sessions),
+            active_session: Mutex::new("default".to_string()),
             feature_flags: Mutex::new(FeatureFlags::default()),
             factory_runs: Mutex::new(Vec::new()),
             jepa: Arc::new(Mutex::new(JepaWorldModel::default())),
@@ -212,6 +221,10 @@ fn capture_live_cockpit(
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct PersistedStudioState {
     pub chat_history: Vec<ChatTurnRecord>,
+    #[serde(default)]
+    pub sessions: BTreeMap<String, Vec<ChatTurnRecord>>,
+    #[serde(default)]
+    pub active_session: String,
     pub feature_flags: FeatureFlags,
     pub provider_protocol: String,
     pub provider_model_id: String,
@@ -231,6 +244,17 @@ fn persist_studio_state(state: &DesktopState) {
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default();
+    let active_session = state
+        .active_session
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_else(|_| "default".to_string());
+    let mut sessions = state
+        .sessions
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    sessions.insert(active_session.clone(), chat_history.clone());
     let feature_flags = state
         .feature_flags
         .lock()
@@ -243,6 +267,8 @@ fn persist_studio_state(state: &DesktopState) {
         .unwrap_or_default();
     let payload = PersistedStudioState {
         chat_history,
+        sessions,
+        active_session,
         feature_flags,
         provider_protocol: provider.protocol,
         provider_model_id: provider.model_id,
@@ -264,8 +290,24 @@ fn load_studio_state(state: &DesktopState) {
     let Ok(saved) = serde_json::from_str::<PersistedStudioState>(&raw) else {
         return;
     };
+    let active = if saved.active_session.trim().is_empty() {
+        "default".to_string()
+    } else {
+        saved.active_session
+    };
+    let mut sessions = saved.sessions;
+    if sessions.is_empty() {
+        sessions.insert(active.clone(), saved.chat_history.clone());
+    }
+    let active_history = sessions.get(&active).cloned().unwrap_or(saved.chat_history);
     if let Ok(mut guard) = state.chat_history.lock() {
-        *guard = saved.chat_history;
+        *guard = active_history;
+    }
+    if let Ok(mut guard) = state.sessions.lock() {
+        *guard = sessions;
+    }
+    if let Ok(mut guard) = state.active_session.lock() {
+        *guard = active;
     }
     if let Ok(mut guard) = state.feature_flags.lock() {
         *guard = saved.feature_flags;
@@ -275,6 +317,41 @@ fn load_studio_state(state: &DesktopState) {
         guard.model_id = saved.provider_model_id;
         guard.base_url = saved.provider_base_url;
     }
+}
+
+fn select_session_on(state: &DesktopState, session_id: &str) -> Result<AppStateSnapshot, String> {
+    let target = session_id.trim();
+    if target.is_empty() || target.len() > 64 {
+        return Err("session_id must be 1..=64 characters".to_string());
+    }
+    let current_id = state
+        .active_session
+        .lock()
+        .map_err(|_| "session lock poisoned")?
+        .clone();
+    let current_hist = state
+        .chat_history
+        .lock()
+        .map_err(|_| "history lock poisoned")?
+        .clone();
+    let next_hist = {
+        let mut sessions = state
+            .sessions
+            .lock()
+            .map_err(|_| "sessions lock poisoned")?;
+        sessions.insert(current_id, current_hist);
+        sessions.entry(target.to_string()).or_default().clone()
+    };
+    *state
+        .active_session
+        .lock()
+        .map_err(|_| "session lock poisoned")? = target.to_string();
+    *state
+        .chat_history
+        .lock()
+        .map_err(|_| "history lock poisoned")? = next_hist;
+    persist_studio_state(state);
+    snapshot_state(state)
 }
 
 fn snapshot_state(state: &DesktopState) -> Result<AppStateSnapshot, String> {
@@ -304,6 +381,18 @@ fn snapshot_state(state: &DesktopState) -> Result<AppStateSnapshot, String> {
         .lock()
         .map_err(|_| "runs lock poisoned")?
         .clone();
+    let active_session = state
+        .active_session
+        .lock()
+        .map_err(|_| "session lock poisoned")?
+        .clone();
+    let session_ids = state
+        .sessions
+        .lock()
+        .map_err(|_| "sessions lock poisoned")?
+        .keys()
+        .cloned()
+        .collect();
     let cockpit = capture_live_cockpit(&state.cockpit, &state.jepa);
     Ok(AppStateSnapshot {
         workspace_root: ws,
@@ -317,7 +406,17 @@ fn snapshot_state(state: &DesktopState) -> Result<AppStateSnapshot, String> {
         chat_history: history,
         feature_flags,
         factory_runs,
+        active_session,
+        session_ids,
     })
+}
+
+#[tauri::command]
+fn select_session(
+    session_id: String,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<AppStateSnapshot, String> {
+    select_session_on(&state, &session_id)
 }
 
 #[tauri::command]
@@ -396,17 +495,13 @@ fn list_workspace_entries(
     list_entries_in(&state, &rel_path)
 }
 
-#[tauri::command]
-fn read_workspace_file(
-    rel_path: String,
-    state: State<'_, Arc<DesktopState>>,
-) -> Result<String, String> {
+fn read_file_in(state: &DesktopState, rel_path: &str) -> Result<String, String> {
     let root = state
         .workspace_root
         .lock()
         .map_err(|_| "workspace lock poisoned")?
         .clone();
-    let target = resolve_contained_path(&root, &rel_path)?;
+    let target = resolve_contained_path(&root, rel_path)?;
     if !target.is_file() {
         return Err("target is not a file".to_string());
     }
@@ -419,23 +514,35 @@ fn read_workspace_file(
     Ok(String::from_utf8_lossy(bounded).to_string())
 }
 
+fn write_file_in(state: &DesktopState, rel_path: &str, content: &str) -> Result<String, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let target = resolve_contained_path(&root, rel_path)?;
+    if !target.is_file() {
+        return Err("target is not an existing file".to_string());
+    }
+    fs::write(&target, content.as_bytes()).map_err(|e| format!("failed to write file: {e}"))?;
+    Ok(format!("Saved {rel_path} ({} bytes)", content.len()))
+}
+
+#[tauri::command]
+fn read_workspace_file(
+    rel_path: String,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<String, String> {
+    read_file_in(&state, &rel_path)
+}
+
 #[tauri::command]
 fn write_workspace_file(
     rel_path: String,
     content: String,
     state: State<'_, Arc<DesktopState>>,
 ) -> Result<String, String> {
-    let root = state
-        .workspace_root
-        .lock()
-        .map_err(|_| "workspace lock poisoned")?
-        .clone();
-    let target = resolve_contained_path(&root, &rel_path)?;
-    if !target.is_file() {
-        return Err("target is not an existing file".to_string());
-    }
-    fs::write(&target, content.as_bytes()).map_err(|e| format!("failed to write file: {e}"))?;
-    Ok(format!("Saved {rel_path} ({} bytes)", content.len()))
+    write_file_in(&state, &rel_path, &content)
 }
 
 #[tauri::command]
@@ -841,8 +948,7 @@ async fn run_factory_task(
         .map_err(|e| format!("factory join error: {e}"))?
 }
 
-#[tauri::command]
-fn get_git_review(state: State<'_, Arc<DesktopState>>) -> Result<GitReviewSnapshot, String> {
+fn git_review_in(state: &DesktopState) -> Result<GitReviewSnapshot, String> {
     let root = state
         .workspace_root
         .lock()
@@ -873,11 +979,7 @@ fn get_git_review(state: State<'_, Arc<DesktopState>>) -> Result<GitReviewSnapsh
     })
 }
 
-#[tauri::command]
-fn commit_reviewed_changes(
-    message: String,
-    state: State<'_, Arc<DesktopState>>,
-) -> Result<String, String> {
+fn commit_changes_in(state: &DesktopState, message: &str) -> Result<String, String> {
     let trimmed = message.trim();
     if trimmed.is_empty() || trimmed.len() > 200 {
         return Err("commit message must be 1..=200 chars".to_string());
@@ -906,6 +1008,19 @@ fn commit_reviewed_changes(
     Ok(String::from_utf8_lossy(&commit.stdout).trim().to_string())
 }
 
+#[tauri::command]
+fn get_git_review(state: State<'_, Arc<DesktopState>>) -> Result<GitReviewSnapshot, String> {
+    git_review_in(&state)
+}
+
+#[tauri::command]
+fn commit_reviewed_changes(
+    message: String,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<String, String> {
+    commit_changes_in(&state, &message)
+}
+
 #[derive(Deserialize)]
 struct HttpChatPayload {
     prompt: String,
@@ -923,6 +1038,32 @@ struct HttpProviderPayload {
     base_url: String,
     #[serde(default)]
     api_key: String,
+}
+
+#[derive(Deserialize)]
+struct HttpSessionPayload {
+    session_id: String,
+}
+
+#[derive(Deserialize)]
+struct HttpWriteFilePayload {
+    rel_path: String,
+    content: String,
+}
+
+#[derive(Deserialize)]
+struct HttpCommitPayload {
+    message: String,
+}
+
+fn query_param(query: &str, key: &str) -> String {
+    let prefix = format!("{key}=");
+    query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix(&prefix))
+        .unwrap_or("")
+        .replace("%2F", "/")
+        .replace("%2f", "/")
 }
 
 pub fn handle_loopback_http(
@@ -966,6 +1107,35 @@ pub fn handle_loopback_http_with_auth(
                 .unwrap_or_else(|_| "Idle".to_string());
             (200, serde_json::json!({ "status": status }).to_string())
         }
+        ("GET", "/api/events") => {
+            let status = state
+                .live_status
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_else(|_| "Idle".to_string());
+            let session = state
+                .active_session
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_else(|_| "default".to_string());
+            let turns = state.chat_history.lock().map(|g| g.len()).unwrap_or(0);
+            let payload = serde_json::json!({
+                "status": status,
+                "session": session,
+                "turns": turns,
+            });
+            (200, format!("event: status\ndata: {payload}\n\n"))
+        }
+        ("POST", "/api/sessions") => match serde_json::from_str::<HttpSessionPayload>(body) {
+            Ok(p) => match select_session_on(state, &p.session_id) {
+                Ok(st) => match serde_json::to_string(&st) {
+                    Ok(s) => (200, s),
+                    Err(e) => json_err(500, e.to_string()),
+                },
+                Err(e) => json_err(400, e),
+            },
+            Err(e) => json_err(400, format!("invalid session payload: {e}")),
+        },
         ("GET", "/api/cockpit") => {
             let snap = capture_live_cockpit(&state.cockpit, &state.jepa);
             match serde_json::to_string(&snap) {
@@ -981,11 +1151,7 @@ pub fn handle_loopback_http_with_auth(
             Err(e) => json_err(500, e),
         },
         ("GET", "/api/workspace/list") => {
-            let rel_path = query
-                .split('&')
-                .find_map(|pair| pair.strip_prefix("relPath="))
-                .unwrap_or("");
-            let decoded = rel_path.replace("%2F", "/").replace("%2f", "/");
+            let decoded = query_param(query, "relPath");
             match list_entries_in(state, &decoded) {
                 Ok(entries) => match serde_json::to_string(&entries) {
                     Ok(s) => (200, s),
@@ -994,6 +1160,39 @@ pub fn handle_loopback_http_with_auth(
                 Err(e) => json_err(400, e),
             }
         }
+        ("GET", "/api/workspace/file") => {
+            let decoded = query_param(query, "relPath");
+            match read_file_in(state, &decoded) {
+                Ok(content) => (
+                    200,
+                    serde_json::json!({ "rel_path": decoded, "content": content }).to_string(),
+                ),
+                Err(e) => json_err(400, e),
+            }
+        }
+        ("POST", "/api/workspace/file") => {
+            match serde_json::from_str::<HttpWriteFilePayload>(body) {
+                Ok(p) => match write_file_in(state, &p.rel_path, &p.content) {
+                    Ok(msg) => (200, serde_json::json!({ "message": msg }).to_string()),
+                    Err(e) => json_err(400, e),
+                },
+                Err(e) => json_err(400, format!("invalid write payload: {e}")),
+            }
+        }
+        ("GET", "/api/git/review") => match git_review_in(state) {
+            Ok(snap) => match serde_json::to_string(&snap) {
+                Ok(s) => (200, s),
+                Err(e) => json_err(500, e.to_string()),
+            },
+            Err(e) => json_err(400, e),
+        },
+        ("POST", "/api/git/commit") => match serde_json::from_str::<HttpCommitPayload>(body) {
+            Ok(p) => match commit_changes_in(state, &p.message) {
+                Ok(msg) => (200, serde_json::json!({ "message": msg }).to_string()),
+                Err(e) => json_err(400, e),
+            },
+            Err(e) => json_err(400, format!("invalid commit payload: {e}")),
+        },
         ("POST", "/api/chat") => match serde_json::from_str::<HttpChatPayload>(body) {
             Ok(payload) => match execute_agent_turn(state, &payload.prompt) {
                 Ok(st) => match serde_json::to_string(&st) {
@@ -1082,8 +1281,13 @@ fn serve_loopback_connection(mut stream: TcpStream, state: &DesktopState) {
         404 => "Not Found",
         _ => "Internal Server Error",
     };
+    let content_type = if target.starts_with("/api/events") && status == 200 {
+        "text/event-stream"
+    } else {
+        "application/json"
+    };
     let resp = format!(
-        "HTTP/1.1 {status} {status_text}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json_body}",
+        "HTTP/1.1 {status} {status_text}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json_body}",
         json_body.len()
     );
     let _ = stream.write_all(resp.as_bytes());
@@ -1126,6 +1330,7 @@ pub fn run() {
             configure_provider,
             send_chat_message,
             clear_chat_history,
+            select_session,
             set_feature_flag,
             run_factory_task,
             get_git_review,
@@ -1265,5 +1470,47 @@ mod tests {
         authed.read_to_string(&mut authed_resp).unwrap();
         assert!(authed_resp.starts_with("HTTP/1.1 200 OK"));
         assert!(authed_resp.contains("chaos_probe"));
+    }
+
+    #[test]
+    fn loopback_supports_sessions_sse_file_rw_and_git_review() {
+        let tmp = std::env::temp_dir().join("pandora_desktop_sse_file_test");
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let sample = tmp.join("note.txt");
+        fs::write(&sample, b"hello").unwrap();
+
+        let state = DesktopState::default();
+        *state.workspace_root.lock().unwrap() = tmp.clone();
+
+        let (c_sess, b_sess) =
+            handle_loopback_http(&state, "POST", "/api/sessions", r#"{"session_id":"sprint-1"}"#);
+        assert_eq!(c_sess, 200);
+        assert!(b_sess.contains("sprint-1"));
+
+        let (c_sse, b_sse) = handle_loopback_http(&state, "GET", "/api/events", "");
+        assert_eq!(c_sse, 200);
+        assert!(b_sse.contains("data:"));
+        assert!(b_sse.contains("sprint-1"));
+
+        let (c_rf, b_rf) =
+            handle_loopback_http(&state, "GET", "/api/workspace/file?relPath=note.txt", "");
+        assert_eq!(c_rf, 200);
+        assert!(b_rf.contains("hello"));
+
+        let (c_wf, _) = handle_loopback_http(
+            &state,
+            "POST",
+            "/api/workspace/file",
+            r#"{"rel_path":"note.txt","content":"updated"}"#,
+        );
+        assert_eq!(c_wf, 200);
+        assert_eq!(fs::read_to_string(&sample).unwrap(), "updated");
+
+        let (c_trav, _) =
+            handle_loopback_http(&state, "GET", "/api/workspace/file?relPath=../secret.txt", "");
+        assert_eq!(c_trav, 400);
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

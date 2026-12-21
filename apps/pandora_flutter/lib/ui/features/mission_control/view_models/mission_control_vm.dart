@@ -17,6 +17,10 @@ class MissionControlViewModel extends ChangeNotifier {
   List<ChatTurnRecord> _chatHistory = const [];
   List<WorkspaceEntry> _workspaceEntries = const [];
   List<FactoryRunRecord> _factoryRuns = const [];
+  String _activeSession = 'default';
+  List<String> _sessionIds = const ['default'];
+  GitReviewSnapshot? _gitReview;
+  String? _gitCommitStatus;
   ProviderPublicInfo _provider = const ProviderPublicInfo(
     protocol: 'ollama',
     modelId: 'qwen2.5-coder:7b',
@@ -38,6 +42,10 @@ class MissionControlViewModel extends ChangeNotifier {
   List<ChatTurnRecord> get chatHistory => _chatHistory;
   List<WorkspaceEntry> get workspaceEntries => _workspaceEntries;
   List<FactoryRunRecord> get factoryRuns => _factoryRuns;
+  String get activeSession => _activeSession;
+  List<String> get sessionIds => _sessionIds;
+  GitReviewSnapshot? get gitReview => _gitReview;
+  String? get gitCommitStatus => _gitCommitStatus;
   ProviderPublicInfo get provider => _provider;
   String get currentRelPath => _currentRelPath;
   bool get loading => _loading;
@@ -97,6 +105,8 @@ class MissionControlViewModel extends ChangeNotifier {
       _telemetry = studio.cockpit;
       _chatHistory = studio.chatHistory;
       _factoryRuns = studio.factoryRuns;
+      _activeSession = studio.activeSession;
+      _sessionIds = studio.sessionIds;
       _provider = studio.provider;
       _workspaceEntries = await repository.listWorkspace(_currentRelPath);
     } catch (_) {
@@ -149,6 +159,58 @@ class MissionControlViewModel extends ChangeNotifier {
       _error = e.toString();
     } finally {
       _sendingChat = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> selectSession(String sessionId) async {
+    _loading = true;
+    _error = null;
+    notifyListeners();
+    try {
+      final studio = await repository.selectSession(sessionId);
+      _telemetry = studio.cockpit;
+      _chatHistory = studio.chatHistory;
+      _activeSession = studio.activeSession;
+      _sessionIds = studio.sessionIds;
+    } catch (e) {
+      _error = e.toString();
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<String> readWorkspaceFile(String relPath) {
+    return repository.readWorkspaceFile(relPath);
+  }
+
+  Future<String> writeWorkspaceFile(String relPath, String content) {
+    return repository.writeWorkspaceFile(relPath, content);
+  }
+
+  Future<void> refreshGitReview() async {
+    _error = null;
+    notifyListeners();
+    try {
+      _gitReview = await repository.getGitReview();
+    } catch (e) {
+      _error = e.toString();
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  Future<void> commitGitChanges(String message) async {
+    _error = null;
+    _gitCommitStatus = null;
+    notifyListeners();
+    try {
+      _gitCommitStatus = await repository.commitGitChanges(message);
+      _gitReview = await repository.getGitReview();
+    } catch (e) {
+      _error = e.toString();
+    } finally {
       notifyListeners();
     }
   }

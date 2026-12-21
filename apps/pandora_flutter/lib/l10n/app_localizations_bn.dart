@@ -113,6 +113,24 @@ class AppLocalizationsBn extends AppLocalizations {
   String get factoryRunChaos => 'কেওস প্রোব';
 
   @override
+  String get chatNewSession => '+ সেশন';
+
+  @override
+  String get fileSave => 'সেভ';
+
+  @override
+  String get gitReviewTitle => 'গিট রিভিউ ও কমিট';
+
+  @override
+  String get gitRefreshDiff => 'ডিফ রিফ্রেশ';
+
+  @override
+  String get gitCommitHint => 'রিভিউয়ের পর কমিট বার্তা...';
+
+  @override
+  String get gitCommitButton => 'অনুমোদন ও কমিট';
+
+  @override
   String get providerTitle => 'মডেল ও প্রোভাইডার';
 
   @override

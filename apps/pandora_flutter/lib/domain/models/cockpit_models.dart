@@ -151,6 +151,25 @@ class ProviderPublicInfo {
   }
 }
 
+class GitReviewSnapshot {
+  const GitReviewSnapshot({
+    required this.statusLines,
+    required this.diffText,
+  });
+
+  final List<String> statusLines;
+  final String diffText;
+
+  factory GitReviewSnapshot.fromJson(Map<String, dynamic> json) {
+    return GitReviewSnapshot(
+      statusLines: (json['status_lines'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(growable: false),
+      diffText: (json['diff_text'] ?? '').toString(),
+    );
+  }
+}
+
 class StudioStateSnapshot {
   const StudioStateSnapshot({
     required this.workspaceRoot,
@@ -158,6 +177,8 @@ class StudioStateSnapshot {
     required this.cockpit,
     required this.chatHistory,
     required this.factoryRuns,
+    this.activeSession = 'default',
+    this.sessionIds = const ['default'],
   });
 
   final String workspaceRoot;
@@ -165,8 +186,13 @@ class StudioStateSnapshot {
   final CockpitTelemetry cockpit;
   final List<ChatTurnRecord> chatHistory;
   final List<FactoryRunRecord> factoryRuns;
+  final String activeSession;
+  final List<String> sessionIds;
 
   factory StudioStateSnapshot.fromJson(Map<String, dynamic> json) {
+    final sessions = (json['session_ids'] as List<dynamic>? ?? const ['default'])
+        .map((e) => e.toString())
+        .toList(growable: false);
     return StudioStateSnapshot(
       workspaceRoot: (json['workspace_root'] ?? '').toString(),
       provider: ProviderPublicInfo.fromJson(
@@ -183,6 +209,8 @@ class StudioStateSnapshot {
           .whereType<Map<String, dynamic>>()
           .map(FactoryRunRecord.fromJson)
           .toList(growable: false),
+      activeSession: (json['active_session'] ?? 'default').toString(),
+      sessionIds: sessions.isEmpty ? const ['default'] : sessions,
     );
   }
 }

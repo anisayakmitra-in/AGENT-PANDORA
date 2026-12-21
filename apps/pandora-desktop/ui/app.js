@@ -160,6 +160,18 @@ function renderState(state) {
     });
   }
 
+  const sessSel = document.getElementById("session-select");
+  if (sessSel && Array.isArray(state.session_ids)) {
+    sessSel.innerHTML = "";
+    state.session_ids.forEach((id) => {
+      const opt = document.createElement("option");
+      opt.value = id;
+      opt.textContent = id;
+      if (id === state.active_session) opt.selected = true;
+      sessSel.appendChild(opt);
+    });
+  }
+
   const thread = document.getElementById("chat-thread");
   if (state.chat_history && state.chat_history.length > 0) {
     thread.innerHTML = "";
@@ -303,6 +315,21 @@ document.getElementById("clear-chat-btn").addEventListener("click", async () => 
   if (!invoke) return;
   await invoke("clear_chat_history");
   location.reload();
+});
+
+document.getElementById("session-select")?.addEventListener("change", async (e) => {
+  if (!invoke) return;
+  const st = await invoke("select_session", { sessionId: e.target.value });
+  renderState(st);
+  showToast(`Session: ${e.target.value}`);
+});
+
+document.getElementById("new-session-btn")?.addEventListener("click", async () => {
+  if (!invoke) return;
+  const id = `session-${Date.now().toString().slice(-4)}`;
+  const st = await invoke("select_session", { sessionId: id });
+  renderState(st);
+  showToast(`Created session: ${id}`);
 });
 
 document.getElementById("ws-set-btn").addEventListener("click", async () => {

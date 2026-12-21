@@ -293,6 +293,42 @@ abstract class AppLocalizations {
   /// **'Chaos Probe'**
   String get factoryRunChaos;
 
+  /// No description provided for @chatNewSession.
+  ///
+  /// In en, this message translates to:
+  /// **'+ Session'**
+  String get chatNewSession;
+
+  /// No description provided for @fileSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get fileSave;
+
+  /// No description provided for @gitReviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Git Review & Commit'**
+  String get gitReviewTitle;
+
+  /// No description provided for @gitRefreshDiff.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh Diff'**
+  String get gitRefreshDiff;
+
+  /// No description provided for @gitCommitHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Commit message after review...'**
+  String get gitCommitHint;
+
+  /// No description provided for @gitCommitButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve & Commit'**
+  String get gitCommitButton;
+
   /// No description provided for @providerTitle.
   ///
   /// In en, this message translates to:

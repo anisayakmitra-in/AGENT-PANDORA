@@ -101,7 +101,11 @@
               <label for="chat-input" class="sr-only">Message Pandora</label>
               <textarea id="chat-input" rows="2" placeholder="Ask Pandora anything about your codebase… (Enter to send)"></textarea>
               <div class="composer-footer">
-                <span id="chat-status-line" class="hint">Zero telemetry • Local-first execution</span>
+                <div class="header-actions">
+                  <select id="session-select" class="m3-btn-chip" aria-label="Chat Session"></select>
+                  <button id="new-session-btn" class="m3-btn-chip" type="button">+ Session</button>
+                  <span id="chat-status-line" class="hint">Zero telemetry • Local-first execution</span>
+                </div>
                 <button id="send-chat-btn" class="m3-btn m3-btn-filled" type="button">
                   <svg class="m3-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
                   <span>Send</span>

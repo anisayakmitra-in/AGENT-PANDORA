@@ -113,6 +113,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get factoryRunChaos => 'Chaos Probe';
 
   @override
+  String get chatNewSession => '+ Session';
+
+  @override
+  String get fileSave => 'Save';
+
+  @override
+  String get gitReviewTitle => 'Git Review & Commit';
+
+  @override
+  String get gitRefreshDiff => 'Refresh Diff';
+
+  @override
+  String get gitCommitHint => 'Commit message after review...';
+
+  @override
+  String get gitCommitButton => 'Approve & Commit';
+
+  @override
   String get providerTitle => 'Model & Provider';
 
   @override

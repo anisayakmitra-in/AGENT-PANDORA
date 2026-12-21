@@ -117,5 +117,72 @@ class CockpitHttpService {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> selectSession(String sessionId) async {
+    final uri = _loopbackUri('/api/sessions');
+    final response = await _client
+        .post(
+          uri,
+          headers: _postHeaders(),
+          body: jsonEncode({'session_id': sessionId}),
+        )
+        .timeout(const Duration(seconds: 6));
+    if (response.statusCode != 200) {
+      throw Exception('Session HTTP ${response.statusCode}: ${response.body}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<String> readWorkspaceFile(String relPath) async {
+    final encoded = Uri.encodeQueryComponent(relPath);
+    final uri = _loopbackUri('/api/workspace/file?relPath=$encoded');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) {
+      throw Exception('Read file HTTP ${response.statusCode}: ${response.body}');
+    }
+    final map = jsonDecode(response.body) as Map<String, dynamic>;
+    return (map['content'] ?? '').toString();
+  }
+
+  Future<String> writeWorkspaceFile(String relPath, String content) async {
+    final uri = _loopbackUri('/api/workspace/file');
+    final response = await _client
+        .post(
+          uri,
+          headers: _postHeaders(),
+          body: jsonEncode({'rel_path': relPath, 'content': content}),
+        )
+        .timeout(const Duration(seconds: 6));
+    if (response.statusCode != 200) {
+      throw Exception('Write file HTTP ${response.statusCode}: ${response.body}');
+    }
+    final map = jsonDecode(response.body) as Map<String, dynamic>;
+    return (map['message'] ?? 'Saved').toString();
+  }
+
+  Future<Map<String, dynamic>> getGitReview() async {
+    final uri = _loopbackUri('/api/git/review');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 6));
+    if (response.statusCode != 200) {
+      throw Exception('Git review HTTP ${response.statusCode}: ${response.body}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<String> commitGitChanges(String message) async {
+    final uri = _loopbackUri('/api/git/commit');
+    final response = await _client
+        .post(
+          uri,
+          headers: _postHeaders(),
+          body: jsonEncode({'message': message}),
+        )
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode != 200) {
+      throw Exception('Git commit HTTP ${response.statusCode}: ${response.body}');
+    }
+    final map = jsonDecode(response.body) as Map<String, dynamic>;
+    return (map['message'] ?? 'Committed').toString();
+  }
+
   void dispose() => _client.close();
 }

@@ -343,6 +343,36 @@ class _ChatTabState extends State<_ChatTab> {
 
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ...widget.viewModel.sessionIds.map(
+                  (id) => Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(id),
+                      selected: id == widget.viewModel.activeSession,
+                      onSelected: (_) => widget.viewModel.selectSession(id),
+                    ),
+                  ),
+                ),
+                ActionChip(
+                  key: const ValueKey('new_session_chip'),
+                  avatar: const Icon(Icons.add, size: 16),
+                  label: Text(l10n.chatNewSession),
+                  onPressed: () {
+                    final id =
+                        'session-${DateTime.now().millisecondsSinceEpoch % 10000}';
+                    widget.viewModel.selectSession(id);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
         Expanded(
           child: history.isEmpty
               ? Center(
@@ -428,6 +458,19 @@ class _WorkspaceTab extends StatelessWidget {
 
   final MissionControlViewModel viewModel;
 
+  Future<void> _openFileEditor(BuildContext context, WorkspaceEntry entry) async {
+    final initialContent = await viewModel.readWorkspaceFile(entry.relPath);
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _FileEditorDialog(
+        relPath: entry.relPath,
+        initialContent: initialContent,
+        onSave: (content) => viewModel.writeWorkspaceFile(entry.relPath, content),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -476,10 +519,68 @@ class _WorkspaceTab extends StatelessWidget {
                     : Text('${entry.sizeBytes} B'),
                 onTap: entry.isDir
                     ? () => viewModel.openWorkspaceDir(entry.relPath)
-                    : null,
+                    : () => _openFileEditor(context, entry),
               ),
             ),
           ),
+      ],
+    );
+  }
+}
+
+class _FileEditorDialog extends StatefulWidget {
+  const _FileEditorDialog({
+    required this.relPath,
+    required this.initialContent,
+    required this.onSave,
+  });
+
+  final String relPath;
+  final String initialContent;
+  final Future<String> Function(String content) onSave;
+
+  @override
+  State<_FileEditorDialog> createState() => _FileEditorDialogState();
+}
+
+class _FileEditorDialogState extends State<_FileEditorDialog> {
+  late final _controller = TextEditingController(text: widget.initialContent);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return AlertDialog(
+      title: Text(widget.relPath),
+      content: SizedBox(
+        width: 520,
+        height: 320,
+        child: TextField(
+          key: const ValueKey('file_editor_field'),
+          controller: _controller,
+          maxLines: null,
+          expands: true,
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 12.5),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.purgeCancel),
+        ),
+        FilledButton(
+          key: const ValueKey('file_editor_save_btn'),
+          onPressed: () async {
+            await widget.onSave(_controller.text);
+            if (context.mounted) Navigator.of(context).pop();
+          },
+          child: Text(l10n.fileSave),
+        ),
       ],
     );
   }
@@ -577,16 +678,31 @@ class _JepaTab extends StatelessWidget {
   }
 }
 
-class _FactoryTab extends StatelessWidget {
+class _FactoryTab extends StatefulWidget {
   const _FactoryTab({required this.viewModel});
 
   final MissionControlViewModel viewModel;
 
   @override
+  State<_FactoryTab> createState() => _FactoryTabState();
+}
+
+class _FactoryTabState extends State<_FactoryTab> {
+  final _commitController = TextEditingController();
+
+  @override
+  void dispose() {
+    _commitController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    final viewModel = widget.viewModel;
     final runs = viewModel.factoryRuns.reversed.toList();
+    final review = viewModel.gitReview;
 
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -663,6 +779,76 @@ class _FactoryTab extends StatelessWidget {
               ),
               title: Text('#${run.runId} [${run.taskKind}] ${run.status}'),
               subtitle: Text(run.summary),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.gitReviewTitle,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                    FilledButton.tonal(
+                      key: const ValueKey('git_refresh_diff_btn'),
+                      onPressed: viewModel.refreshGitReview,
+                      child: Text(l10n.gitRefreshDiff),
+                    ),
+                  ],
+                ),
+                if (review != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    review.diffText.isEmpty
+                        ? review.statusLines.join('\n')
+                        : review.diffText,
+                    maxLines: 8,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('git_commit_msg_field'),
+                        controller: _commitController,
+                        decoration: InputDecoration(
+                          hintText: l10n.gitCommitHint,
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    FilledButton(
+                      key: const ValueKey('git_commit_btn'),
+                      onPressed: () async {
+                        final msg = _commitController.text.trim();
+                        if (msg.isEmpty) return;
+                        await viewModel.commitGitChanges(msg);
+                        _commitController.clear();
+                      },
+                      child: Text(l10n.gitCommitButton),
+                    ),
+                  ],
+                ),
+                if (viewModel.gitCommitStatus != null) ...[
+                  const SizedBox(height: 8),
+                  Text(viewModel.gitCommitStatus!),
+                ],
+              ],
             ),
           ),
         ),

@@ -12,7 +12,9 @@ import 'package:pandora_flutter/ui/features/mission_control/view_models/mission_
 class _FakeCockpitRepo extends CockpitRepository {
   _FakeCockpitRepo() : super(service: CockpitHttpService());
 
-  final List<ChatTurnRecord> _turns = [];
+  final Map<String, List<ChatTurnRecord>> _sessions = {'default': []};
+  String _activeSession = 'default';
+  String _fileContent = '[package]\nname = "pandora"';
 
   @override
   Future<StudioStateSnapshot> loadStudioState() async {
@@ -42,9 +44,40 @@ class _FakeCockpitRepo extends CockpitRepository {
           ),
         ],
       ),
-      chatHistory: List.unmodifiable(_turns),
+      chatHistory: List.unmodifiable(_sessions[_activeSession] ?? const []),
       factoryRuns: const [],
+      activeSession: _activeSession,
+      sessionIds: _sessions.keys.toList(growable: false),
     );
+  }
+
+  @override
+  Future<StudioStateSnapshot> selectSession(String sessionId) async {
+    _activeSession = sessionId;
+    _sessions.putIfAbsent(sessionId, () => []);
+    return loadStudioState();
+  }
+
+  @override
+  Future<String> readWorkspaceFile(String relPath) async => _fileContent;
+
+  @override
+  Future<String> writeWorkspaceFile(String relPath, String content) async {
+    _fileContent = content;
+    return 'Saved $relPath';
+  }
+
+  @override
+  Future<GitReviewSnapshot> getGitReview() async {
+    return const GitReviewSnapshot(
+      statusLines: ['M Cargo.toml'],
+      diffText: 'diff --git a/Cargo.toml b/Cargo.toml',
+    );
+  }
+
+  @override
+  Future<String> commitGitChanges(String message) async {
+    return 'Committed: $message';
   }
 
   @override
@@ -61,8 +94,9 @@ class _FakeCockpitRepo extends CockpitRepository {
 
   @override
   Future<StudioStateSnapshot> sendChat(String prompt) async {
-    _turns.add(ChatTurnRecord(role: 'user', content: prompt));
-    _turns.add(
+    final turns = _sessions.putIfAbsent(_activeSession, () => []);
+    turns.add(ChatTurnRecord(role: 'user', content: prompt));
+    turns.add(
       ChatTurnRecord(
         role: 'assistant',
         content: 'Reply to: $prompt',
@@ -121,6 +155,8 @@ void main() {
 
       await tester.tap(find.text('Chat'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('new_session_chip')));
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('chat_prompt_field')),
         'hello pandora',
@@ -132,12 +168,23 @@ void main() {
       await tester.tap(find.text('Workspace'));
       await tester.pumpAndSettle();
       expect(find.text('Cargo.toml'), findsOneWidget);
+      await tester.tap(find.text('Cargo.toml'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('file_editor_field')),
+        'edited-cargo',
+      );
+      await tester.tap(find.byKey(const ValueKey('file_editor_save_btn')));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('Factory'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('factory_chaos_btn')));
       await tester.pumpAndSettle();
       expect(find.text('Chaos Probe passed'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('git_refresh_diff_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('diff --git a/Cargo.toml b/Cargo.toml'), findsOneWidget);
 
       await tester.tap(find.text('Models & Privacy'));
       await tester.pumpAndSettle();

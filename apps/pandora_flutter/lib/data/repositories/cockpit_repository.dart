@@ -51,4 +51,26 @@ class CockpitRepository {
     );
     return ProviderPublicInfo.fromJson(json);
   }
+
+  Future<StudioStateSnapshot> selectSession(String sessionId) async {
+    final json = await service.selectSession(sessionId);
+    return StudioStateSnapshot.fromJson(json);
+  }
+
+  Future<String> readWorkspaceFile(String relPath) {
+    return service.readWorkspaceFile(relPath);
+  }
+
+  Future<String> writeWorkspaceFile(String relPath, String content) {
+    return service.writeWorkspaceFile(relPath, content);
+  }
+
+  Future<GitReviewSnapshot> getGitReview() async {
+    final json = await service.getGitReview();
+    return GitReviewSnapshot.fromJson(json);
+  }
+
+  Future<String> commitGitChanges(String message) {
+    return service.commitGitChanges(message);
+  }
 }
