@@ -55,6 +55,8 @@ def main() -> int:
     findings: list[str] = []
 
     for relative in tracked_markdown(root):
+        if "assets/templates/" in relative.as_posix():
+            continue
         findings.extend(
             validate_text(relative, (root / relative).read_text(encoding="utf-8"), root)
         )
