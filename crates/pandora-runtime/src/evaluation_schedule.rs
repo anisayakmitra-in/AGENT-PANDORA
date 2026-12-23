@@ -292,10 +292,9 @@ impl EvaluationScheduleStore {
         }
         let connection = Connection::open(path)?;
         set_private_permissions(path)?;
-        connection.busy_timeout(Duration::from_secs(5))?;
+        crate::configure_sqlite_wal_full(&connection, Duration::from_secs(5), false)?;
         connection.execute_batch(
-            "PRAGMA journal_mode = WAL;
-             CREATE TABLE IF NOT EXISTS evaluation_schedules (
+            "CREATE TABLE IF NOT EXISTS evaluation_schedules (
                  id TEXT NOT NULL, principal_id TEXT NOT NULL, tenant_id TEXT NOT NULL,
                  workspace_id TEXT NOT NULL, name TEXT NOT NULL, suite_id TEXT NOT NULL,
                  proposal_id TEXT,

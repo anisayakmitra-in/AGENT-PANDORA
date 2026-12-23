@@ -6,6 +6,7 @@ pub mod data;
 pub mod debugging;
 pub mod decision_benchmark;
 pub mod design;
+pub mod formal_algebra;
 pub mod genes;
 pub mod harness;
 pub mod manifest;
@@ -20,15 +21,24 @@ pub mod verification;
 pub mod visual_perception;
 
 pub use catalog::{HarnessCatalog, HarnessCatalogError, replaceable_builtin_harness_kind};
+pub use formal_algebra::{
+    ByzantineQuorumProof, CapabilityLattice, CompositionLawProof, HarnessMathematicalCertificate,
+    LyapunovHandoffProof, SpectralStabilityProof, TierMonotonicityProof, binary_kl,
+    certify_harness_manifest, harness_merkle_root, hypervolume_2d, is_dominated_nd,
+    jensen_shannon_divergence, kl_divergence_discrete, normalized_shannon_entropy,
+    pac_bayes_mcallester_bound, pac_bayes_seeger_bound, pareto_frontier_2d, pareto_frontier_nd,
+    shapley_values, spectral_radius_nonnegative, verify_composition_laws, verify_galois_adjunction,
+    verify_handoff_contraction, verify_handoff_graph_stability, verify_tier_monotonicity,
+};
 pub use recursive_engine::{
     ComposeSynthesis, HarnessCandidate, ProbeOutcome, ProposalKind, RecursionMode,
     RecursiveHarnessRunner, default_baseline_harness_tree,
 };
 pub use tier_orchestrator::{
-    ConstitutionalPermitGene, DomainGeneRouter, GenomicAdaptationEngine, GenomicEvaluationResult,
-    HarnessTier, HarnessTierOrchestrator, MetaCoordinationGene, MetaEvolutionGene, MetaSwarmGene,
-    SubstrateTelemetryGene, SystemMemoryConstitutionalGene, TierInventoryReport,
-    WholeAgentChromosome,
+    ConstitutionalPermitGene, DomainClassification, DomainGeneRouter, GenomicAdaptationEngine,
+    GenomicEvaluationResult, HarnessTier, HarnessTierOrchestrator, MetaCoordinationGene,
+    MetaEvolutionGene, MetaSwarmGene, SubstrateTelemetryGene, SystemMemoryConstitutionalGene,
+    TierInventoryReport, WholeAgentChromosome,
 };
 pub use visual_perception::{
     ColorRgb, LayoutBox, PerceptualHash, ViewportProfile, VisualPerceptionError,

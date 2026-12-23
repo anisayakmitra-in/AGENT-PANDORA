@@ -593,24 +593,27 @@ pub fn calculate_penalty(matrix: &QrMatrix) -> u32 {
         }
     }
 
-    let pat1 = [
+    const PAT1: [bool; 11] = [
         false, false, false, false, true, false, true, true, true, false, true,
     ];
-    let pat2 = [
+    const PAT2: [bool; 11] = [
         true, false, true, true, true, false, true, false, false, false, false,
     ];
     for r in 0..s {
+        let row = &matrix.modules[r];
         for c in 0..=(s.saturating_sub(11)) {
-            let sub: Vec<bool> = (0..11).map(|i| matrix.modules[r][c + i]).collect();
-            if sub == pat1 || sub == pat2 {
+            let sub = &row[c..c + 11];
+            if sub == PAT1 || sub == PAT2 {
                 penalty += 40;
             }
         }
     }
     for c in 0..s {
         for r in 0..=(s.saturating_sub(11)) {
-            let sub: Vec<bool> = (0..11).map(|i| matrix.modules[r + i][c]).collect();
-            if sub == pat1 || sub == pat2 {
+            let matches_pat1 = (0..11).all(|i| matrix.modules[r + i][c] == PAT1[i]);
+            let matches_pat2 =
+                !matches_pat1 && (0..11).all(|i| matrix.modules[r + i][c] == PAT2[i]);
+            if matches_pat1 || matches_pat2 {
                 penalty += 40;
             }
         }

@@ -2144,14 +2144,15 @@ impl SinglePassLogitEngine {
             ));
         }
 
-        // Scale by temperature
-        let scaled: Vec<f64> = logits.iter().map(|&z| z / temperature).collect();
-
-        // Numerically stable max extraction
-        let max_logit = scaled
-            .iter()
-            .copied()
-            .fold(f64::NEG_INFINITY, |a, b| if a > b { a } else { b });
+        let mut out: Vec<f64> = Vec::with_capacity(logits.len());
+        let mut max_logit = f64::NEG_INFINITY;
+        for &z in logits {
+            let s = z / temperature;
+            if s > max_logit {
+                max_logit = s;
+            }
+            out.push(s);
+        }
 
         if max_logit.is_nan() {
             return Err(DecisionError::CalculationError(
@@ -2159,8 +2160,12 @@ impl SinglePassLogitEngine {
             ));
         }
 
-        let exps: Vec<f64> = scaled.iter().map(|&z| (z - max_logit).exp()).collect();
-        let sum_exp: f64 = exps.iter().sum();
+        let mut sum_exp = 0.0f64;
+        for v in &mut out {
+            let e = (*v - max_logit).exp();
+            *v = e;
+            sum_exp += e;
+        }
 
         if sum_exp <= 0.0 || sum_exp.is_nan() {
             return Err(DecisionError::CalculationError(
@@ -2168,7 +2173,11 @@ impl SinglePassLogitEngine {
             ));
         }
 
-        Ok(exps.iter().map(|&e| e / sum_exp).collect())
+        for v in &mut out {
+            *v /= sum_exp;
+        }
+
+        Ok(out)
     }
 
     /// Evaluates candidate choices given raw logits using calibrated softmax.

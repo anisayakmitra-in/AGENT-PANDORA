@@ -500,7 +500,28 @@ pub struct RuntimeConfig {
 
 impl RuntimeConfig {
     pub fn load(overrides: ConfigOverrides) -> Result<Self, ConfigError> {
-        let environment = std::env::vars().collect::<BTreeMap<_, _>>();
+        const ENV_KEYS: &[&str] = &[
+            "PANDORA_CONFIG",
+            "PANDORA_PROVIDER_URL",
+            "PANDORA_MODEL",
+            "PANDORA_PROVIDER_MODEL",
+            "PANDORA_PROVIDER",
+            "GROQ_API_KEY",
+            "OPENROUTER_API_KEY",
+            "ANTHROPIC_API_KEY",
+            "OPENAI_API_KEY",
+            "DEEPSEEK_API_KEY",
+            "OLLAMA_API_KEY",
+            "PANDORA_DATA_DIR",
+            "PANDORA_WORKSPACE",
+            "PANDORA_HOOKS",
+        ];
+        let mut environment = BTreeMap::new();
+        for key in ENV_KEYS {
+            if let Ok(value) = std::env::var(key) {
+                environment.insert((*key).to_owned(), value);
+            }
+        }
         let config_path = overrides
             .config_path
             .clone()
@@ -524,11 +545,11 @@ impl RuntimeConfig {
         default_data_dir: PathBuf,
         default_workspace_dir: PathBuf,
     ) -> Result<Self, ConfigError> {
-        let file = if config_path.exists() {
-            let bytes = fs::read(config_path)?;
-            serde_json::from_slice::<FileConfig>(&bytes).map_err(|_| ConfigError::InvalidFile)?
-        } else {
-            FileConfig::default()
+        let file = match fs::read(config_path) {
+            Ok(bytes) => serde_json::from_slice::<FileConfig>(&bytes)
+                .map_err(|_| ConfigError::InvalidFile)?,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => FileConfig::default(),
+            Err(err) => return Err(err.into()),
         };
         if file
             .format_version

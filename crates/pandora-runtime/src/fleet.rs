@@ -663,12 +663,13 @@ impl FleetEngine {
         if initial_version > FLEET_SCHEMA_VERSION {
             return Err(FleetError::UnsupportedSchemaVersion);
         }
-        let journal_mode =
-            connection.query_row("PRAGMA journal_mode", [], |row| row.get::<_, String>(0))?;
-        if !journal_mode.eq_ignore_ascii_case("wal") {
-            connection.execute_batch("PRAGMA journal_mode = WAL;")?;
-        }
-        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        crate::configure_sqlite_wal_full(&connection, Duration::from_secs(5), false)?;
+        let behavior = if initial_version == FLEET_SCHEMA_VERSION {
+            TransactionBehavior::Deferred
+        } else {
+            TransactionBehavior::Immediate
+        };
+        let transaction = connection.transaction_with_behavior(behavior)?;
         let version = read_schema_version(&transaction)?;
         if version > FLEET_SCHEMA_VERSION {
             return Err(FleetError::UnsupportedSchemaVersion);
@@ -744,17 +745,29 @@ impl FleetEngine {
     }
 
     pub fn dispatch_node(&self, capability: &str) -> Result<FleetNode, FleetError> {
-        let supervisors = self.list_supervisors()?;
-        let node = self.list_nodes()?.into_iter().find(|node| {
-            let supervisor_allows_work = supervisors
-                .iter()
-                .find(|supervisor| supervisor.node_id() == node.id())
-                .is_none_or(|supervisor| supervisor.state() == FleetSupervisorState::Running);
-            node.state == FleetNodeState::Ready
-                && node.supports(capability)
-                && supervisor_allows_work
-        });
-        node.ok_or(FleetError::NodeNotFound)
+        let connection = self.lock()?;
+        let mut statement = connection.prepare_cached(
+            "SELECT n.id, n.implementation_version, n.worker_class, n.capabilities_json,
+                    n.state, n.registered_at
+             FROM fleet_nodes n
+             LEFT JOIN fleet_supervisors s ON s.node_id = n.id
+             WHERE n.state = ?1 AND (s.node_id IS NULL OR s.state = ?2)
+             ORDER BY n.id ASC",
+        )?;
+        let rows = statement.query_map(
+            params![
+                FleetNodeState::Ready.as_str(),
+                FleetSupervisorState::Running.as_str(),
+            ],
+            decode_node,
+        )?;
+        for row in rows {
+            let node = row.map_err(FleetError::Database)?;
+            if node.supports(capability) {
+                return Ok(node);
+            }
+        }
+        Err(FleetError::NodeNotFound)
     }
 
     pub fn list_supervisors(&self) -> Result<Vec<FleetSupervisor>, FleetError> {
@@ -766,6 +779,20 @@ impl FleetEngine {
         let rows = statement.query_map([], decode_supervisor)?;
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(FleetError::Database)
+    }
+
+    pub fn count_supervisors(&self) -> Result<usize, FleetError> {
+        let connection = self.lock()?;
+        let count: i64 = connection
+            .prepare_cached("SELECT COUNT(*) FROM fleet_supervisors")?
+            .query_row([], |row| row.get(0))?;
+        Ok(count.max(0) as usize)
+    }
+
+    pub fn checkpoint_and_optimize(&self) -> Result<(), FleetError> {
+        let connection = self.lock()?;
+        connection.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA optimize;")?;
+        Ok(())
     }
 
     pub fn acquire_quiescence(
@@ -942,14 +969,54 @@ impl FleetEngine {
         if stale_after == 0 {
             return Err(FleetError::InvalidSupervisorStaleness);
         }
-        self.list_supervisors()?
-            .into_iter()
-            .filter(|supervisor| {
-                supervisor.state == FleetSupervisorState::Running
-                    && now.saturating_sub(supervisor.updated_at) > stale_after
-            })
-            .map(|supervisor| self.reconcile_supervisor(&supervisor.node_id, now, stale_after))
-            .collect()
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let stale: Vec<FleetSupervisor> = {
+            let mut statement = transaction.prepare_cached(
+                "SELECT node_id, state, generation, process_id, reason, updated_at
+                 FROM fleet_supervisors
+                 WHERE state = ?1
+                 ORDER BY node_id ASC",
+            )?;
+            let rows = statement.query_map(
+                params![FleetSupervisorState::Running.as_str()],
+                decode_supervisor,
+            )?;
+            let mut out = Vec::new();
+            for row in rows {
+                let supervisor = row?;
+                if now.saturating_sub(supervisor.updated_at) > stale_after {
+                    out.push(supervisor);
+                }
+            }
+            out
+        };
+        let mut reaped = Vec::with_capacity(stale.len());
+        if !stale.is_empty() {
+            let now_i64 = to_i64(now)?;
+            let mut expire_leases = transaction.prepare_cached(
+                "UPDATE fleet_leases SET state = ?1
+                 WHERE node_id = ?2 AND state = ?3 AND expires_at <= ?4",
+            )?;
+            for current in stale {
+                expire_leases.execute(params![
+                    FleetLeaseState::Expired.as_str(),
+                    current.node_id,
+                    FleetLeaseState::Active.as_str(),
+                    now_i64,
+                ])?;
+                let supervisor = FleetSupervisor {
+                    state: FleetSupervisorState::Recovering,
+                    reason: Some("heartbeat_expired".to_owned()),
+                    updated_at: now,
+                    ..current
+                };
+                save_supervisor(&transaction, &supervisor)?;
+                reaped.push(supervisor);
+            }
+        }
+        transaction.commit()?;
+        Ok(reaped)
     }
 
     pub fn restart_supervisor_for_process(
@@ -1549,7 +1616,7 @@ impl FleetEngine {
 
     fn assert_fence_at(&self, fence: &FleetLeaseFence, now: u64) -> Result<(), FleetError> {
         let mut connection = self.lock()?;
-        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
         validate_fence(&transaction, fence, now)?;
         transaction.commit()?;
         Ok(())
@@ -1982,7 +2049,7 @@ impl FleetEngine {
     /// Validate a guard's own row and its bound fence, without mutating either.
     pub fn assert_fence_operation(&self, guard: &FenceOperationGuard) -> Result<(), FleetError> {
         let mut connection = self.lock()?;
-        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
         let now = self.trusted_now()?;
         let row = self.matching_operation(&transaction, guard, now)?;
         let Some(row) = row else {

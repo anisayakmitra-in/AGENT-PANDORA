@@ -283,12 +283,9 @@ impl MemorySynthesisScheduleStore {
         }
         let connection = Connection::open(path)?;
         set_private_permissions(path)?;
-        connection.busy_timeout(Duration::from_secs(5))?;
+        crate::configure_sqlite_wal(&connection, Duration::from_secs(5), false)?;
         connection.execute_batch(
-            "PRAGMA journal_mode = WAL;
-             PRAGMA synchronous = NORMAL;
-             PRAGMA temp_store = MEMORY;
-             CREATE TABLE IF NOT EXISTS memory_synthesis_schedules (
+            "CREATE TABLE IF NOT EXISTS memory_synthesis_schedules (
                  id TEXT NOT NULL, principal_id TEXT NOT NULL, tenant_id TEXT NOT NULL,
                  workspace_id TEXT NOT NULL, session_id TEXT NOT NULL, name TEXT NOT NULL, provider TEXT NOT NULL,
                  memory_id TEXT NOT NULL, kind TEXT NOT NULL, summary TEXT NOT NULL,

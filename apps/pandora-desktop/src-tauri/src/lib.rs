@@ -232,7 +232,7 @@ struct PersistedStudioState {
 }
 
 fn persist_studio_state(state: &DesktopState) {
-    let Ok(root) = state.workspace_root.lock() else {
+    let Ok(root) = state.workspace_root.lock().map(|g| g.clone()) else {
         return;
     };
     let dir = root.join(".pandora");
@@ -274,7 +274,7 @@ fn persist_studio_state(state: &DesktopState) {
         provider_model_id: provider.model_id,
         provider_base_url: provider.base_url,
     };
-    if let Ok(json) = serde_json::to_string_pretty(&payload) {
+    if let Ok(json) = serde_json::to_string(&payload) {
         let _ = fs::write(dir.join("studio_state.json"), json);
     }
 }
@@ -505,7 +505,11 @@ fn read_file_in(state: &DesktopState, rel_path: &str) -> Result<String, String> 
     if !target.is_file() {
         return Err("target is not a file".to_string());
     }
-    let bytes = fs::read(&target).map_err(|e| format!("failed to read file: {e}"))?;
+    let file = fs::File::open(&target).map_err(|e| format!("failed to read file: {e}"))?;
+    let mut bytes = Vec::new();
+    file.take((MAX_FILE_READ_BYTES + 1) as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("failed to read file: {e}"))?;
     let bounded = if bytes.len() > MAX_FILE_READ_BYTES {
         &bytes[..MAX_FILE_READ_BYTES]
     } else {
@@ -1180,7 +1184,14 @@ pub fn handle_loopback_http_with_auth(
             Ok(payload) => json_res(execute_factory_task_sync(state, &payload.task_kind), 400),
             Err(e) => json_err(400, format!("invalid factory payload: {e}")),
         },
-        ("GET", "/api/provider") => json_res(snapshot_state(state).map(|st| st.provider), 500),
+        ("GET", "/api/provider") => json_res(
+            state
+                .provider
+                .lock()
+                .map(|p| p.clone())
+                .map_err(|_| "provider lock poisoned".to_string()),
+            500,
+        ),
         ("POST", "/api/provider") => match serde_json::from_str::<HttpProviderPayload>(body) {
             Ok(p) => json_res(
                 configure_provider_on(state, p.protocol, p.model_id, p.base_url, p.api_key),
@@ -1255,6 +1266,8 @@ fn start_loopback_bridge(state: Arc<DesktopState>) {
             return;
         };
         for stream in listener.incoming().flatten() {
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+            let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(10)));
             let st = Arc::clone(&state);
             std::thread::spawn(move || serve_loopback_connection(stream, &st));
         }

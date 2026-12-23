@@ -748,6 +748,7 @@ impl SubagentStore {
                  FROM subagents s
                  JOIN jobs j ON j.id = s.job_id
                  WHERE s.principal_id = ?1 AND s.tenant_id = ?2 AND s.workspace_id = ?3
+                   AND j.principal_id = ?1 AND j.tenant_id = ?2 AND j.workspace_id = ?3
                    AND s.status = 'queued' AND j.status = 'queued' AND j.job_kind = 'subagent'
                  ORDER BY j.submission_sequence ASC LIMIT 1",
                 params![
@@ -821,7 +822,27 @@ impl SubagentStore {
         id: &SubagentId,
         scope: &SubagentScope,
     ) -> Result<bool, SubagentStoreError> {
-        Ok(self.inspect(id, scope)?.cancel_requested_at.is_some())
+        let connection = self.lock()?;
+        let mut statement = connection.prepare_cached(
+            "SELECT cancel_requested_at IS NOT NULL
+             FROM subagents
+             WHERE subagent_id = ?1
+               AND principal_id = ?2
+               AND tenant_id = ?3
+               AND workspace_id = ?4",
+        )?;
+        statement
+            .query_row(
+                params![
+                    id.as_str(),
+                    scope.principal_id().as_str(),
+                    scope.tenant_id().as_str(),
+                    scope.workspace_id().as_str(),
+                ],
+                |row| row.get::<_, bool>(0),
+            )
+            .optional()?
+            .ok_or(SubagentStoreError::SubagentNotFound)
     }
 
     pub fn request_cancel(

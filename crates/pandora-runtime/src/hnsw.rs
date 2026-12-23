@@ -210,15 +210,21 @@ impl From<TropicalVector> for HnswVector {
 /// For `Tropical` vectors, computes zero-multiplication max-plus distance with automatic
 /// fallback for mixed `F32` / `Quantized` pairs. Bounded and clamped to `[0.0, 2.0]`.
 pub fn cosine_distance(a: &HnswVector, b: &HnswVector) -> f32 {
-    if a == b {
+    if std::ptr::eq(a, b) {
         return 0.0;
     }
     match (a, b) {
         (HnswVector::F32(va), HnswVector::F32(vb)) => {
+            if va[0] == vb[0] && va == vb {
+                return 0.0;
+            }
             let dot = simd_dot_product_128(va, vb);
             (1.0 - dot).clamp(0.0, 2.0)
         }
         (HnswVector::Quantized(qa), HnswVector::Quantized(qb)) => {
+            if qa.scale == qb.scale && qa.data[0] == qb.data[0] && qa == qb {
+                return 0.0;
+            }
             if qa.scale < 1e-9 || qb.scale < 1e-9 {
                 return 1.0;
             }
@@ -253,7 +259,7 @@ pub fn cosine_distance(a: &HnswVector, b: &HnswVector) -> f32 {
 /// Computes tropical max-plus distance between two `HnswVector` instances, converting legacy
 /// `F32` and `Quantized` representations to `TropicalVector` via fallback when needed.
 pub fn tropical_distance(a: &HnswVector, b: &HnswVector) -> f32 {
-    if a == b {
+    if std::ptr::eq(a, b) {
         return 0.0;
     }
     a.to_tropical().distance(&b.to_tropical())
@@ -401,6 +407,42 @@ impl PartialOrd for MaxCandidate {
 pub struct CandidateItem {
     pub node_id: usize,
     pub distance: f32,
+}
+
+/// Hybrid visited tracker using a compact bitset for graphs up to 8192 nodes
+/// (zero SipHash overhead) and a pre-sized HashSet for larger graphs.
+enum VisitedSet {
+    Bitset(Vec<u64>),
+    Hash(HashSet<usize>),
+}
+
+impl VisitedSet {
+    #[inline]
+    fn new(node_count: usize, ef: usize) -> Self {
+        if node_count <= 8192 {
+            let words = node_count.div_ceil(64);
+            Self::Bitset(vec![0u64; words])
+        } else {
+            Self::Hash(HashSet::with_capacity(ef.saturating_mul(4).max(32)))
+        }
+    }
+
+    #[inline]
+    fn insert(&mut self, id: usize) -> bool {
+        match self {
+            Self::Bitset(words) => {
+                let word = id >> 6;
+                let mask = 1u64 << (id & 63);
+                if (words[word] & mask) != 0 {
+                    false
+                } else {
+                    words[word] |= mask;
+                    true
+                }
+            }
+            Self::Hash(set) => set.insert(id),
+        }
+    }
 }
 
 /// Multi-layer Hierarchical Navigable Small World (HNSW) graph index.
@@ -652,9 +694,10 @@ impl HnswIndex {
         ef: usize,
         level: usize,
     ) -> Vec<CandidateItem> {
-        let mut visited = HashSet::new();
-        let mut candidates = BinaryHeap::new();
-        let mut results = BinaryHeap::new();
+        let mut visited = VisitedSet::new(self.nodes.len(), ef);
+        let mut candidates = BinaryHeap::with_capacity(ef + 1);
+        let mut results = BinaryHeap::with_capacity(ef + 1);
+        let has_tombstones = !self.tombstones.is_empty();
 
         for &ep in enter_points {
             if ep < self.nodes.len() && visited.insert(ep) {
@@ -663,7 +706,7 @@ impl HnswIndex {
                     node_id: ep,
                     distance: d,
                 });
-                if !self.tombstones.contains(&ep) {
+                if !(has_tombstones && self.tombstones.contains(&ep)) {
                     results.push(MaxCandidate {
                         node_id: ep,
                         distance: d,
@@ -704,7 +747,7 @@ impl HnswIndex {
                             node_id: neighbor,
                             distance: d,
                         });
-                        if !self.tombstones.contains(&neighbor) {
+                        if !(has_tombstones && self.tombstones.contains(&neighbor)) {
                             results.push(MaxCandidate {
                                 node_id: neighbor,
                                 distance: d,
@@ -718,25 +761,21 @@ impl HnswIndex {
             }
         }
 
-        let mut out: Vec<CandidateItem> = results
+        results
+            .into_sorted_vec()
             .into_iter()
             .map(|item| CandidateItem {
                 node_id: item.node_id,
                 distance: item.distance,
             })
-            .collect();
-        out.sort_by(|a, b| {
-            a.distance
-                .partial_cmp(&b.distance)
-                .unwrap_or(Ordering::Equal)
-        });
-        out
+            .collect()
     }
 
     /// Dynamic Neighbor Selection Heuristic (`SELECT-NEIGHBORS-HEURISTIC`).
     ///
     /// Applies triangular diversity pruning: candidate $e$ is accepted only if
     /// $\forall r \in R: \text{dist}(\text{base}, e) < \text{dist}(e, r)$.
+    #[allow(dead_code)]
     fn select_neighbors_heuristic(
         &self,
         base_id: usize,
@@ -745,17 +784,45 @@ impl HnswIndex {
         _level: usize,
         keep_pruned: bool,
     ) -> Vec<usize> {
-        let mut sorted = candidates.to_vec();
-        sorted.sort_by(|a, b| {
+        self.select_neighbors_heuristic_owned(base_id, candidates.to_vec(), m_max, keep_pruned)
+    }
+
+    fn select_neighbors_heuristic_owned(
+        &self,
+        base_id: usize,
+        mut candidates: Vec<CandidateItem>,
+        m_max: usize,
+        keep_pruned: bool,
+    ) -> Vec<usize> {
+        self.select_neighbors_heuristic_inplace(base_id, &mut candidates, m_max, keep_pruned)
+    }
+
+    fn select_neighbors_heuristic_inplace(
+        &self,
+        base_id: usize,
+        candidates: &mut [CandidateItem],
+        m_max: usize,
+        keep_pruned: bool,
+    ) -> Vec<usize> {
+        candidates.sort_unstable_by(|a, b| {
             a.distance
                 .partial_cmp(&b.distance)
                 .unwrap_or(Ordering::Equal)
         });
+        self.select_neighbors_heuristic_sorted(base_id, candidates, m_max, keep_pruned)
+    }
 
+    fn select_neighbors_heuristic_sorted(
+        &self,
+        base_id: usize,
+        sorted: &[CandidateItem],
+        m_max: usize,
+        keep_pruned: bool,
+    ) -> Vec<usize> {
         let mut selected: Vec<usize> = Vec::with_capacity(m_max);
         let mut discarded: Vec<usize> = Vec::new();
 
-        for cand in sorted {
+        for &cand in sorted {
             if cand.node_id == base_id || selected.contains(&cand.node_id) {
                 continue;
             }
@@ -847,6 +914,8 @@ impl HnswIndex {
         // Phase 2: Connect into layers min(max_l, l_q) down to 0
         let target_top = std::cmp::min(max_l, l_q);
         let mut ep = vec![curr];
+        let mut cand_items_buf: Vec<CandidateItem> = Vec::with_capacity(self.config.m_max_0 + 1);
+        let has_tombstones = !self.tombstones.is_empty();
 
         for l in (0..=target_top).rev() {
             let m_l = if l == 0 {
@@ -856,32 +925,41 @@ impl HnswIndex {
             };
             let candidates = self.search_layer(&vector, &ep, self.config.ef_construction, l);
             let selected_neighbors =
-                self.select_neighbors_heuristic(q_id, &candidates, m_l, l, true);
+                self.select_neighbors_heuristic_sorted(q_id, &candidates, m_l, true);
+            let num_sel = selected_neighbors.len();
+            self.nodes[q_id].neighbors[l] = selected_neighbors;
 
-            self.nodes[q_id].neighbors[l] = selected_neighbors.clone();
-
-            for &n in &selected_neighbors {
+            for sel_idx in 0..num_sel {
+                let n = self.nodes[q_id].neighbors[l][sel_idx];
                 if !self.nodes[n].neighbors[l].contains(&q_id) {
                     self.nodes[n].neighbors[l].push(q_id);
                 }
 
                 if self.nodes[n].neighbors[l].len() > m_l {
-                    let cand_items: Vec<CandidateItem> = self.nodes[n].neighbors[l]
-                        .iter()
-                        .filter(|&&x| !self.tombstones.contains(&x))
-                        .map(|&x| CandidateItem {
-                            node_id: x,
-                            distance: self.distance_between_nodes(n, x),
-                        })
-                        .collect();
+                    cand_items_buf.clear();
+                    for &x in &self.nodes[n].neighbors[l] {
+                        if !(has_tombstones && self.tombstones.contains(&x)) {
+                            cand_items_buf.push(CandidateItem {
+                                node_id: x,
+                                distance: self.distance_between_nodes(n, x),
+                            });
+                        }
+                    }
+                    cand_items_buf.sort_by(|a, b| {
+                        a.distance
+                            .partial_cmp(&b.distance)
+                            .unwrap_or(Ordering::Equal)
+                    });
                     self.nodes[n].neighbors[l] =
-                        self.select_neighbors_heuristic(n, &cand_items, m_l, l, true);
+                        self.select_neighbors_heuristic_sorted(n, &cand_items_buf, m_l, true);
                 }
             }
 
-            ep = candidates.into_iter().map(|c| c.node_id).collect();
-            if ep.is_empty() {
-                ep = vec![curr];
+            ep.clear();
+            if candidates.is_empty() {
+                ep.push(curr);
+            } else {
+                ep.extend(candidates.iter().map(|c| c.node_id));
             }
         }
 
@@ -1028,6 +1106,14 @@ impl HnswIndex {
         let mut edges_repaired = 0usize;
         let mut nodes_reconnected = 0usize;
 
+        let mut cand_buf: Vec<usize> = Vec::new();
+        let mut cand_items: Vec<CandidateItem> = Vec::new();
+        let mut nb_cands: Vec<CandidateItem> = Vec::new();
+        let mut added_buf: Vec<usize> = Vec::new();
+        let mut existing_buf: Vec<usize> = Vec::new();
+        let mut seen: Vec<u32> = vec![0u32; self.nodes.len()];
+        let mut seen_gen: u32 = 0;
+
         // 4. Repair nodes that lost tombstoned neighbors via 2-hop / beam neighborhood healing
         for (node_id, l) in nodes_needing_repair {
             let m_l = if l == 0 {
@@ -1039,20 +1125,32 @@ impl HnswIndex {
                 continue;
             }
 
-            let mut candidate_ids: HashSet<usize> =
-                self.nodes[node_id].neighbors[l].iter().copied().collect();
-            let existing = self.nodes[node_id].neighbors[l].clone();
-            for &nb in &existing {
+            seen_gen = seen_gen.wrapping_add(1);
+            if seen_gen == 0 {
+                seen.fill(0);
+                seen_gen = 1;
+            }
+            existing_buf.clear();
+            existing_buf.extend_from_slice(&self.nodes[node_id].neighbors[l]);
+            cand_buf.clear();
+            for &nb in &existing_buf {
+                if seen[nb] != seen_gen {
+                    seen[nb] = seen_gen;
+                    cand_buf.push(nb);
+                }
+            }
+            for &nb in &existing_buf {
                 if let Some(two_hop) = self.nodes.get(nb).and_then(|n| n.neighbors.get(l)) {
                     for &cand in two_hop {
-                        if cand != node_id {
-                            candidate_ids.insert(cand);
+                        if cand != node_id && seen[cand] != seen_gen {
+                            seen[cand] = seen_gen;
+                            cand_buf.push(cand);
                         }
                     }
                 }
             }
 
-            if self.nodes[node_id].neighbors[l].is_empty() && self.nodes.len() > 1 {
+            if existing_buf.is_empty() && self.nodes.len() > 1 {
                 let mut curr = new_ep;
                 if self.max_level > l {
                     for upper in ((l + 1)..=self.max_level).rev() {
@@ -1066,44 +1164,52 @@ impl HnswIndex {
                     l,
                 );
                 for item in beam {
-                    if item.node_id != node_id {
-                        candidate_ids.insert(item.node_id);
+                    if item.node_id != node_id && seen[item.node_id] != seen_gen {
+                        seen[item.node_id] = seen_gen;
+                        cand_buf.push(item.node_id);
                     }
                 }
             }
 
-            if candidate_ids.len() > existing.len() {
-                let cand_items: Vec<CandidateItem> = candidate_ids
-                    .into_iter()
-                    .map(|cid| CandidateItem {
+            if cand_buf.len() > existing_buf.len() {
+                cand_items.clear();
+                cand_items.reserve(cand_buf.len().saturating_sub(cand_items.capacity()));
+                for &cid in &cand_buf {
+                    cand_items.push(CandidateItem {
                         node_id: cid,
                         distance: self.distance_between_nodes(node_id, cid),
-                    })
-                    .collect();
-                let selected = self.select_neighbors_heuristic(node_id, &cand_items, m_l, l, true);
-                let added: Vec<usize> = selected
-                    .iter()
-                    .copied()
-                    .filter(|nb| !existing.contains(nb))
-                    .collect();
-                edges_repaired += added.len();
+                    });
+                }
+                let selected =
+                    self.select_neighbors_heuristic_inplace(node_id, &mut cand_items, m_l, true);
+                added_buf.clear();
+                for &nb in &selected {
+                    if !existing_buf.contains(&nb) {
+                        added_buf.push(nb);
+                    }
+                }
+                edges_repaired += added_buf.len();
                 self.nodes[node_id].neighbors[l] = selected;
 
-                for nb in added {
+                for &nb in &added_buf {
                     if l < self.nodes[nb].neighbors.len()
                         && !self.nodes[nb].neighbors[l].contains(&node_id)
                     {
                         self.nodes[nb].neighbors[l].push(node_id);
                         if self.nodes[nb].neighbors[l].len() > m_l {
-                            let nb_cands: Vec<CandidateItem> = self.nodes[nb].neighbors[l]
-                                .iter()
-                                .map(|&x| CandidateItem {
+                            nb_cands.clear();
+                            for &x in &self.nodes[nb].neighbors[l] {
+                                nb_cands.push(CandidateItem {
                                     node_id: x,
                                     distance: self.distance_between_nodes(nb, x),
-                                })
-                                .collect();
-                            self.nodes[nb].neighbors[l] =
-                                self.select_neighbors_heuristic(nb, &nb_cands, m_l, l, true);
+                                });
+                            }
+                            self.nodes[nb].neighbors[l] = self.select_neighbors_heuristic_inplace(
+                                nb,
+                                &mut nb_cands,
+                                m_l,
+                                true,
+                            );
                         }
                     }
                 }
@@ -1121,7 +1227,7 @@ impl HnswIndex {
                     })
                     .collect();
                 let selected =
-                    self.select_neighbors_heuristic(new_ep, &cands, self.config.m_max_0, 0, true);
+                    self.select_neighbors_heuristic_owned(new_ep, cands, self.config.m_max_0, true);
                 edges_repaired += selected.len();
                 self.nodes[new_ep].neighbors[0] = selected.clone();
                 for nb in selected {
@@ -1135,11 +1241,10 @@ impl HnswIndex {
                                     distance: self.distance_between_nodes(nb, x),
                                 })
                                 .collect();
-                            self.nodes[nb].neighbors[0] = self.select_neighbors_heuristic(
+                            self.nodes[nb].neighbors[0] = self.select_neighbors_heuristic_owned(
                                 nb,
-                                &nb_cands,
+                                nb_cands,
                                 self.config.m_max_0,
-                                0,
                                 true,
                             );
                         }
@@ -1181,48 +1286,68 @@ impl HnswIndex {
                         self.config.m
                     };
                     let beam = self.search_layer(&u_vec, &ep_vec, self.config.ef_construction, l);
-                    let mut cand_map: HashSet<usize> =
-                        self.nodes[u].neighbors[l].iter().copied().collect();
-                    for item in &beam {
-                        if item.node_id != u {
-                            cand_map.insert(item.node_id);
+                    seen_gen = seen_gen.wrapping_add(1);
+                    if seen_gen == 0 {
+                        seen.fill(0);
+                        seen_gen = 1;
+                    }
+                    cand_buf.clear();
+                    for &nb in &self.nodes[u].neighbors[l] {
+                        if seen[nb] != seen_gen {
+                            seen[nb] = seen_gen;
+                            cand_buf.push(nb);
                         }
                     }
-                    let cand_items: Vec<CandidateItem> = cand_map
-                        .into_iter()
-                        .map(|cid| CandidateItem {
+                    for item in &beam {
+                        if item.node_id != u && seen[item.node_id] != seen_gen {
+                            seen[item.node_id] = seen_gen;
+                            cand_buf.push(item.node_id);
+                        }
+                    }
+                    cand_items.clear();
+                    cand_items.reserve(cand_buf.len().saturating_sub(cand_items.capacity()));
+                    for &cid in &cand_buf {
+                        cand_items.push(CandidateItem {
                             node_id: cid,
                             distance: self.distance_between_nodes(u, cid),
-                        })
-                        .collect();
-                    let selected = self.select_neighbors_heuristic(u, &cand_items, m_l, l, true);
-                    let added: Vec<usize> = selected
-                        .iter()
-                        .copied()
-                        .filter(|nb| !self.nodes[u].neighbors[l].contains(nb))
-                        .collect();
-                    edges_repaired += added.len();
+                        });
+                    }
+                    let selected =
+                        self.select_neighbors_heuristic_inplace(u, &mut cand_items, m_l, true);
+                    added_buf.clear();
+                    for &nb in &selected {
+                        if !self.nodes[u].neighbors[l].contains(&nb) {
+                            added_buf.push(nb);
+                        }
+                    }
+                    edges_repaired += added_buf.len();
                     self.nodes[u].neighbors[l] = selected;
-                    for nb in added {
+                    for &nb in &added_buf {
                         if l < self.nodes[nb].neighbors.len()
                             && !self.nodes[nb].neighbors[l].contains(&u)
                         {
                             self.nodes[nb].neighbors[l].push(u);
                             if self.nodes[nb].neighbors[l].len() > m_l {
-                                let nb_cands: Vec<CandidateItem> = self.nodes[nb].neighbors[l]
-                                    .iter()
-                                    .map(|&x| CandidateItem {
+                                nb_cands.clear();
+                                for &x in &self.nodes[nb].neighbors[l] {
+                                    nb_cands.push(CandidateItem {
                                         node_id: x,
                                         distance: self.distance_between_nodes(nb, x),
-                                    })
-                                    .collect();
-                                self.nodes[nb].neighbors[l] =
-                                    self.select_neighbors_heuristic(nb, &nb_cands, m_l, l, true);
+                                    });
+                                }
+                                self.nodes[nb].neighbors[l] = self
+                                    .select_neighbors_heuristic_inplace(
+                                        nb,
+                                        &mut nb_cands,
+                                        m_l,
+                                        true,
+                                    );
                             }
                         }
                     }
                     if !beam.is_empty() {
-                        ep_vec = beam.into_iter().map(|c| c.node_id).collect();
+                        ep_vec.clear();
+                        ep_vec.extend(beam.iter().map(|c| c.node_id));
                     }
                 }
                 nodes_reconnected += 1;
@@ -1325,8 +1450,7 @@ impl HnswIndex {
             compacted.compact();
             return compacted.to_pvhn_bytes();
         }
-        let mut buf = Vec::new();
-
+        let mut total_size = PVHN_HEADER_SIZE + PVHN_TRAILER_SIZE;
         let vector_type = if self.nodes.is_empty() {
             HnswVectorType::QuantizedInt8 as u8
         } else {
@@ -1334,11 +1458,27 @@ impl HnswIndex {
             let mut has_q = false;
             let mut has_trop = false;
             for n in &self.nodes {
-                match n.vector {
-                    HnswVector::F32(_) => has_f32 = true,
-                    HnswVector::Quantized(_) => has_q = true,
-                    HnswVector::Tropical(_) => has_trop = true,
+                // Metadata (8 + 4) + vector tag (1) + vector payload
+                let vec_bytes = match n.vector {
+                    HnswVector::F32(_) => {
+                        has_f32 = true;
+                        1 + DENSE_DIMENSION * 4
+                    }
+                    HnswVector::Quantized(_) => {
+                        has_q = true;
+                        1 + 4 + DENSE_DIMENSION
+                    }
+                    HnswVector::Tropical(_) => {
+                        has_trop = true;
+                        1 + DENSE_DIMENSION * 4
+                    }
+                };
+                // Adjacency list: num_layers (4) + per-layer degree (4) and neighbor IDs (4 each)
+                let mut adj_bytes = 4usize;
+                for layer_neighbors in &n.neighbors {
+                    adj_bytes += 4 + layer_neighbors.len() * 4;
                 }
+                total_size += 12 + vec_bytes + adj_bytes;
             }
             let kinds = (has_f32 as u8) + (has_q as u8) + (has_trop as u8);
             if kinds > 1 {
@@ -1351,6 +1491,7 @@ impl HnswIndex {
                 HnswVectorType::QuantizedInt8 as u8
             }
         };
+        let mut buf = Vec::with_capacity(total_size);
 
         // 1. Fixed Header (80 Bytes)
         buf.extend_from_slice(PVHN_MAGIC);

@@ -243,11 +243,16 @@ async fn require_bearer(
             if now.abs_diff(timestamp) > DEVICE_PROOF_WINDOW_SECONDS {
                 return StatusCode::UNAUTHORIZED.into_response();
             }
-            let Some(identity) = identities
-                .authenticate(&candidate, &device_id)
-                .ok()
-                .flatten()
-            else {
+            let identities = identities.clone();
+            let candidate_owned = candidate.clone();
+            let device_id_owned = device_id.clone();
+            let Some(identity) = tokio::task::spawn_blocking(move || {
+                identities.authenticate(&candidate_owned, &device_id_owned)
+            })
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .flatten() else {
                 return StatusCode::UNAUTHORIZED.into_response();
             };
             let proof = DeviceProofRequest::new(
@@ -374,18 +379,24 @@ async fn handle_ws_handshake(
     let authenticated = match &state.authentication {
         AuthenticationConfig::Legacy(token_store) => {
             if let Some(candidate) = token_candidate {
-                let token_matched = token_store.token().matches(candidate);
-                let session_matched = std::fs::read(token_store.path())
-                    .map(|bytes| {
-                        crate::websocket::verify_session_token(
-                            &bytes,
-                            candidate,
-                            now_timestamp().as_unix_seconds(),
-                        )
-                        .is_ok()
-                    })
-                    .unwrap_or(false);
-                token_matched || session_matched
+                if token_store.token().matches(candidate) {
+                    true
+                } else {
+                    let path = token_store.path().to_path_buf();
+                    tokio::task::spawn_blocking(move || std::fs::read(path))
+                        .await
+                        .ok()
+                        .and_then(Result::ok)
+                        .map(|bytes| {
+                            crate::websocket::verify_session_token(
+                                &bytes,
+                                candidate,
+                                now_timestamp().as_unix_seconds(),
+                            )
+                            .is_ok()
+                        })
+                        .unwrap_or(false)
+                }
             } else {
                 false
             }
@@ -409,11 +420,17 @@ async fn handle_ws_handshake(
                         })
                     });
                 if let Some(device_id) = device_id {
-                    identities
-                        .authenticate(candidate, device_id)
-                        .ok()
-                        .flatten()
-                        .is_some()
+                    let identities = identities.clone();
+                    let candidate = candidate.to_owned();
+                    let device_id = device_id.to_owned();
+                    tokio::task::spawn_blocking(move || {
+                        identities.authenticate(&candidate, &device_id)
+                    })
+                    .await
+                    .ok()
+                    .and_then(Result::ok)
+                    .flatten()
+                    .is_some()
                 } else {
                     false
                 }
@@ -461,9 +478,25 @@ async fn handle_rpc(
     let parsed = service_request(&request);
     let response = match parsed {
         Ok(Some(service_request)) if is_mutating_method(&request.method) => {
-            handle_mutating_rpc(&state, &scope, &id, &request, service_request)
+            let state = Arc::clone(&state);
+            let scope = scope.clone();
+            let id_for_task = id.clone();
+            tokio::task::spawn_blocking(move || {
+                handle_mutating_rpc(&state, &scope, &id_for_task, &request, service_request)
+            })
+            .await
+            .unwrap_or_else(|_| JsonRpcResponse::idempotency_error(id, "internal_task_error"))
         }
-        Ok(Some(service_request)) => dispatch_service_request(&state, &scope, id, &service_request),
+        Ok(Some(service_request)) => {
+            let state = Arc::clone(&state);
+            let scope = scope.clone();
+            let id_for_task = id.clone();
+            tokio::task::spawn_blocking(move || {
+                dispatch_service_request(&state, &scope, id_for_task, &service_request)
+            })
+            .await
+            .unwrap_or_else(|_| JsonRpcResponse::idempotency_error(id, "internal_task_error"))
+        }
         Ok(None) => JsonRpcResponse::method_not_found(id),
         Err(()) => JsonRpcResponse::invalid_params(id),
     };

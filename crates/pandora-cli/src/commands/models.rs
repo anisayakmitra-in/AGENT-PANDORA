@@ -114,7 +114,10 @@ pub fn scan_workspace_models(workspace: &Path) -> Vec<DiscoveredModel> {
                 continue;
             }
 
-            if path.is_dir() {
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if file_type.is_dir() {
                 // Check if this directory is a Hugging Face model directory with config.json
                 let config_file = path.join("config.json");
                 if config_file.is_file()
@@ -137,9 +140,19 @@ pub fn scan_workspace_models(workspace: &Path) -> Vec<DiscoveredModel> {
                     continue;
                 }
                 visit_dir(&path, root, depth + 1, results);
-            } else if path.is_file() {
+            } else if file_type.is_file() {
                 let lower = name_str.to_ascii_lowercase();
-                let meta = match path.metadata() {
+                let is_gguf = lower.ends_with(".gguf");
+                let is_safetensors = !is_gguf && lower.ends_with(".safetensors");
+                let is_onnx = !is_gguf && !is_safetensors && lower.ends_with(".onnx");
+                let is_modelfile = !is_gguf
+                    && !is_safetensors
+                    && !is_onnx
+                    && (lower == "modelfile" || lower.ends_with(".modelfile"));
+                if !is_gguf && !is_safetensors && !is_onnx && !is_modelfile {
+                    continue;
+                }
+                let meta = match entry.metadata() {
                     Ok(m) => m,
                     Err(_) => continue,
                 };
@@ -147,7 +160,7 @@ pub fn scan_workspace_models(workspace: &Path) -> Vec<DiscoveredModel> {
                 let size_human = format_bytes(size_bytes);
                 let rel = path.strip_prefix(root).unwrap_or(&path);
 
-                if lower.ends_with(".gguf") {
+                if is_gguf {
                     let is_gguf_magic = fs::File::open(&path)
                         .and_then(|mut f| {
                             use std::io::Read;
@@ -175,7 +188,7 @@ pub fn scan_workspace_models(workspace: &Path) -> Vec<DiscoveredModel> {
                         architecture: arch,
                         details: Some(format!("GGUF file at {}", rel.display())),
                     });
-                } else if lower.ends_with(".safetensors") {
+                } else if is_safetensors {
                     let arch = extract_architecture_hint(&name_str);
                     results.push(DiscoveredModel {
                         name: name_str.to_string(),
@@ -188,7 +201,7 @@ pub fn scan_workspace_models(workspace: &Path) -> Vec<DiscoveredModel> {
                         architecture: arch,
                         details: Some(format!("SafeTensors weights at {}", rel.display())),
                     });
-                } else if lower.ends_with(".onnx") {
+                } else if is_onnx {
                     results.push(DiscoveredModel {
                         name: name_str.to_string(),
                         source: "workspace (onnx)".to_owned(),
@@ -200,7 +213,7 @@ pub fn scan_workspace_models(workspace: &Path) -> Vec<DiscoveredModel> {
                         architecture: extract_architecture_hint(&name_str),
                         details: Some(format!("ONNX runtime model at {}", rel.display())),
                     });
-                } else if lower == "modelfile" || lower.ends_with(".modelfile") {
+                } else {
                     let base_model = fs::read_to_string(&path).ok().and_then(|c| {
                         for line in c.lines() {
                             let trimmed = line.trim();
@@ -230,16 +243,31 @@ pub fn scan_workspace_models(workspace: &Path) -> Vec<DiscoveredModel> {
     discovered
 }
 
+fn local_port_reachable(port: u16) -> bool {
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(80)).is_ok()
+}
+
+fn shared_probe_client() -> Option<&'static reqwest::blocking::Client> {
+    static CLIENT: std::sync::OnceLock<Option<reqwest::blocking::Client>> =
+        std::sync::OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            reqwest::blocking::Client::builder()
+                .timeout(Duration::from_millis(800))
+                .build()
+                .ok()
+        })
+        .as_ref()
+}
+
 pub fn scan_ollama_models() -> Vec<DiscoveredModel> {
     let mut discovered = Vec::new();
 
-    // 1. Try local Ollama daemon API with a short timeout
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_millis(800))
-        .build();
-
-    if let Ok(client) = client
-        && let Ok(res) = client.get("http://localhost:11434/api/tags").send()
+    // 1. Try local Ollama daemon API only if loopback port accepts connections
+    if local_port_reachable(11434)
+        && let Some(client) = shared_probe_client()
+        && let Ok(res) = client.get("http://127.0.0.1:11434/api/tags").send()
         && res.status().is_success()
         && let Ok(body) = res.json::<serde_json::Value>()
         && let Some(models) = body.get("models").and_then(|v| v.as_array())
@@ -352,12 +380,9 @@ pub fn scan_ollama_models() -> Vec<DiscoveredModel> {
 
 pub fn scan_lmstudio_models() -> Vec<DiscoveredModel> {
     let mut discovered = Vec::new();
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_millis(800))
-        .build();
-
-    if let Ok(client) = client
-        && let Ok(res) = client.get("http://localhost:1234/v1/models").send()
+    if local_port_reachable(1234)
+        && let Some(client) = shared_probe_client()
+        && let Ok(res) = client.get("http://127.0.0.1:1234/v1/models").send()
         && res.status().is_success()
         && let Ok(body) = res.json::<serde_json::Value>()
         && let Some(data) = body.get("data").and_then(|v| v.as_array())

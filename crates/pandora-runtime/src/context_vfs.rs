@@ -6,7 +6,7 @@ use crate::semantic_indexer::{TropicalHybridRanker, TropicalProjector, TropicalV
 pub use crate::semantic_memory::{ContextSearchOptions, HybridSearchResult, SearchResultItem};
 use crate::semantic_memory::{
     DenseFeatureHasher, HybridRrfRanker, QuantizedVector, SparseBm25Index,
-    extract_term_frequencies, generate_snippet,
+    extract_term_frequencies, extract_term_frequencies_from_tokens, generate_snippet, tokenize,
 };
 use atomic_write_file::AtomicWriteFile;
 use pandora_types::{
@@ -145,6 +145,12 @@ pub type TropicalDifferentialIndex = (
     Vec<(usize, QuantizedVector)>,
 );
 
+type DifferentialIndexBuild = (
+    SparseBm25Index,
+    Option<Vec<(usize, TropicalVector)>>,
+    Vec<(usize, QuantizedVector)>,
+);
+
 /// Incremental diff cache entry representing an indexed buffer in ContextVfs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CachedBufferEntry {
@@ -199,6 +205,8 @@ pub struct ContextVfs {
     compaction_count: AtomicU32,
     last_compacted_unix: AtomicU64,
     last_modified_unix: AtomicU64,
+    mutation_epoch: AtomicU64,
+    cached_index_epoch: AtomicU64,
 }
 
 impl Default for ContextVfs {
@@ -251,6 +259,8 @@ impl ContextVfs {
             compaction_count: AtomicU32::new(0),
             last_compacted_unix: AtomicU64::new(0),
             last_modified_unix: AtomicU64::new(now_unix),
+            mutation_epoch: AtomicU64::new(1),
+            cached_index_epoch: AtomicU64::new(0),
         }
     }
 
@@ -291,6 +301,7 @@ impl ContextVfs {
             .map(|d| d.as_secs())
             .unwrap_or(0);
         self.last_modified_unix.store(now, Ordering::Relaxed);
+        self.mutation_epoch.fetch_add(1, Ordering::AcqRel);
     }
 
     /// Configures the automated tombstone compaction thresholds (builder pattern).
@@ -761,6 +772,7 @@ impl ContextVfs {
             skills
                 .retain(|s| skill_to_doc(s).is_none_or(|d| !target_uris.contains(d.uri.as_str())));
         }
+        self.mark_buffer_modified();
     }
 
     /// Soft-deletes a mounted document by recording a tombstone for `uri` and
@@ -966,6 +978,7 @@ impl ContextVfs {
         };
         if let Ok(mut cache) = self.cached_index.write() {
             *cache = Some(Arc::new(deserialized));
+            self.cached_index_epoch.store(0, Ordering::Release);
         }
 
         if let Some(p) = self.index_path()
@@ -1556,6 +1569,7 @@ impl ContextVfs {
         if let Ok(mut guard) = self.index_path.write() {
             *guard = Some(path.into());
         }
+        self.mutation_epoch.fetch_add(1, Ordering::AcqRel);
     }
 
     /// Returns the currently configured persistent index path.
@@ -1579,6 +1593,7 @@ impl ContextVfs {
     pub fn clear_cached_index(&self) {
         if let Ok(mut guard) = self.cached_index.write() {
             *guard = None;
+            self.cached_index_epoch.store(0, Ordering::Release);
         }
         if let Ok(mut cache) = self.diff_cache.write() {
             cache.clear();
@@ -1690,8 +1705,27 @@ impl ContextVfs {
         &self,
         docs: &[VfsDoc],
     ) -> Result<(SparseBm25Index, Vec<(usize, QuantizedVector)>), VfsError> {
-        let current_uris: std::collections::HashSet<String> =
-            docs.iter().map(|d| d.uri.as_str().to_string()).collect();
+        let (bm25, _tropical_vectors, doc_vectors) =
+            self.build_index_differential_inner(docs, false)?;
+        Ok((bm25, doc_vectors))
+    }
+
+    /// Executes incremental differential indexing including zero-multiplication tropical projections.
+    pub fn build_index_differential_tropical(
+        &self,
+        docs: &[VfsDoc],
+    ) -> Result<TropicalDifferentialIndex, VfsError> {
+        let (bm25, tropical_vectors, doc_vectors) =
+            self.build_index_differential_inner(docs, true)?;
+        Ok((bm25, tropical_vectors.unwrap_or_default(), doc_vectors))
+    }
+
+    fn build_index_differential_inner(
+        &self,
+        docs: &[VfsDoc],
+        include_tropical: bool,
+    ) -> Result<DifferentialIndexBuild, VfsError> {
+        let current_uris: HashSet<&str> = docs.iter().map(|d| d.uri.as_str()).collect();
 
         let mut cache = self
             .diff_cache
@@ -1699,36 +1733,39 @@ impl ContextVfs {
             .map_err(|_| VfsError::BackendError("poisoned diff_cache lock".into()))?;
 
         // Evict deleted documents from diff_cache
-        cache.retain(|uri, _| current_uris.contains(uri));
+        cache.retain(|uri, _| current_uris.contains(uri.as_str()));
 
         let hasher = DenseFeatureHasher::new();
         let mut doc_vectors = Vec::with_capacity(docs.len());
+        let mut tropical_vectors = include_tropical.then(|| Vec::with_capacity(docs.len()));
         let mut bm25 = SparseBm25Index::new();
 
         for (idx, doc) in docs.iter().enumerate() {
             let fp = compute_doc_fingerprint(doc);
             let uri_str = doc.uri.as_str();
 
-            let is_hit = cache
-                .get(uri_str)
-                .is_some_and(|entry| entry.fingerprint == fp);
-
-            if is_hit {
-                self.cache_hits
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let entry = cache.get(uri_str).unwrap();
+            if let Some(entry) = cache.get(uri_str)
+                && entry.fingerprint == fp
+            {
+                self.cache_hits.fetch_add(1, Ordering::Relaxed);
                 bm25.add_document_terms(idx, entry.doc_length, &entry.term_frequencies);
                 doc_vectors.push((idx, entry.vector));
+                if let Some(ref mut tvs) = tropical_vectors {
+                    tvs.push((idx, entry.tropical_vector));
+                }
             } else {
-                self.cache_misses
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let (doc_len, term_freqs) = extract_term_frequencies(&doc.content);
-                let f32_vec = hasher.vectorize(&doc.content);
+                self.cache_misses.fetch_add(1, Ordering::Relaxed);
+                let tokens = tokenize(&doc.content);
+                let (doc_len, term_freqs) = extract_term_frequencies_from_tokens(&tokens);
+                let f32_vec = hasher.vectorize_tokens(&tokens);
                 let qv = QuantizedVector::quantize(&f32_vec);
-                let tropical_vec = TropicalProjector::project(&doc.content);
+                let tropical_vec = TropicalProjector::project_tokens(&tokens);
 
                 bm25.add_document_terms(idx, doc_len, &term_freqs);
                 doc_vectors.push((idx, qv));
+                if let Some(ref mut tvs) = tropical_vectors {
+                    tvs.push((idx, tropical_vec));
+                }
 
                 cache.insert(
                     uri_str.to_string(),
@@ -1744,27 +1781,6 @@ impl ContextVfs {
             }
         }
 
-        Ok((bm25, doc_vectors))
-    }
-
-    /// Executes incremental differential indexing including zero-multiplication tropical projections.
-    pub fn build_index_differential_tropical(
-        &self,
-        docs: &[VfsDoc],
-    ) -> Result<TropicalDifferentialIndex, VfsError> {
-        let (bm25, doc_vectors) = self.build_index_differential(docs)?;
-        let cache = self
-            .diff_cache
-            .read()
-            .map_err(|_| VfsError::BackendError("poisoned diff_cache lock".into()))?;
-        let mut tropical_vectors = Vec::with_capacity(docs.len());
-        for (idx, doc) in docs.iter().enumerate() {
-            let tv = cache
-                .get(doc.uri.as_str())
-                .map(|entry| entry.tropical_vector)
-                .unwrap_or_else(|| TropicalProjector::project(&doc.content));
-            tropical_vectors.push((idx, tv));
-        }
         Ok((bm25, tropical_vectors, doc_vectors))
     }
 
@@ -1885,6 +1901,7 @@ impl ContextVfs {
     }
 
     fn write_index_to_disk_inner(&self, index_path: &Path) -> Result<(), VfsError> {
+        let epoch = self.mutation_epoch.load(Ordering::Acquire);
         let docs = self.collect_all_documents()?;
         let (bm25, tropical_vectors, doc_vectors) =
             self.build_index_differential_tropical(&docs)?;
@@ -1948,8 +1965,11 @@ impl ContextVfs {
             compaction_count,
             last_compacted_unix,
         };
-        if let Ok(mut cache) = self.cached_index.write() {
+        if let Ok(mut cache) = self.cached_index.write()
+            && epoch >= self.cached_index_epoch.load(Ordering::Acquire)
+        {
             *cache = Some(Arc::new(deserialized));
+            self.cached_index_epoch.store(epoch, Ordering::Release);
         }
 
         Ok(())
@@ -2006,71 +2026,129 @@ impl ContextVfs {
             return Ok(Vec::new());
         }
 
-        let all_docs = self.collect_all_documents()?;
-        if all_docs.is_empty() {
-            return Ok(Vec::new());
+        enum ActiveVfsIndex {
+            Cached(Arc<DeserializedVfsIndex>),
+            Fresh {
+                docs: Vec<VfsDoc>,
+                bm25: SparseBm25Index,
+                doc_vectors: Vec<(usize, QuantizedVector)>,
+            },
         }
 
-        let current_corpus_hash = compute_corpus_hash(&all_docs);
-        let index_path = self
-            .index_path
-            .read()
-            .ok()
-            .and_then(|guard| guard.clone())
-            .unwrap_or_else(|| PathBuf::from(".pandora/indices/vfs.idx"));
+        // 0. O(1) epoch fast path: reuse in-memory cached index without re-collecting or re-hashing
+        let epoch = self.mutation_epoch.load(Ordering::Acquire);
+        let fast_cached: Option<Arc<DeserializedVfsIndex>> =
+            if epoch != 0 && self.cached_index_epoch.load(Ordering::Acquire) == epoch {
+                self.cached_index.read().ok().and_then(|guard| {
+                    guard.as_ref().and_then(|cached| {
+                        (self.cached_index_epoch.load(Ordering::Acquire) == epoch)
+                            .then(|| Arc::clone(cached))
+                    })
+                })
+            } else {
+                None
+            };
 
-        let mut active_index: Option<Arc<DeserializedVfsIndex>> = None;
-
-        // 1. Check in-memory cached index
-        if let Ok(guard) = self.cached_index.read()
-            && let Some(cached) = guard.as_ref()
-            && cached.corpus_hash == current_corpus_hash
-        {
-            active_index = Some(Arc::clone(cached));
-        }
-
-        // 2. Check persistent index on disk if not in-memory
-        if active_index.is_none()
-            && index_path.is_file()
-            && let Ok(bytes) = std::fs::read(&index_path)
-            && let Ok(deserialized) = deserialize_vfs_index(&bytes)
-            && deserialized.corpus_hash == current_corpus_hash
-        {
-            self.populate_diff_cache_from_index(&deserialized);
-            let arc_idx = Arc::new(deserialized);
-            if let Ok(mut guard) = self.cached_index.write() {
-                *guard = Some(Arc::clone(&arc_idx));
+        let (current_corpus_hash, active_source) = if let Some(loaded) = fast_cached {
+            if loaded.docs.is_empty() {
+                return Ok(Vec::new());
             }
-            active_index = Some(arc_idx);
-        }
+            (loaded.corpus_hash, ActiveVfsIndex::Cached(loaded))
+        } else {
+            let all_docs = self.collect_all_documents()?;
+            if all_docs.is_empty() {
+                return Ok(Vec::new());
+            }
 
-        // 3. If missing or stale, build differentially and atomically write to disk
-        let (index_docs, bm25, doc_vectors) = match active_index {
-            Some(loaded) => (
-                loaded.docs.clone(),
-                loaded.bm25.clone(),
-                loaded.doc_vectors.clone(),
-            ),
-            None => {
-                self.save_index_to_disk(&index_path)?;
-                if let Ok(guard) = self.cached_index.read()
-                    && let Some(cached) = guard.as_ref()
+            let current_corpus_hash = compute_corpus_hash(&all_docs);
+            let index_path = self
+                .index_path
+                .read()
+                .ok()
+                .and_then(|guard| guard.clone())
+                .unwrap_or_else(|| PathBuf::from(".pandora/indices/vfs.idx"));
+
+            let mut active_index: Option<Arc<DeserializedVfsIndex>> = None;
+
+            // 1. Check in-memory cached index by corpus hash
+            if let Ok(guard) = self.cached_index.read()
+                && let Some(cached) = guard.as_ref()
+                && cached.corpus_hash == current_corpus_hash
+            {
+                active_index = Some(Arc::clone(cached));
+            }
+            if active_index.is_some()
+                && self.cached_index_epoch.load(Ordering::Acquire) < epoch
+                && let Ok(guard) = self.cached_index.write()
+                && let Some(cached) = guard.as_ref()
+                && cached.corpus_hash == current_corpus_hash
+                && epoch >= self.cached_index_epoch.load(Ordering::Acquire)
+            {
+                self.cached_index_epoch.store(epoch, Ordering::Release);
+            }
+
+            // 2. Check persistent index on disk if not in-memory
+            if active_index.is_none()
+                && index_path.is_file()
+                && let Ok(bytes) = std::fs::read(&index_path)
+                && let Ok(deserialized) = deserialize_vfs_index(&bytes)
+                && deserialized.corpus_hash == current_corpus_hash
+            {
+                self.populate_diff_cache_from_index(&deserialized);
+                let arc_idx = Arc::new(deserialized);
+                if let Ok(mut guard) = self.cached_index.write()
+                    && epoch >= self.cached_index_epoch.load(Ordering::Acquire)
                 {
-                    (
-                        cached.docs.clone(),
-                        cached.bm25.clone(),
-                        cached.doc_vectors.clone(),
-                    )
-                } else {
-                    let (bm25, doc_vectors) = self.build_index_differential(&all_docs)?;
-                    (all_docs, bm25, doc_vectors)
+                    *guard = Some(Arc::clone(&arc_idx));
+                    self.cached_index_epoch.store(epoch, Ordering::Release);
                 }
+                active_index = Some(arc_idx);
             }
+
+            // 3. If missing or stale, build differentially and atomically write to disk
+            let source = match active_index {
+                Some(loaded) => ActiveVfsIndex::Cached(loaded),
+                None => {
+                    self.save_index_to_disk(&index_path)?;
+                    let cached_after = self
+                        .cached_index
+                        .read()
+                        .ok()
+                        .and_then(|guard| guard.as_ref().map(Arc::clone));
+                    if let Some(cached) = cached_after {
+                        ActiveVfsIndex::Cached(cached)
+                    } else {
+                        let (bm25, doc_vectors) = self.build_index_differential(&all_docs)?;
+                        ActiveVfsIndex::Fresh {
+                            docs: all_docs,
+                            bm25,
+                            doc_vectors,
+                        }
+                    }
+                }
+            };
+            (current_corpus_hash, source)
+        };
+
+        let (index_docs, bm25, doc_vectors): (
+            &[VfsDoc],
+            &SparseBm25Index,
+            &[(usize, QuantizedVector)],
+        ) = match &active_source {
+            ActiveVfsIndex::Cached(loaded) => (
+                loaded.docs.as_slice(),
+                &loaded.bm25,
+                loaded.doc_vectors.as_slice(),
+            ),
+            ActiveVfsIndex::Fresh {
+                docs,
+                bm25,
+                doc_vectors,
+            } => (docs.as_slice(), bm25, doc_vectors.as_slice()),
         };
 
         let hasher = DenseFeatureHasher::new();
         let sparse_scores = bm25.score(query);
-        let query_vec = hasher.vectorize(query);
 
         // Route dense scoring through HNSW when available, providing O(log N) logarithmic retrieval
         let dense_scores = {
@@ -2098,6 +2176,7 @@ impl ContextVfs {
                 let q_hnsw = if uses_tropical {
                     HnswVector::Tropical(TropicalProjector::project(query))
                 } else {
+                    let query_vec = hasher.vectorize(query);
                     HnswVector::Quantized(QuantizedVector::quantize(&query_vec))
                 };
                 let ef = (options.limit * 2).max(64);
@@ -2105,17 +2184,7 @@ impl ContextVfs {
                 let hnsw_res = hnsw_idx.search(&q_hnsw, top_k, ef);
                 let hnsw_docs_guard = self.hnsw_docs.read().ok();
                 let has_hnsw_map = hnsw_docs_guard.as_ref().is_some_and(|g| !g.is_empty());
-                let uri_to_idx: Option<HashMap<String, usize>> = if has_hnsw_map {
-                    Some(
-                        index_docs
-                            .iter()
-                            .enumerate()
-                            .map(|(i, d)| (d.uri.as_str().to_string(), i))
-                            .collect(),
-                    )
-                } else {
-                    None
-                };
+                let mut uri_to_idx: Option<HashMap<&str, usize>> = None;
                 hnsw_res
                     .into_iter()
                     .filter_map(|r| {
@@ -2127,7 +2196,14 @@ impl ContextVfs {
                             if index_docs.get(r.doc_id).is_some_and(|d| d.uri == hdoc.uri) {
                                 r.doc_id
                             } else {
-                                *uri_to_idx.as_ref()?.get(hdoc.uri.as_str())?
+                                let map = uri_to_idx.get_or_insert_with(|| {
+                                    index_docs
+                                        .iter()
+                                        .enumerate()
+                                        .map(|(i, d)| (d.uri.as_str(), i))
+                                        .collect()
+                                });
+                                *map.get(hdoc.uri.as_str())?
                             }
                         } else {
                             r.doc_id
@@ -2136,7 +2212,8 @@ impl ContextVfs {
                     })
                     .collect()
             } else {
-                hasher.score_quantized_docs(&query_vec, &doc_vectors)
+                let query_vec = hasher.vectorize(query);
+                hasher.score_quantized_docs(&query_vec, doc_vectors)
             }
         };
 

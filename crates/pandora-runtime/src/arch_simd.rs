@@ -95,6 +95,7 @@ impl CpuFeatures {
 /// Under 256-bit AVX2, this unrolls in 8-float chunks (8 * 32-bit = 256 bits).
 /// Under 128-bit SSE, this unrolls in 4-float chunks (4 * 32-bit = 128 bits).
 /// Strictly `#![forbid(unsafe_code)]` safe implementation structured for auto-vectorization.
+#[inline]
 pub fn simd_dot_product_128(a: &[f32; 128], b: &[f32; 128]) -> f32 {
     let mut sum0 = 0.0f32;
     let mut sum1 = 0.0f32;
@@ -123,6 +124,7 @@ pub fn simd_dot_product_128(a: &[f32; 128], b: &[f32; 128]) -> f32 {
 
 /// Computes tropical max-plus projection $\max_{i=0}^{127} (a_i + b_i)$ of two 128-dimensional vectors
 /// using 8-lane unrolled registers with zero multiplications under `#![forbid(unsafe_code)]`.
+#[inline]
 pub fn simd_tropical_max_plus_128(a: &[f32; 128], b: &[f32; 128]) -> f32 {
     let mut m0 = f32::NEG_INFINITY;
     let mut m1 = f32::NEG_INFINITY;
@@ -135,23 +137,54 @@ pub fn simd_tropical_max_plus_128(a: &[f32; 128], b: &[f32; 128]) -> f32 {
 
     for i in 0..16 {
         let base = i * 8;
-        m0 = m0.max(a[base] + b[base]);
-        m1 = m1.max(a[base + 1] + b[base + 1]);
-        m2 = m2.max(a[base + 2] + b[base + 2]);
-        m3 = m3.max(a[base + 3] + b[base + 3]);
-        m4 = m4.max(a[base + 4] + b[base + 4]);
-        m5 = m5.max(a[base + 5] + b[base + 5]);
-        m6 = m6.max(a[base + 6] + b[base + 6]);
-        m7 = m7.max(a[base + 7] + b[base + 7]);
+        let v0 = a[base] + b[base];
+        let v1 = a[base + 1] + b[base + 1];
+        let v2 = a[base + 2] + b[base + 2];
+        let v3 = a[base + 3] + b[base + 3];
+        let v4 = a[base + 4] + b[base + 4];
+        let v5 = a[base + 5] + b[base + 5];
+        let v6 = a[base + 6] + b[base + 6];
+        let v7 = a[base + 7] + b[base + 7];
+        if v0 > m0 {
+            m0 = v0;
+        }
+        if v1 > m1 {
+            m1 = v1;
+        }
+        if v2 > m2 {
+            m2 = v2;
+        }
+        if v3 > m3 {
+            m3 = v3;
+        }
+        if v4 > m4 {
+            m4 = v4;
+        }
+        if v5 > m5 {
+            m5 = v5;
+        }
+        if v6 > m6 {
+            m6 = v6;
+        }
+        if v7 > m7 {
+            m7 = v7;
+        }
     }
 
-    m0.max(m1).max(m2).max(m3).max(m4).max(m5).max(m6).max(m7)
+    let m01 = if m1 > m0 { m1 } else { m0 };
+    let m23 = if m3 > m2 { m3 } else { m2 };
+    let m45 = if m5 > m4 { m5 } else { m4 };
+    let m67 = if m7 > m6 { m7 } else { m6 };
+    let m03 = if m23 > m01 { m23 } else { m01 };
+    let m47 = if m67 > m45 { m67 } else { m45 };
+    if m47 > m03 { m47 } else { m03 }
 }
 
 /// Computes asymmetric dot product between an f32 query vector and an i8 quantized document vector,
 /// unrolled across 8 independent accumulators under `#![forbid(unsafe_code)]`.
 ///
 /// Scales the accumulated dot product by `scale` and clamps to `[0.0, 1.0]`.
+#[inline]
 pub fn simd_dot_product_f32_i8(query: &[f32; 128], doc_i8: &[i8; 128], scale: f32) -> f32 {
     let mut sum0 = 0.0f32;
     let mut sum1 = 0.0f32;
@@ -181,6 +214,7 @@ pub fn simd_dot_product_f32_i8(query: &[f32; 128], doc_i8: &[i8; 128], scale: f3
 /// Computes symmetric integer dot product of two 128-dimensional i8 vectors,
 /// unrolled across 8 independent 32-bit accumulators to prevent overflow.
 /// Maximum possible magnitude: 128 * (127 * 127) = 2,064,512 (well within signed 32-bit range).
+#[inline]
 pub fn simd_dot_product_i8(a: &[i8; 128], b: &[i8; 128]) -> i32 {
     let mut sum0: i32 = 0;
     let mut sum1: i32 = 0;
@@ -219,10 +253,11 @@ pub fn scalar_dot_product_128(a: &[f32; 128], b: &[f32; 128]) -> f32 {
 ///
 /// Unrolled 8 lanes with independent accumulators under `#![forbid(unsafe_code)]`.
 /// Structured for LLVM vectorization (AVX2 / NEON).
+#[inline]
 pub fn simd_dot_product_slice(a: &[f32], b: &[f32]) -> f32 {
     assert_eq!(a.len(), b.len(), "vector dimensions must match");
-    let len = a.len();
-    let chunks = len / 8;
+    let (a_chunks, a_rem) = a.as_chunks::<8>();
+    let (b_chunks, b_rem) = b.as_chunks::<8>();
     let mut sum0 = 0.0f32;
     let mut sum1 = 0.0f32;
     let mut sum2 = 0.0f32;
@@ -232,21 +267,20 @@ pub fn simd_dot_product_slice(a: &[f32], b: &[f32]) -> f32 {
     let mut sum6 = 0.0f32;
     let mut sum7 = 0.0f32;
 
-    for i in 0..chunks {
-        let base = i * 8;
-        sum0 += a[base] * b[base];
-        sum1 += a[base + 1] * b[base + 1];
-        sum2 += a[base + 2] * b[base + 2];
-        sum3 += a[base + 3] * b[base + 3];
-        sum4 += a[base + 4] * b[base + 4];
-        sum5 += a[base + 5] * b[base + 5];
-        sum6 += a[base + 6] * b[base + 6];
-        sum7 += a[base + 7] * b[base + 7];
+    for (ac, bc) in a_chunks.iter().zip(b_chunks.iter()) {
+        sum0 += ac[0] * bc[0];
+        sum1 += ac[1] * bc[1];
+        sum2 += ac[2] * bc[2];
+        sum3 += ac[3] * bc[3];
+        sum4 += ac[4] * bc[4];
+        sum5 += ac[5] * bc[5];
+        sum6 += ac[6] * bc[6];
+        sum7 += ac[7] * bc[7];
     }
 
     let mut total = (sum0 + sum1) + (sum2 + sum3) + (sum4 + sum5) + (sum6 + sum7);
-    for i in (chunks * 8)..len {
-        total += a[i] * b[i];
+    for (&x, &y) in a_rem.iter().zip(b_rem.iter()) {
+        total += x * y;
     }
     total
 }
@@ -504,12 +538,14 @@ pub fn benchmark_simd_vs_scalar(iterations: usize) -> SimdBenchmarkResult {
 }
 
 /// Computes L2 squared norm of a 128-dimensional dense vector using vector-unrolled lanes.
+#[inline]
 pub fn simd_norm_sq_128(v: &[f32; 128]) -> f32 {
     simd_dot_product_128(v, v)
 }
 
 /// Vector-accelerated subword character FNV-1a block hasher.
 /// Processes bytes with unrolled word accumulation.
+#[inline]
 pub fn simd_hash64_seed(bytes: &[u8], seed: u64) -> u64 {
     let mut h = 0xcbf29ce484222325 ^ seed;
     let mut i = 0;

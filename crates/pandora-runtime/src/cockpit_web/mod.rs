@@ -863,10 +863,14 @@ impl CockpitWebServer {
         let mut pruned = Vec::new();
 
         if total > 0 {
-            let client = reqwest::blocking::Client::builder()
-                .timeout(Duration::from_secs(3))
-                .build()
-                .unwrap_or_default();
+            static PUSH_HTTP_CLIENT: std::sync::OnceLock<reqwest::blocking::Client> =
+                std::sync::OnceLock::new();
+            let client = PUSH_HTTP_CLIENT.get_or_init(|| {
+                reqwest::blocking::Client::builder()
+                    .timeout(Duration::from_secs(3))
+                    .build()
+                    .unwrap_or_default()
+            });
 
             let json_body = serde_json::to_string(&payload).unwrap_or_default();
 

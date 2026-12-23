@@ -44,3 +44,8 @@ url = "2.5"
 wasmi = { version = "1.1", default-features = false, features = ["std"] }
 wat = "1"
 zeroize = "1.8"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "symbols"

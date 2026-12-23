@@ -89,18 +89,20 @@ impl ArtifactCatalog {
         }
         let connection =
             Connection::open(path).map_err(|_| ArtifactCatalogError::StoreUnavailable)?;
-        connection
-            .busy_timeout(Duration::from_secs(5))
+        crate::configure_sqlite_wal_full(&connection, Duration::from_secs(5), false)
             .map_err(|_| ArtifactCatalogError::StoreUnavailable)?;
         connection
             .execute_batch(
-                "PRAGMA journal_mode = WAL;
-                 CREATE TABLE IF NOT EXISTS artifact_activations (
+                "CREATE TABLE IF NOT EXISTS artifact_activations (
                      proposal_id TEXT PRIMARY KEY NOT NULL,
                      base_artifact TEXT NOT NULL UNIQUE,
                      candidate_artifact TEXT NOT NULL,
                      activated_at INTEGER NOT NULL
-                 );",
+                 );
+                 CREATE INDEX IF NOT EXISTS artifact_activations_candidate_idx
+                     ON artifact_activations(candidate_artifact);
+                 CREATE INDEX IF NOT EXISTS artifact_activations_order_idx
+                     ON artifact_activations(activated_at, proposal_id);",
             )
             .map_err(|_| ArtifactCatalogError::StoreUnavailable)?;
         Ok(Self {
@@ -251,13 +253,31 @@ impl ArtifactCatalog {
         &self,
         artifact: &ArtifactId,
     ) -> Result<Vec<ArtifactActivation>, ArtifactCatalogError> {
-        Ok(self
-            .list(i64::MAX as usize)?
-            .into_iter()
-            .filter(|binding| {
-                binding.base_artifact() == artifact || binding.candidate_artifact() == artifact
+        let connection = self.lock()?;
+        let mut statement = connection
+            .prepare_cached(
+                "SELECT proposal_id, base_artifact, candidate_artifact, activated_at
+                 FROM artifact_activations
+                 WHERE base_artifact = ?1 OR candidate_artifact = ?1
+                 ORDER BY activated_at, proposal_id",
+            )
+            .map_err(|_| ArtifactCatalogError::StoreUnavailable)?;
+        let rows = statement
+            .query_map(params![artifact.as_str()], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, i64>(3)?,
+                ))
             })
-            .collect())
+            .map_err(|_| ArtifactCatalogError::StoreUnavailable)?;
+        rows.map(|row| {
+            let (proposal, base, candidate, activated_at) =
+                row.map_err(|_| ArtifactCatalogError::StoreUnavailable)?;
+            activation_from_parts(proposal, base, candidate, activated_at)
+        })
+        .collect()
     }
 
     fn lock(&self) -> Result<MutexGuard<'_, Connection>, ArtifactCatalogError> {

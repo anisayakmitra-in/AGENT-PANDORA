@@ -209,20 +209,21 @@ impl MaxPlusMatrix {
         }
         let n = self.size;
         let mut result = vec![vec![NEG_INFINITY; n]; n];
-        for (i, row) in result.iter_mut().enumerate() {
-            for (j, val) in row.iter_mut().enumerate() {
-                let mut max_sum = NEG_INFINITY;
-                for k in 0..n {
-                    let a_ik = self.data[i][k];
-                    let b_kj = other.data[k][j];
-                    if a_ik > NEG_INFINITY && b_kj > NEG_INFINITY {
+        for (i, out_row) in result.iter_mut().enumerate() {
+            let a_row = &self.data[i];
+            for (k, &a_ik) in a_row.iter().enumerate() {
+                if a_ik <= NEG_INFINITY {
+                    continue;
+                }
+                let b_row = &other.data[k];
+                for (val, &b_kj) in out_row.iter_mut().zip(b_row.iter()) {
+                    if b_kj > NEG_INFINITY {
                         let sum = a_ik + b_kj;
-                        if sum > max_sum {
-                            max_sum = sum;
+                        if sum > *val {
+                            *val = sum;
                         }
                     }
                 }
-                *val = max_sum;
             }
         }
         Ok(Self {
@@ -322,7 +323,13 @@ impl TropicalDagScheduler {
             }
 
             if k < n {
-                closure = closure.tropical_add(&next_power)?;
+                for (c_row, p_row) in closure.data.iter_mut().zip(next_power.data.iter()) {
+                    for (c_val, &p_val) in c_row.iter_mut().zip(p_row.iter()) {
+                        if p_val > *c_val {
+                            *c_val = p_val;
+                        }
+                    }
+                }
             }
             powers.push(next_power);
             convergence_steps = k;
@@ -369,42 +376,42 @@ impl TropicalDagScheduler {
             return Err(TropicalError::EmptyMatrix);
         }
 
-        // Compute powers A^0 through A^n
-        let id = MaxPlusMatrix::identity(n)?;
-        let mut powers = Vec::with_capacity(n + 1);
-        powers.push(id); // A^0
-
-        let current = adjacency.clone();
-        powers.push(current); // A^1
-
-        for _ in 2..=n {
-            let next_power = powers.last().unwrap().tropical_mul(adjacency)?;
-            powers.push(next_power);
-        }
-
-        // Karp's formula using all-predecessors path table: F_k(v) = max_{u} (A^k)_{uv}
-        // This computes the maximum weight of any walk of length k ending at v,
-        // guaranteeing finite entries across all cycle periodicities L regardless of
-        // whether L divides n or whether the graph contains disconnected components.
-        let mut max_lambda = NEG_INFINITY;
-        let mut critical_vertex = 0;
-        let mut found_any_cycle = false;
-
-        // Precompute F_k(v) = max_{u} (A^k)_{uv} for k in 0..=n, v in 0..n
-        let mut f = vec![vec![NEG_INFINITY; n]; n + 1];
-        for (k, power_k) in powers.iter().enumerate().take(n + 1) {
-            for (v, f_k_v) in f[k].iter_mut().enumerate().take(n) {
-                let mut max_u = NEG_INFINITY;
-                for u in 0..n {
-                    if power_k.data[u][v] > max_u {
-                        max_u = power_k.data[u][v];
-                    }
+        // Extract finite edges once for O(n * |E|) Karp DP instead of O(n^4) matrix powers.
+        let mut edges = Vec::new();
+        for (u, row) in adjacency.data.iter().enumerate() {
+            for (v, &w) in row.iter().enumerate() {
+                if w > NEG_INFINITY {
+                    edges.push((u, v, w));
                 }
-                *f_k_v = max_u;
             }
         }
 
-        for (v, &f_n_v) in f[n].iter().enumerate().take(n) {
+        // Flat (n + 1) x n table where F_k(v) = max_u (A^k)_{uv}
+        let mut f = vec![NEG_INFINITY; (n + 1) * n];
+        f[..n].fill(0.0);
+
+        for k in 0..n {
+            let prev_offset = k * n;
+            let next_offset = (k + 1) * n;
+            for &(u, v, w) in &edges {
+                let prev = f[prev_offset + u];
+                if prev > NEG_INFINITY {
+                    let cand = prev + w;
+                    let slot = &mut f[next_offset + v];
+                    if cand > *slot {
+                        *slot = cand;
+                    }
+                }
+            }
+        }
+
+        let mut max_lambda = NEG_INFINITY;
+        let mut critical_vertex = 0;
+        let mut found_any_cycle = false;
+        let last_offset = n * n;
+
+        for v in 0..n {
+            let f_n_v = f[last_offset + v];
             if f_n_v <= NEG_INFINITY {
                 continue;
             }
@@ -412,8 +419,8 @@ impl TropicalDagScheduler {
             let mut min_diff = f64::INFINITY;
             let mut valid_k_found = false;
 
-            for (k, f_k) in f.iter().enumerate().take(n) {
-                let f_k_v = f_k[v];
+            for k in 0..n {
+                let f_k_v = f[k * n + v];
                 if f_k_v > NEG_INFINITY {
                     let diff = (f_n_v - f_k_v) / ((n - k) as f64);
                     if diff < min_diff {

@@ -248,17 +248,25 @@ impl ToolPlan {
     }
 }
 
+const MAX_IDEMPOTENT_PLANS: usize = 4_096;
+
+#[derive(Default)]
+struct IdempotentPlanCache {
+    map: HashMap<String, ToolPlan>,
+    order: std::collections::VecDeque<String>,
+}
+
 #[derive(Clone)]
 pub struct ToolEngine {
     definitions: Arc<Mutex<HashMap<GeneId, ToolDefinition>>>,
-    idempotent_plans: Arc<Mutex<HashMap<String, ToolPlan>>>,
+    idempotent_plans: Arc<Mutex<IdempotentPlanCache>>,
 }
 
 impl ToolEngine {
     pub fn new() -> Self {
         Self {
             definitions: Arc::new(Mutex::new(HashMap::new())),
-            idempotent_plans: Arc::new(Mutex::new(HashMap::new())),
+            idempotent_plans: Arc::new(Mutex::new(IdempotentPlanCache::default())),
         }
     }
 
@@ -1050,7 +1058,11 @@ impl ToolEngine {
             .idempotent_plans
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        plans.retain(|_, plan| !tool_ids.contains(plan.tool_id()));
+        let cache = &mut *plans;
+        cache
+            .map
+            .retain(|_, plan| !tool_ids.contains(plan.tool_id()));
+        cache.order.retain(|key| cache.map.contains_key(key));
     }
 
     pub fn list(&self) -> Vec<ToolDefinition> {
@@ -1068,65 +1080,66 @@ impl ToolEngine {
         profile: ToolProfile,
         explicit_tools: Option<&[String]>,
     ) -> Vec<ToolDefinition> {
-        let all_tools = self.list();
-        let profile_filtered: Vec<ToolDefinition> = match profile {
-            ToolProfile::Full => all_tools,
-            ToolProfile::Coding => all_tools
-                .into_iter()
-                .filter(|tool| {
-                    let id = tool.id().as_str();
-                    id.starts_with("workspace.")
-                        || id.starts_with("daedalus.")
-                        || id.starts_with("argus.")
-                        || id.starts_with("ariadne.")
-                        || id.starts_with("hephaestus.")
-                        || id.starts_with("lsp.")
-                        || id == "tool.search"
-                        || id == "cronjob_manage"
-                        || id == "verification.visual"
-                        || id == "session.search"
-                        || id == "skill.author"
-                        || id == "memory.read"
-                        || id == "memory.write"
-                        || id.starts_with("google.")
-                })
-                .collect(),
-            ToolProfile::Minimal => all_tools
-                .into_iter()
-                .filter(|tool| {
-                    let id = tool.id().as_str();
-                    id == "workspace.read"
-                        || id == "workspace.search"
-                        || id == "workspace.status"
-                        || id == "tool.search"
-                })
-                .collect(),
-            ToolProfile::None => Vec::new(),
-        };
-
-        if let Some(explicit) = explicit_tools {
-            if explicit.is_empty() {
-                return profile_filtered;
-            }
-            let explicit_set: HashSet<String> = explicit
+        if matches!(profile, ToolProfile::None) {
+            return Vec::new();
+        }
+        let explicit_set: Option<HashSet<String>> = explicit_tools.and_then(|explicit| {
+            let set: HashSet<String> = explicit
                 .iter()
                 .map(|s| s.trim().to_lowercase())
                 .filter(|s| !s.is_empty())
                 .collect();
-            if explicit_set.is_empty() {
-                return profile_filtered;
-            }
-            profile_filtered
-                .into_iter()
-                .filter(|tool| {
-                    let id = tool.id().as_str().to_lowercase();
-                    let name = tool.name().to_lowercase();
-                    explicit_set.contains(&id) || explicit_set.contains(&name)
-                })
-                .collect()
-        } else {
-            profile_filtered
-        }
+            (!set.is_empty()).then_some(set)
+        });
+        let definitions = self
+            .definitions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut values: Vec<ToolDefinition> = definitions
+            .values()
+            .filter(|tool| {
+                let id = tool.id().as_str();
+                let in_profile = match profile {
+                    ToolProfile::Full => true,
+                    ToolProfile::Coding => {
+                        id.starts_with("workspace.")
+                            || id.starts_with("daedalus.")
+                            || id.starts_with("argus.")
+                            || id.starts_with("ariadne.")
+                            || id.starts_with("hephaestus.")
+                            || id.starts_with("lsp.")
+                            || id == "tool.search"
+                            || id == "cronjob_manage"
+                            || id == "verification.visual"
+                            || id == "session.search"
+                            || id == "skill.author"
+                            || id == "memory.read"
+                            || id == "memory.write"
+                            || id.starts_with("google.")
+                    }
+                    ToolProfile::Minimal => {
+                        id == "workspace.read"
+                            || id == "workspace.search"
+                            || id == "workspace.status"
+                            || id == "tool.search"
+                    }
+                    ToolProfile::None => false,
+                };
+                if !in_profile {
+                    return false;
+                }
+                if let Some(ref set) = explicit_set {
+                    let id_lower = id.to_lowercase();
+                    let name_lower = tool.name().to_lowercase();
+                    set.contains(&id_lower) || set.contains(&name_lower)
+                } else {
+                    true
+                }
+            })
+            .cloned()
+            .collect();
+        values.sort_by(|left, right| left.id().cmp(right.id()));
+        values
     }
 
     pub fn search(&self, query: &str, limit: usize) -> Vec<ToolSearchResult> {
@@ -1502,13 +1515,21 @@ impl ToolEngine {
             .idempotent_plans
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(existing) = plans.get(idempotency_key) {
+        if let Some(existing) = plans.map.get(idempotency_key) {
             if existing == &plan {
                 return Ok(existing.clone());
             }
             return Err(ToolError::IdempotencyConflict);
         }
-        plans.insert(idempotency_key.to_owned(), plan.clone());
+        while plans.map.len() >= MAX_IDEMPOTENT_PLANS {
+            if let Some(evicted) = plans.order.pop_front() {
+                plans.map.remove(&evicted);
+            } else {
+                break;
+            }
+        }
+        plans.order.push_back(idempotency_key.to_owned());
+        plans.map.insert(idempotency_key.to_owned(), plan.clone());
         Ok(plan)
     }
 
@@ -1679,17 +1700,13 @@ fn validate_arguments(schema: &Value, arguments: &Value) -> Result<(), ToolError
             }
         }
     }
-    let properties = schema
-        .get("properties")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
+    let properties = schema.get("properties").and_then(Value::as_object);
     let additional_properties = schema
         .get("additionalProperties")
         .and_then(Value::as_bool)
         .unwrap_or(true);
     for (name, value) in arguments {
-        let Some(property) = properties.get(name) else {
+        let Some(property) = properties.and_then(|props| props.get(name)) else {
             if !additional_properties {
                 return Err(ToolError::InvalidArguments(format!(
                     "unknown argument '{name}'"

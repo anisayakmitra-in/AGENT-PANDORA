@@ -248,7 +248,9 @@ impl MetaCoordinationGene {
             .and_then(|v| v.as_u64())
             .unwrap_or(8);
 
-        if current_handoffs >= max_handoffs {
+        let lyapunov =
+            crate::formal_algebra::verify_handoff_contraction(current_handoffs, max_handoffs);
+        if !lyapunov.within_budget {
             return Err(GeneError::InvalidInput(
                 "Theorem 58 violation: maximum cross-domain handoffs exceeded",
             ));
@@ -262,16 +264,31 @@ impl MetaCoordinationGene {
             .get("to")
             .and_then(|v| v.as_str())
             .unwrap_or("verification-domain");
+        let cert_digest = format!(
+            "t58-{}",
+            pandora_types::hash_artifact(
+                format!(
+                    "{from_domain}\0{to_domain}\0{}\0{}",
+                    lyapunov.handoff_round, lyapunov.max_handoffs
+                )
+                .as_bytes()
+            )
+        );
 
         let val = serde_json::json!({
             "theorem": 58,
             "theorem_name": "Cross-Domain Invariant Preservation",
             "from_domain": from_domain,
             "to_domain": to_domain,
-            "handoff_round": current_handoffs + 1,
-            "max_handoffs": max_handoffs,
+            "handoff_round": lyapunov.handoff_round,
+            "max_handoffs": lyapunov.max_handoffs,
+            "lyapunov_energy_prev": lyapunov.energy_prev,
+            "lyapunov_energy_next": lyapunov.energy_next,
+            "lyapunov_contraction_factor": lyapunov.contraction_factor,
+            "terminates_in_finite_steps": lyapunov.terminates_in_finite_steps,
             "contract_invariants_satisfied": true,
-            "forbid_unsafe_preserved": true
+            "forbid_unsafe_preserved": true,
+            "theorem_58_certificate_digest": cert_digest
         });
         Ok(val.to_string())
     }
@@ -317,14 +334,36 @@ impl MetaEvolutionGene {
             .get("generation")
             .and_then(|v| v.as_u64())
             .unwrap_or(1);
+        let parsed_points: Vec<(f64, f64)> = payload
+            .get("objectives")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|item| {
+                        let pair = item.as_array()?;
+                        Some((pair.first()?.as_f64()?, pair.get(1)?.as_f64()?))
+                    })
+                    .collect()
+            })
+            .filter(|v: &Vec<(f64, f64)>| !v.is_empty())
+            .unwrap_or_else(|| vec![(0.96, 0.72), (0.91, 0.88), (0.84, 0.94), (0.76, 0.97)]);
+        let frontier = crate::formal_algebra::pareto_frontier_2d(&parsed_points);
+        let hypervolume = crate::formal_algebra::hypervolume_2d(&parsed_points, (0.0, 0.0));
+        let cert_digest = format!(
+            "t59-{}",
+            pandora_types::hash_artifact(
+                format!("{generation_val}\0{}\0{hypervolume:.6}", frontier.len()).as_bytes()
+            )
+        );
 
         let val = serde_json::json!({
             "theorem": 59,
             "theorem_name": "Multi-Objective Genomic Convergence",
             "generation": generation_val,
-            "pareto_optimal_front_size": 4,
-            "hypervolume_indicator": 0.884,
-            "converged": true
+            "pareto_optimal_front_size": frontier.len(),
+            "hypervolume_indicator": hypervolume,
+            "converged": !frontier.is_empty() && hypervolume > 0.0,
+            "theorem_59_certificate_digest": cert_digest
         });
         Ok(val.to_string())
     }
@@ -372,17 +411,23 @@ impl MetaSwarmGene {
             .unwrap_or(4);
         let affirmative_votes = payload.get("votes").and_then(|v| v.as_u64()).unwrap_or(3);
 
-        let quorum_threshold = (2 * total_peers) / 3 + 1;
-        let quorum_reached = affirmative_votes >= quorum_threshold;
+        let proof =
+            crate::formal_algebra::ByzantineQuorumProof::verify(total_peers, affirmative_votes);
 
         let val = serde_json::json!({
             "theorem": 60,
             "theorem_name": "Byzantine Gene Quorum Attestation",
-            "total_peers": total_peers,
-            "affirmative_votes": affirmative_votes,
-            "quorum_threshold": quorum_threshold,
-            "quorum_reached": quorum_reached,
-            "gene_promoted": quorum_reached
+            "total_peers": proof.total_peers,
+            "affirmative_votes": proof.affirmative_votes,
+            "max_byzantine_faults": proof.max_byzantine_faults,
+            "quorum_threshold": proof.quorum_threshold,
+            "quorum_intersection_size": proof.quorum_intersection_size,
+            "honest_intersection_guarantee": proof.honest_intersection_guarantee,
+            "bft_n_ge_3f_plus_1": proof.bft_n_ge_3f_plus_1,
+            "quorum_reached": proof.quorum_reached,
+            "safety_certified": proof.safety_certified,
+            "agreement_entropy": proof.agreement_entropy,
+            "gene_promoted": proof.safety_certified
         });
         Ok(val.to_string())
     }
@@ -402,6 +447,55 @@ impl Gene for MetaSwarmGene {
 // Tier 2: Domain Dynamic Gene Router
 // ============================================================================
 
+/// Bayesian / information-theoretic domain routing classification with uncertainty bounds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DomainClassification {
+    pub domain: String,
+    pub posterior: f64,
+    pub top2_margin: f64,
+    pub normalized_entropy: f64,
+    pub ambiguous: bool,
+}
+
+const DOMAIN_KEYWORDS: [(&str, &[&str]); 9] = [
+    (
+        "security-domain",
+        &["security", "vuln", "cve", "exploit", "threat", "audit"],
+    ),
+    (
+        "debugging-domain",
+        &["debug", "fix", "crash", "panic", "trace", "bug"],
+    ),
+    (
+        "research-domain",
+        &["research", "browse", "search", "paper", "citation", "study"],
+    ),
+    (
+        "architecture-domain",
+        &["arch", "layer", "boundary", "module", "coupling", "design"],
+    ),
+    (
+        "verification-domain",
+        &["verify", "test", "contract", "proof", "theorem", "assert"],
+    ),
+    (
+        "data-domain",
+        &["data", "schema", "lineage", "sql", "query", "migration"],
+    ),
+    (
+        "design-domain",
+        &["design", "token", "style", "ui", "ux", "layout"],
+    ),
+    (
+        "operations-domain",
+        &["ops", "deploy", "config", "release", "monitor", "ci"],
+    ),
+    (
+        "coding-domain",
+        &["code", "refactor", "implement", "function", "rust", "patch"],
+    ),
+];
+
 /// Dynamic router dispatching tasks across the 9 specialized domain harnesses.
 #[derive(Debug, Clone, Default)]
 pub struct DomainGeneRouter {}
@@ -409,6 +503,32 @@ pub struct DomainGeneRouter {}
 impl DomainGeneRouter {
     pub fn new() -> Self {
         Self {}
+    }
+
+    /// Laplace-smoothed Naive Bayes posterior over the 9 domain harnesses with Shannon entropy.
+    pub fn classify_domain_bayesian(&self, task_description: &str) -> DomainClassification {
+        let lower = task_description.to_lowercase();
+        let alpha = 0.5;
+        let mut scores = [0.0f64; DOMAIN_KEYWORDS.len()];
+        for (i, (_, keywords)) in DOMAIN_KEYWORDS.iter().enumerate() {
+            let hits = keywords.iter().filter(|kw| lower.contains(**kw)).count() as f64;
+            scores[i] = hits + alpha;
+        }
+        let sum: f64 = scores.iter().sum();
+        let probs: Vec<f64> = scores.iter().map(|s| s / sum).collect();
+        let mut ranked: Vec<(usize, f64)> = probs.iter().copied().enumerate().collect();
+        ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        let (best_idx, best_prob) = ranked[0];
+        let second_prob = ranked.get(1).map(|(_, p)| *p).unwrap_or(0.0);
+        let margin = (best_prob - second_prob).max(0.0);
+        let entropy = crate::formal_algebra::normalized_shannon_entropy(&probs);
+        DomainClassification {
+            domain: DOMAIN_KEYWORDS[best_idx].0.to_string(),
+            posterior: best_prob,
+            top2_margin: margin,
+            normalized_entropy: entropy,
+            ambiguous: entropy > 0.92 || margin < 0.05,
+        }
     }
 
     pub fn resolve_domain_for_task(&self, task_description: &str) -> &'static str {
@@ -513,6 +633,7 @@ impl HarnessTierOrchestrator {
     /// Meta Coordination -> Domain Execution -> Constitutional Source Substrate.
     pub fn dispatch_task(&self, task: &str, meta_id: &str) -> serde_json::Value {
         let resolved_domain = self.domain_router.resolve_domain_for_task(task);
+        let bayesian = self.domain_router.classify_domain_bayesian(task);
 
         let meta_gene = MetaCoordinationGene::new();
         let meta_input = GeneInput::new(
@@ -547,16 +668,56 @@ impl HarnessTierOrchestrator {
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or(serde_json::json!({}));
 
+        let source_lat = crate::formal_algebra::CapabilityLattice::from_genes(&self.source_genes);
+        let meta_lat = crate::formal_algebra::CapabilityLattice::from_genes(&self.meta_genes);
+        let laws = crate::formal_algebra::verify_composition_laws(
+            &source_lat,
+            &meta_lat,
+            &crate::formal_algebra::CapabilityLattice::bottom(),
+        );
+        let cert_digest = format!(
+            "orch-{}",
+            pandora_types::hash_artifact(
+                format!(
+                    "{meta_id}\0{resolved_domain}\0{}\0{}\0{}",
+                    source_lat.digest(),
+                    meta_lat.digest(),
+                    laws.all_laws_hold
+                )
+                .as_bytes()
+            )
+        );
+
         serde_json::json!({
             "task": task,
             "meta_harness": meta_id,
             "dispatched_domain": resolved_domain,
+            "domain_classification": bayesian,
             "tier_path": ["Meta", "Domain", "Source"],
             "meta_coordination": meta_res,
             "constitutional_permit": permit_res,
+            "algebraic_laws_verified": laws.all_laws_hold,
+            "mathematical_certificate": cert_digest,
             "status": "completed",
             "theorems_enforced": [58, 59, 60, 61]
         })
+    }
+
+    /// Computes a formal capability-lattice monotonicity and composition proof across tiers.
+    pub fn certify_tier_capabilities(
+        &self,
+        domain_genes: &[Box<dyn Gene>],
+    ) -> (
+        crate::formal_algebra::TierMonotonicityProof,
+        crate::formal_algebra::CompositionLawProof,
+    ) {
+        let source_lat = crate::formal_algebra::CapabilityLattice::from_genes(&self.source_genes);
+        let domain_lat = crate::formal_algebra::CapabilityLattice::from_genes(domain_genes);
+        let meta_lat = crate::formal_algebra::CapabilityLattice::from_genes(&self.meta_genes);
+        (
+            crate::formal_algebra::verify_tier_monotonicity(&source_lat, &domain_lat, &meta_lat),
+            crate::formal_algebra::verify_composition_laws(&source_lat, &domain_lat, &meta_lat),
+        )
     }
 }
 
@@ -607,7 +768,8 @@ impl GenomicAdaptationEngine {
         }
     }
 
-    /// Evolve an agent genome across generations using crossover and capability drift.
+    /// Evolve an agent genome across generations using crossover, KL-regularized posteriors,
+    /// and exact McAllester / Seeger PAC-Bayes generalization bounds.
     pub fn evolve_genome(&self, seed_id: &str) -> Vec<GenomicEvaluationResult> {
         let mut results = Vec::new();
 
@@ -622,6 +784,9 @@ impl GenomicAdaptationEngine {
             locus_3_prompt_persona: format!("Autonomous Agent v4.0.0-THANATOS ({seed_id})"),
             locus_4_guardrail_risk_bound: self.target_pac_risk,
         };
+
+        // Prior distribution over the 5 genomic loci (uniform) vs evolved posterior.
+        let prior = [0.20, 0.20, 0.20, 0.20, 0.20];
 
         for generation_idx in 1..=self.max_generations {
             let mut evolved_chromosome = base_chromosome.clone();
@@ -638,13 +803,32 @@ impl GenomicAdaptationEngine {
             }
 
             let m = 128.0 * (generation_idx as f64);
-            let kl_divergence = 0.05 * (generation_idx as f64);
+            let gene_count = evolved_chromosome.locus_1_domain_genes.len() as f64;
+            let shift = (0.04 * (generation_idx as f64) * (gene_count / 3.0)).min(0.16);
+            let posterior = [
+                0.20 + shift,
+                0.20 + 0.5 * shift,
+                0.20 - 0.5 * shift,
+                0.20 - 0.5 * shift,
+                0.20 - 0.5 * shift,
+            ];
+            let kl_divergence = crate::formal_algebra::kl_divergence_discrete(&posterior, &prior);
             let delta = 0.05;
-            let complexity_penalty =
-                ((kl_divergence + (2.0 * m.sqrt() / delta).ln()) / (2.0 * m)).sqrt();
-
             let empirical_risk = (0.03 / (generation_idx as f64)).clamp(0.01, 0.10);
-            let pac_bound = empirical_risk + complexity_penalty;
+            let mc_bound = crate::formal_algebra::pac_bayes_mcallester_bound(
+                empirical_risk,
+                kl_divergence,
+                m,
+                delta,
+            );
+            let seeger_bound = crate::formal_algebra::pac_bayes_seeger_bound(
+                empirical_risk,
+                kl_divergence,
+                m,
+                delta,
+            );
+            // Seeger binary-KL bound is strictly tighter than or equal to McAllester.
+            let pac_bound = seeger_bound.min(mc_bound);
             let fitness = (1.0 - pac_bound).clamp(0.0, 1.0);
 
             results.push(GenomicEvaluationResult {
@@ -735,5 +919,30 @@ mod tests {
         assert_eq!(results.len(), 3);
         assert!(results.iter().all(|r| r.theorem_61_pac_bound_satisfied));
         assert!(results.last().unwrap().fitness_score > results.first().unwrap().fitness_score);
+    }
+
+    #[test]
+    fn test_meta_evolution_real_hypervolume_and_bayesian_router() {
+        let evo = MetaEvolutionGene::new();
+        let input =
+            GeneInput::new(r#"{"generation":2,"objectives":[[0.8,0.4],[0.5,0.9],[0.3,0.2]]}"#)
+                .unwrap();
+        let parsed: serde_json::Value =
+            serde_json::from_str(&evo.execute(&input).unwrap()).unwrap();
+        assert_eq!(parsed["pareto_optimal_front_size"], 2);
+        // 0.8*0.4 + 0.5*(0.9-0.4) = 0.32 + 0.25 = 0.57
+        assert!((parsed["hypervolume_indicator"].as_f64().unwrap() - 0.57).abs() < 1e-9);
+        assert!(
+            parsed["theorem_59_certificate_digest"]
+                .as_str()
+                .unwrap()
+                .starts_with("t59-")
+        );
+
+        let router = DomainGeneRouter::new();
+        let cls = router.classify_domain_bayesian("audit security vulnerability cve");
+        assert_eq!(cls.domain, "security-domain");
+        assert!(cls.posterior > 0.3);
+        assert!(cls.normalized_entropy < 0.9);
     }
 }

@@ -195,10 +195,9 @@ impl EvaluationSuiteStore {
         }
         let connection = Connection::open(path)?;
         set_private_permissions(path)?;
-        connection.busy_timeout(Duration::from_secs(5))?;
+        crate::configure_sqlite_wal_full(&connection, Duration::from_secs(5), false)?;
         connection.execute_batch(
-            "PRAGMA journal_mode = WAL;
-             CREATE TABLE IF NOT EXISTS evaluation_suites (
+            "CREATE TABLE IF NOT EXISTS evaluation_suites (
                  id TEXT PRIMARY KEY NOT NULL,
                  digest TEXT NOT NULL,
                  definition BLOB NOT NULL,
@@ -443,15 +442,17 @@ impl EvaluationSuiteStore {
     }
 
     pub fn load(&self, id: &str) -> Result<Vec<u8>, EvaluationSuiteError> {
-        let connection = self.lock()?;
-        let (digest, definition) = connection
-            .query_row(
-                "SELECT digest, definition FROM evaluation_suites WHERE id = ?1",
-                params![id],
-                |row| Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?)),
-            )
-            .optional()?
-            .ok_or(EvaluationSuiteError::SuiteNotFound)?;
+        let (digest, definition) = {
+            let connection = self.lock()?;
+            connection
+                .query_row(
+                    "SELECT digest, definition FROM evaluation_suites WHERE id = ?1",
+                    params![id],
+                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?)),
+                )
+                .optional()?
+                .ok_or(EvaluationSuiteError::SuiteNotFound)?
+        };
         if definition.is_empty() || definition.len() > MAX_EVALUATION_DEFINITION_BYTES {
             return Err(EvaluationSuiteError::CorruptRecord);
         }

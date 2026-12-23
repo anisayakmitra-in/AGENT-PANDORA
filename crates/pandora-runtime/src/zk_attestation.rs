@@ -150,7 +150,30 @@ impl FieldElement {
     #[inline]
     pub fn mul(self, rhs: Self) -> Self {
         let prod = (self.0 as u128) * (rhs.0 as u128);
-        Self((prod % (GOLDILOCKS_PRIME as u128)) as u64)
+        let lo = prod as u64;
+        let hi = (prod >> 64) as u64;
+        let hi_hi = hi >> 32;
+        let hi_lo = hi & 0xFFFF_FFFF;
+        // 2^96 == -1 (mod p), so borrow wraps by +2^64 == +(2^32 - 1)
+        let (t0, borrow) = lo.overflowing_sub(hi_hi);
+        let t0 = if borrow {
+            t0.wrapping_sub(0xFFFF_FFFF)
+        } else {
+            t0
+        };
+        // 2^64 == 2^32 - 1 (mod p), so hi_lo * 2^64 == (hi_lo << 32) - hi_lo
+        let t1 = (hi_lo << 32) - hi_lo;
+        let (res, carry) = t0.overflowing_add(t1);
+        let res = if carry {
+            res.wrapping_add(0xFFFF_FFFF)
+        } else {
+            res
+        };
+        Self(if res >= GOLDILOCKS_PRIME {
+            res - GOLDILOCKS_PRIME
+        } else {
+            res
+        })
     }
 
     /// Modular negation: -self mod p.
@@ -178,14 +201,31 @@ impl FieldElement {
         res
     }
 
-    /// Multiplicative inverse via Fermat's Little Theorem: a^(p-2) mod p.
+    /// Multiplicative inverse via Fermat's Little Theorem using the Goldilocks addition chain:
+    /// p - 2 = (2^31 - 1) * 2^33 + (2^32 - 1).
     /// Returns None if self == 0.
     pub fn inv(self) -> Option<Self> {
-        if self.0 == 0 {
-            None
-        } else {
-            Some(self.pow(GOLDILOCKS_PRIME - 2))
+        #[inline]
+        fn sq_n(mut v: FieldElement, n: u32) -> FieldElement {
+            for _ in 0..n {
+                v = v.mul(v);
+            }
+            v
         }
+
+        if self.0 == 0 {
+            return None;
+        }
+        let x = self;
+        let t2 = x.mul(x).mul(x);
+        let t3 = t2.mul(t2).mul(x);
+        let t6 = sq_n(t3, 3).mul(t3);
+        let t12 = sq_n(t6, 6).mul(t6);
+        let t24 = sq_n(t12, 12).mul(t12);
+        let t30 = sq_n(t24, 6).mul(t6);
+        let t31 = t30.mul(t30).mul(x);
+        let t32 = t31.mul(t31).mul(x);
+        Some(sq_n(t31, 33).mul(t32))
     }
 
     /// Computes primitive 2^m-th root of unity for order k = 2^m (m <= 32).
@@ -757,5 +797,49 @@ impl StateTransitionAir {
             return Ok(false);
         }
         proof.verify(None, None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn goldilocks_mul_and_inv_match_reference() {
+        let boundaries = [
+            0u64,
+            1,
+            2,
+            0xFFFF_FFFF,
+            1u64 << 32,
+            (1u64 << 32) + 1,
+            GOLDILOCKS_PRIME - 2,
+            GOLDILOCKS_PRIME - 1,
+            GOLDILOCKS_PRIME,
+            u64::MAX,
+        ];
+        let mut samples: Vec<u64> = boundaries.to_vec();
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        for _ in 0..64 {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            samples.push(state);
+        }
+        for &a_raw in &samples {
+            let a = FieldElement::new(a_raw);
+            if a == FieldElement::ZERO {
+                assert_eq!(a.inv(), None);
+            } else {
+                let inv = a.inv().expect("nonzero element must invert");
+                assert_eq!(a.mul(inv), FieldElement::ONE);
+                assert_eq!(inv, a.pow(GOLDILOCKS_PRIME - 2));
+            }
+            for &b_raw in &samples {
+                let b = FieldElement::new(b_raw);
+                let expected = ((a.0 as u128) * (b.0 as u128)) % (GOLDILOCKS_PRIME as u128);
+                assert_eq!(a.mul(b).0, expected as u64);
+            }
+        }
     }
 }

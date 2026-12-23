@@ -61,6 +61,8 @@ impl BatchVectorDispatcher {
     /// Auto-vectorizes into AVX2 / NEON SIMD instructions on modern LLVM backends.
     pub fn dot_product_f32(a: &[f32], b: &[f32]) -> f32 {
         let len = a.len().min(b.len());
+        let (a_chunks, a_rem) = a[..len].as_chunks::<8>();
+        let (b_chunks, b_rem) = b[..len].as_chunks::<8>();
         let mut acc0 = 0.0f32;
         let mut acc1 = 0.0f32;
         let mut acc2 = 0.0f32;
@@ -70,23 +72,20 @@ impl BatchVectorDispatcher {
         let mut acc6 = 0.0f32;
         let mut acc7 = 0.0f32;
 
-        let mut offset = 0;
-        while offset + 8 <= len {
-            acc0 += a[offset] * b[offset];
-            acc1 += a[offset + 1] * b[offset + 1];
-            acc2 += a[offset + 2] * b[offset + 2];
-            acc3 += a[offset + 3] * b[offset + 3];
-            acc4 += a[offset + 4] * b[offset + 4];
-            acc5 += a[offset + 5] * b[offset + 5];
-            acc6 += a[offset + 6] * b[offset + 6];
-            acc7 += a[offset + 7] * b[offset + 7];
-            offset += 8;
+        for (ac, bc) in a_chunks.iter().zip(b_chunks.iter()) {
+            acc0 += ac[0] * bc[0];
+            acc1 += ac[1] * bc[1];
+            acc2 += ac[2] * bc[2];
+            acc3 += ac[3] * bc[3];
+            acc4 += ac[4] * bc[4];
+            acc5 += ac[5] * bc[5];
+            acc6 += ac[6] * bc[6];
+            acc7 += ac[7] * bc[7];
         }
 
         let mut sum = (acc0 + acc1) + (acc2 + acc3) + (acc4 + acc5) + (acc6 + acc7);
-        while offset < len {
-            sum += a[offset] * b[offset];
-            offset += 1;
+        for (&x, &y) in a_rem.iter().zip(b_rem.iter()) {
+            sum += x * y;
         }
 
         sum
@@ -96,6 +95,8 @@ impl BatchVectorDispatcher {
     /// Uses 32-bit integer accumulators guaranteeing zero overflow (Theorem).
     pub fn dot_product_int8(a: &[i8], b: &[i8]) -> i32 {
         let len = a.len().min(b.len());
+        let (a_chunks, a_rem) = a[..len].as_chunks::<8>();
+        let (b_chunks, b_rem) = b[..len].as_chunks::<8>();
         let mut acc0 = 0i32;
         let mut acc1 = 0i32;
         let mut acc2 = 0i32;
@@ -105,23 +106,20 @@ impl BatchVectorDispatcher {
         let mut acc6 = 0i32;
         let mut acc7 = 0i32;
 
-        let mut offset = 0;
-        while offset + 8 <= len {
-            acc0 += (a[offset] as i32) * (b[offset] as i32);
-            acc1 += (a[offset + 1] as i32) * (b[offset + 1] as i32);
-            acc2 += (a[offset + 2] as i32) * (b[offset + 2] as i32);
-            acc3 += (a[offset + 3] as i32) * (b[offset + 3] as i32);
-            acc4 += (a[offset + 4] as i32) * (b[offset + 4] as i32);
-            acc5 += (a[offset + 5] as i32) * (b[offset + 5] as i32);
-            acc6 += (a[offset + 6] as i32) * (b[offset + 6] as i32);
-            acc7 += (a[offset + 7] as i32) * (b[offset + 7] as i32);
-            offset += 8;
+        for (ac, bc) in a_chunks.iter().zip(b_chunks.iter()) {
+            acc0 += (ac[0] as i32) * (bc[0] as i32);
+            acc1 += (ac[1] as i32) * (bc[1] as i32);
+            acc2 += (ac[2] as i32) * (bc[2] as i32);
+            acc3 += (ac[3] as i32) * (bc[3] as i32);
+            acc4 += (ac[4] as i32) * (bc[4] as i32);
+            acc5 += (ac[5] as i32) * (bc[5] as i32);
+            acc6 += (ac[6] as i32) * (bc[6] as i32);
+            acc7 += (ac[7] as i32) * (bc[7] as i32);
         }
 
         let mut sum = acc0 + acc1 + acc2 + acc3 + acc4 + acc5 + acc6 + acc7;
-        while offset < len {
-            sum += (a[offset] as i32) * (b[offset] as i32);
-            offset += 1;
+        for (&x, &y) in a_rem.iter().zip(b_rem.iter()) {
+            sum += (x as i32) * (y as i32);
         }
 
         sum
@@ -186,9 +184,18 @@ impl BatchVectorDispatcher {
 
     /// Top-K selection returning sorted pairs of (corpus_index, score).
     pub fn top_k(scores: &[f32], k: usize) -> Vec<(usize, f32)> {
+        if k == 0 || scores.is_empty() {
+            return Vec::new();
+        }
         let mut pairs: Vec<(usize, f32)> = scores.iter().copied().enumerate().collect();
-        // Sort in descending order of similarity
-        pairs.sort_by(|(_, a), (_, b)| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
-        pairs.into_iter().take(k).collect()
+        let cmp = |(_, a): &(usize, f32), (_, b): &(usize, f32)| {
+            b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal)
+        };
+        if k < pairs.len() {
+            pairs.select_nth_unstable_by(k, cmp);
+            pairs.truncate(k);
+        }
+        pairs.sort_by(cmp);
+        pairs
     }
 }

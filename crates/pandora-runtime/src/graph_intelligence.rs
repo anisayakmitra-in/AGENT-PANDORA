@@ -386,10 +386,9 @@ impl GraphStore {
         }
         let connection = Connection::open(path)?;
         set_private_permissions(path)?;
-        connection.busy_timeout(Duration::from_secs(5))?;
+        crate::configure_sqlite_wal_full(&connection, Duration::from_secs(5), false)?;
         connection.execute_batch(
-            "PRAGMA journal_mode = WAL;
-             CREATE TABLE IF NOT EXISTS graph_snapshots (
+            "CREATE TABLE IF NOT EXISTS graph_snapshots (
                  tenant TEXT NOT NULL,
                  workspace TEXT NOT NULL,
                  kind TEXT NOT NULL,
@@ -449,20 +448,22 @@ impl GraphStore {
         kind: GraphKind,
         scope: &GraphScope,
     ) -> Result<Option<GraphSnapshot>, GraphStoreError> {
-        let connection = self
-            .connection
-            .lock()
-            .map_err(|_| GraphStoreError::LockPoisoned)?;
-        let mut statement = connection.prepare(
-            "SELECT digest, snapshot_json FROM graph_snapshots
-             WHERE tenant = ?1 AND workspace = ?2 AND kind = ?3",
-        )?;
-        let mut rows = statement.query(params![scope.tenant, scope.workspace, kind.as_str()])?;
-        let Some(row) = rows.next()? else {
-            return Ok(None);
+        let (digest, snapshot_json): (String, String) = {
+            let connection = self
+                .connection
+                .lock()
+                .map_err(|_| GraphStoreError::LockPoisoned)?;
+            let mut statement = connection.prepare_cached(
+                "SELECT digest, snapshot_json FROM graph_snapshots
+                 WHERE tenant = ?1 AND workspace = ?2 AND kind = ?3",
+            )?;
+            let mut rows =
+                statement.query(params![scope.tenant, scope.workspace, kind.as_str()])?;
+            let Some(row) = rows.next()? else {
+                return Ok(None);
+            };
+            (row.get(0)?, row.get(1)?)
         };
-        let digest: String = row.get(0)?;
-        let snapshot_json: String = row.get(1)?;
         if snapshot_json.len() > MAX_GRAPH_SNAPSHOT_BYTES {
             return Err(GraphStoreError::SnapshotTooLarge);
         }

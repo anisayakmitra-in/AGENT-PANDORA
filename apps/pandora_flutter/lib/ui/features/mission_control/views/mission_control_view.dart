@@ -114,11 +114,16 @@ class MissionControlShellView extends StatelessWidget {
                       : 'বাংলা',
                 ),
               ),
-              IconButton(
-                key: const ValueKey('refresh_button'),
-                tooltip: l10n.refreshTooltip,
-                onPressed: viewModel.loading ? null : viewModel.refresh,
-                icon: const Icon(Icons.refresh),
+              ListenableBuilder(
+                listenable: viewModel,
+                builder: (context, _) {
+                  return IconButton(
+                    key: const ValueKey('refresh_button'),
+                    tooltip: l10n.refreshTooltip,
+                    onPressed: viewModel.loading ? null : viewModel.refresh,
+                    icon: const Icon(Icons.refresh),
+                  );
+                },
               ),
             ],
           ),

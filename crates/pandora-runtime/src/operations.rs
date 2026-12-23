@@ -63,7 +63,6 @@ impl OperationalRecorder {
         event: OperationalEvent,
         status: OperationalStatus,
     ) -> std::io::Result<()> {
-        fs::create_dir_all(&self.directory)?;
         let path = self.directory.join("telemetry.jsonl");
         if fs::metadata(&path).is_ok_and(|metadata| metadata.len() >= MAX_TELEMETRY_BYTES) {
             let rotated = self.directory.join("telemetry.previous.jsonl");
@@ -80,7 +79,24 @@ impl OperationalRecorder {
         };
         let mut bytes = serde_json::to_vec(&record).map_err(std::io::Error::other)?;
         bytes.push(b'\n');
-        let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+        let open_file = || {
+            let mut opts = OpenOptions::new();
+            opts.create(true).append(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o600);
+            }
+            opts.open(&path)
+        };
+        let mut file = match open_file() {
+            Ok(file) => file,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                fs::create_dir_all(&self.directory)?;
+                open_file()?
+            }
+            Err(err) => return Err(err),
+        };
         set_private_permissions(&file)?;
         file.write_all(&bytes)
     }

@@ -172,6 +172,7 @@ const STOP_WORDS: &[&str] = &[
 ];
 
 /// 64-bit FNV-1a hash with custom seed for deterministic hashing.
+#[inline]
 fn hash64_seed(bytes: &[u8], seed: u64) -> u64 {
     let mut h = 0xcbf29ce484222325 ^ seed;
     for &b in bytes {
@@ -181,14 +182,45 @@ fn hash64_seed(bytes: &[u8], seed: u64) -> u64 {
     h
 }
 
-/// Tokenizes text into lowercase alphanumeric words and sub-tokens.
-/// Handles camelCase, snake_case, kebab-case, dots, colons, and punctuation.
-/// Filters common non-technical stop words.
-pub fn tokenize(text: &str) -> Vec<String> {
-    let mut tokens = Vec::new();
-    let mut current_word = String::new();
+/// Streaming 64-bit FNV-1a hash equivalent to `hash64_seed(format!("^{s}$").as_bytes(), seed)`.
+#[inline]
+fn hash64_seed_bounded(bytes: &[u8], seed: u64) -> u64 {
+    let mut h = 0xcbf29ce484222325 ^ seed;
+    h ^= b'^' as u64;
+    h = h.wrapping_mul(0x100000001b3);
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h ^= b'$' as u64;
+    h = h.wrapping_mul(0x100000001b3);
+    h
+}
 
+/// Iterates over lowercase alphanumeric tokens (handling camelCase boundaries)
+/// while filtering stop words, reusing a single scratch buffer to avoid heap
+/// allocations for stop words and callers that only inspect token slices.
+pub(crate) fn for_each_token(text: &str, mut visit: impl FnMut(&str)) {
+    let mut current_word = String::new();
     let mut prev_char: Option<char> = None;
+
+    let flush = |current_word: &mut String, visit: &mut dyn FnMut(&str)| {
+        if current_word.is_empty() {
+            return;
+        }
+        if current_word.is_ascii() {
+            current_word.make_ascii_lowercase();
+            if !is_stop_word(current_word) {
+                visit(current_word);
+            }
+        } else {
+            let word = current_word.to_lowercase();
+            if !is_stop_word(&word) {
+                visit(&word);
+            }
+        }
+        current_word.clear();
+    };
 
     for ch in text.chars() {
         if ch.is_alphanumeric() {
@@ -198,45 +230,58 @@ pub fn tokenize(text: &str) -> Vec<String> {
                 && ch.is_uppercase()
                 && !current_word.is_empty()
             {
-                let word = current_word.to_lowercase();
-                if !is_stop_word(&word) {
-                    tokens.push(word);
-                }
-                current_word.clear();
+                flush(&mut current_word, &mut visit);
             }
             current_word.push(ch);
             prev_char = Some(ch);
         } else {
             // Delimiter encountered (whitespace, punctuation, symbols)
-            if !current_word.is_empty() {
-                let word = current_word.to_lowercase();
-                if !is_stop_word(&word) {
-                    tokens.push(word);
-                }
-                current_word.clear();
-            }
+            flush(&mut current_word, &mut visit);
             prev_char = None;
         }
     }
 
-    if !current_word.is_empty() {
-        let word = current_word.to_lowercase();
-        if !is_stop_word(&word) {
-            tokens.push(word);
-        }
-    }
+    flush(&mut current_word, &mut visit);
+}
 
+/// Tokenizes text into lowercase alphanumeric words and sub-tokens.
+/// Handles camelCase, snake_case, kebab-case, dots, colons, and punctuation.
+/// Filters common non-technical stop words.
+pub fn tokenize(text: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    for_each_token(text, |word| tokens.push(word.to_owned()));
     tokens
+}
+
+/// Extracts total token count and alphabetically-sorted term frequencies from pre-tokenized terms.
+pub(crate) fn extract_term_frequencies_from_tokens(
+    tokens: &[String],
+) -> (usize, Vec<(String, u32)>) {
+    let len = tokens.len();
+    let mut counts: HashMap<&str, u32> = HashMap::new();
+    for token in tokens {
+        *counts.entry(token.as_str()).or_insert(0) += 1;
+    }
+    let mut sorted: Vec<(String, u32)> = counts
+        .into_iter()
+        .map(|(term, count)| (term.to_owned(), count))
+        .collect();
+    sorted.sort_by(|a, b| a.0.cmp(&b.0));
+    (len, sorted)
 }
 
 /// Extracts total token count and alphabetically-sorted term frequencies from input text.
 pub fn extract_term_frequencies(text: &str) -> (usize, Vec<(String, u32)>) {
-    let tokens = tokenize(text);
-    let len = tokens.len();
+    let mut len = 0usize;
     let mut counts: HashMap<String, u32> = HashMap::new();
-    for token in tokens {
-        *counts.entry(token).or_insert(0) += 1;
-    }
+    for_each_token(text, |token| {
+        len += 1;
+        if let Some(count) = counts.get_mut(token) {
+            *count += 1;
+        } else {
+            counts.insert(token.to_owned(), 1);
+        }
+    });
     let mut sorted: Vec<(String, u32)> = counts.into_iter().collect();
     sorted.sort_by(|a, b| a.0.cmp(&b.0));
     (len, sorted)
@@ -247,7 +292,7 @@ fn is_stop_word(word: &str) -> bool {
     if word.len() < 2 && !word.chars().all(|c| c.is_ascii_digit()) {
         return true;
     }
-    STOP_WORDS.binary_search(&word).is_ok() || STOP_WORDS.contains(&word)
+    STOP_WORDS.binary_search(&word).is_ok()
 }
 
 /// In-memory Okapi BM25 sparse inverted index.
@@ -342,10 +387,11 @@ impl SparseBm25Index {
         self.doc_count += 1;
 
         for (term, tf) in term_freqs {
-            self.postings
-                .entry(term.clone())
-                .or_default()
-                .push((doc_id, *tf));
+            if let Some(list) = self.postings.get_mut(term) {
+                list.push((doc_id, *tf));
+            } else {
+                self.postings.insert(term.clone(), vec![(doc_id, *tf)]);
+            }
         }
     }
 
@@ -367,6 +413,8 @@ impl SparseBm25Index {
         }
 
         let avgdl = self.avg_doc_length();
+        let k1_one_minus_b = BM25_K1 * (1.0 - BM25_B);
+        let k1_b_over_avgdl = BM25_K1 * BM25_B / avgdl;
         let mut scores: HashMap<usize, f32> = HashMap::new();
 
         let mut unique_query_tokens = query_tokens;
@@ -380,12 +428,13 @@ impl SparseBm25Index {
                 let n_q = postings_list.len() as f32;
                 // Robertson-Spärck Jones IDF formula with +1.0 floor smoothing
                 let idf = ((n_docs - n_q + 0.5) / (n_q + 0.5) + 1.0).ln().max(0.1);
+                let idf_k1_plus_1 = idf * (BM25_K1 + 1.0);
 
                 for &(doc_id, tf) in postings_list {
                     let doc_len = *self.doc_lengths.get(&doc_id).unwrap_or(&1) as f32;
                     let tf_f = tf as f32;
-                    let denom = tf_f + BM25_K1 * (1.0 - BM25_B + BM25_B * (doc_len / avgdl));
-                    let term_score = idf * (tf_f * (BM25_K1 + 1.0)) / denom;
+                    let denom = tf_f + k1_one_minus_b + k1_b_over_avgdl * doc_len;
+                    let term_score = (idf_k1_plus_1 * tf_f) / denom;
 
                     *scores.entry(doc_id).or_insert(0.0) += term_score;
                 }
@@ -422,55 +471,132 @@ impl DenseFeatureHasher {
     /// Projects arbitrary text into a normalized dense vector of dimension `DENSE_DIMENSION` ($d = 128$).
     pub fn vectorize(&self, text: &str) -> [f32; DENSE_DIMENSION] {
         let mut vector = [0.0f32; DENSE_DIMENSION];
-        let tokens = tokenize(text);
-        if tokens.is_empty() {
+        let mut saw_token = false;
+        for_each_token(text, |token| {
+            saw_token = true;
+            self.project_token(token, &mut vector);
+        });
+        if !saw_token {
             return vector;
         }
-
-        for token in &tokens {
-            // Apply domain diagnostic weight multiplier for error / recovery concepts
-            let token_weight = match token.as_str() {
-                "error" | "fail" | "failed" | "failure" | "panic" | "mismatch" | "diagnostic"
-                | "diagnostics" | "syntax" | "assert" | "type" | "null" | "overflow"
-                | "timeout" | "abort" | "verifier" | "sop" | "rule" | "lesson" => 2.5,
-                _ => 1.5,
-            };
-
-            // Full token projection with word-boundary markers
-            let bounded = format!("^{token}$");
-            self.project_feature(&bounded, token_weight, &mut vector);
-
-            // Character 3-grams and 4-grams for subword / typo robustness
-            let chars: Vec<char> = token.chars().collect();
-            if chars.len() >= 3 {
-                for window in chars.windows(3) {
-                    let gram: String = window.iter().collect();
-                    self.project_feature(&gram, 0.8, &mut vector);
-                }
-            }
-            if chars.len() >= 4 {
-                for window in chars.windows(4) {
-                    let gram: String = window.iter().collect();
-                    self.project_feature(&gram, 0.8, &mut vector);
-                }
-            }
-        }
-
-        // L2 normalization to unit hypersphere
-        let norm_sq: f32 = crate::arch_simd::simd_norm_sq_128(&vector);
-        if norm_sq > 1e-9 {
-            let norm = norm_sq.sqrt();
-            for val in &mut vector {
-                *val /= norm;
-            }
-        }
-
+        Self::normalize_l2(&mut vector);
         vector
     }
 
-    /// Projects a single feature string into the vector with signed dual-hash bucketing.
-    fn project_feature(&self, feature: &str, weight: f32, vector: &mut [f32; DENSE_DIMENSION]) {
-        let bytes = feature.as_bytes();
+    /// Projects pre-tokenized terms into a normalized dense vector of dimension `DENSE_DIMENSION`.
+    pub fn vectorize_tokens<S: AsRef<str>>(&self, tokens: &[S]) -> [f32; DENSE_DIMENSION] {
+        let mut vector = [0.0f32; DENSE_DIMENSION];
+        if tokens.is_empty() {
+            return vector;
+        }
+        for token in tokens {
+            self.project_token(token.as_ref(), &mut vector);
+        }
+        Self::normalize_l2(&mut vector);
+        vector
+    }
+
+    #[inline]
+    fn normalize_l2(vector: &mut [f32; DENSE_DIMENSION]) {
+        let norm_sq: f32 = crate::arch_simd::simd_norm_sq_128(vector);
+        if norm_sq > 1e-9 {
+            let norm = norm_sq.sqrt();
+            for val in vector.iter_mut() {
+                *val /= norm;
+            }
+        }
+    }
+
+    #[inline]
+    fn project_token(&self, token: &str, vector: &mut [f32; DENSE_DIMENSION]) {
+        // Apply domain diagnostic weight multiplier for error / recovery concepts
+        let token_weight = match token {
+            "error" | "fail" | "failed" | "failure" | "panic" | "mismatch" | "diagnostic"
+            | "diagnostics" | "syntax" | "assert" | "type" | "null" | "overflow" | "timeout"
+            | "abort" | "verifier" | "sop" | "rule" | "lesson" => 2.5,
+            _ => 1.5,
+        };
+
+        // Full token projection with word-boundary markers (zero heap allocation)
+        let token_bytes = token.as_bytes();
+        self.project_bounded_bytes(token_bytes, token_weight, vector);
+
+        // Character 3-grams and 4-grams for subword / typo robustness (zero heap allocation)
+        if token.is_ascii() {
+            for window in token_bytes.windows(3) {
+                self.project_feature_bytes(window, 0.8, vector);
+            }
+            for window in token_bytes.windows(4) {
+                self.project_feature_bytes(window, 0.8, vector);
+            }
+        } else {
+            let mut stack_offsets = [0usize; 65];
+            let mut count = 0usize;
+            let mut heap_offsets: Option<Vec<usize>> = None;
+            for (byte_idx, _) in token.char_indices() {
+                if let Some(vec) = heap_offsets.as_mut() {
+                    vec.push(byte_idx);
+                } else if count < 64 {
+                    stack_offsets[count] = byte_idx;
+                    count += 1;
+                } else {
+                    let mut vec = Vec::with_capacity(128);
+                    vec.extend_from_slice(&stack_offsets[..count]);
+                    vec.push(byte_idx);
+                    heap_offsets = Some(vec);
+                }
+            }
+            let offsets: &[usize] = if let Some(vec) = heap_offsets.as_mut() {
+                vec.push(token_bytes.len());
+                vec.as_slice()
+            } else {
+                stack_offsets[count] = token_bytes.len();
+                &stack_offsets[..=count]
+            };
+            let char_count = offsets.len() - 1;
+            if char_count >= 3 {
+                for i in 0..=char_count - 3 {
+                    self.project_feature_bytes(
+                        &token_bytes[offsets[i]..offsets[i + 3]],
+                        0.8,
+                        vector,
+                    );
+                }
+            }
+            if char_count >= 4 {
+                for i in 0..=char_count - 4 {
+                    self.project_feature_bytes(
+                        &token_bytes[offsets[i]..offsets[i + 4]],
+                        0.8,
+                        vector,
+                    );
+                }
+            }
+        }
+    }
+
+    #[inline]
+    fn project_bounded_bytes(
+        &self,
+        bytes: &[u8],
+        weight: f32,
+        vector: &mut [f32; DENSE_DIMENSION],
+    ) {
+        let h1 = hash64_seed_bounded(bytes, 0xcbf29ce484222325);
+        let h2 = hash64_seed_bounded(bytes, 0x9e3779b97f4a7c15);
+        let index = (h1 % (self.dimension as u64)) as usize;
+        let sign = if (h2 & 1) == 0 { 1.0f32 } else { -1.0f32 };
+        vector[index] += weight * sign;
+    }
+
+    /// Projects a single feature byte slice into the vector with signed dual-hash bucketing.
+    #[inline]
+    fn project_feature_bytes(
+        &self,
+        bytes: &[u8],
+        weight: f32,
+        vector: &mut [f32; DENSE_DIMENSION],
+    ) {
         let h1 = hash64_seed(bytes, 0xcbf29ce484222325);
         let h2 = hash64_seed(bytes, 0x9e3779b97f4a7c15);
 
@@ -500,10 +626,23 @@ impl DenseFeatureHasher {
         query_vec: &[f32; DENSE_DIMENSION],
         doc_vecs: &[(usize, [f32; DENSE_DIMENSION])],
     ) -> Vec<(usize, f32)> {
-        let mut scores: Vec<(usize, f32)> = doc_vecs
-            .iter()
-            .map(|(doc_id, doc_vec)| (*doc_id, self.cosine_similarity(query_vec, doc_vec)))
-            .collect();
+        let norm_q_sq: f32 = crate::arch_simd::simd_norm_sq_128(query_vec);
+        let mut scores: Vec<(usize, f32)> = if norm_q_sq < 1e-9 {
+            doc_vecs.iter().map(|(doc_id, _)| (*doc_id, 0.0)).collect()
+        } else {
+            doc_vecs
+                .iter()
+                .map(|(doc_id, doc_vec)| {
+                    let norm_d_sq = crate::arch_simd::simd_norm_sq_128(doc_vec);
+                    let sim = if norm_d_sq < 1e-9 {
+                        0.0
+                    } else {
+                        crate::arch_simd::simd_dot_product_128(query_vec, doc_vec).clamp(0.0, 1.0)
+                    };
+                    (*doc_id, sim)
+                })
+                .collect()
+        };
         scores.sort_by(|a, b| {
             b.1.partial_cmp(&a.1)
                 .unwrap_or(std::cmp::Ordering::Equal)
@@ -535,10 +674,22 @@ impl DenseFeatureHasher {
         query_dense: &[f32; DENSE_DIMENSION],
         doc_vecs: &[(usize, QuantizedVector)],
     ) -> Vec<(usize, f32)> {
-        let mut scores: Vec<(usize, f32)> = doc_vecs
-            .iter()
-            .map(|(doc_id, doc_vec)| (*doc_id, self.score_quantized(query_dense, doc_vec)))
-            .collect();
+        let norm_q_sq: f32 = crate::arch_simd::simd_norm_sq_128(query_dense);
+        let mut scores: Vec<(usize, f32)> = if norm_q_sq < 1e-9 {
+            doc_vecs.iter().map(|(doc_id, _)| (*doc_id, 0.0)).collect()
+        } else {
+            doc_vecs
+                .iter()
+                .map(|(doc_id, doc_vec)| {
+                    let sim = if doc_vec.scale < 1e-9 {
+                        0.0
+                    } else {
+                        doc_vec.dot_f32(query_dense)
+                    };
+                    (*doc_id, sim)
+                })
+                .collect()
+        };
         scores.sort_by(|a, b| {
             b.1.partial_cmp(&a.1)
                 .unwrap_or(std::cmp::Ordering::Equal)
@@ -674,7 +825,8 @@ impl HybridRrfRanker {
         dense_scores: &[(usize, f32)],
     ) -> Vec<HybridRankItem> {
         // doc_id -> (Option<sparse_rank>, Option<dense_rank>, sparse_score, dense_score)
-        let mut map: HashMap<usize, (Option<usize>, Option<usize>, f32, f32)> = HashMap::new();
+        let mut map: HashMap<usize, (Option<usize>, Option<usize>, f32, f32)> =
+            HashMap::with_capacity(sparse_scores.len().max(dense_scores.len()));
 
         for (rank_0, &(doc_id, score)) in sparse_scores.iter().enumerate() {
             if score > 0.0 {
@@ -692,7 +844,7 @@ impl HybridRrfRanker {
             }
         }
 
-        let mut results = Vec::new();
+        let mut results = Vec::with_capacity(map.len());
         for (doc_id, (s_rank, d_rank, s_score, d_score)) in map {
             let mut rrf_score = 0.0f32;
             if let Some(r) = s_rank {
@@ -1181,5 +1333,10 @@ mod tests {
             precision > 0.99,
             "Ranking precision {precision} must strictly exceed 0.99"
         );
+    }
+
+    #[test]
+    fn stop_words_are_strictly_sorted() {
+        assert!(STOP_WORDS.windows(2).all(|w| w[0] < w[1]));
     }
 }
