@@ -2355,6 +2355,205 @@ pub(super) fn handle_connection(
                 )?;
             }
         },
+        ("GET", "/api/dots") => {
+            let data_dir = cron_monitor.as_ref().map(|cm| cm.0.clone()).or_else(|| {
+                crate::config::RuntimeConfig::load(crate::config::ConfigOverrides::default())
+                    .ok()
+                    .map(|c| c.data_dir().to_path_buf())
+            });
+            let dots = data_dir
+                .as_deref()
+                .and_then(|dir| crate::dots::DotManager::from_data_dir(dir).list_dots().ok())
+                .unwrap_or_default();
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({ "dots": dots, "count": dots.len() }),
+                local_port,
+            )?;
+        }
+        ("POST", "/api/dots/pause") => match serde_json::from_slice::<Value>(&body) {
+            Ok(payload) => {
+                let dot_id = payload.get("dot_id").and_then(Value::as_str).unwrap_or("");
+                let reason = payload
+                    .get("reason")
+                    .and_then(Value::as_str)
+                    .unwrap_or("cockpit pause");
+                let data_dir = cron_monitor.as_ref().map(|cm| cm.0.clone()).or_else(|| {
+                    crate::config::RuntimeConfig::load(crate::config::ConfigOverrides::default())
+                        .ok()
+                        .map(|c| c.data_dir().to_path_buf())
+                });
+                match data_dir.as_deref().map(|dir| {
+                    crate::dots::DotManager::from_data_dir(dir).pause_dot(dot_id, reason)
+                }) {
+                    Some(Ok(dot)) => {
+                        write_json_response(
+                            &mut stream,
+                            200,
+                            "OK",
+                            &json!({ "dot": dot }),
+                            local_port,
+                        )?;
+                    }
+                    Some(Err(err)) => {
+                        write_json_response(
+                            &mut stream,
+                            400,
+                            "Bad Request",
+                            &json!({ "error": err.to_string() }),
+                            local_port,
+                        )?;
+                    }
+                    None => {
+                        write_json_response(
+                            &mut stream,
+                            500,
+                            "Internal Server Error",
+                            &json!({ "error": "data_dir_unavailable" }),
+                            local_port,
+                        )?;
+                    }
+                }
+            }
+            Err(_) => {
+                write_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid_json"}),
+                    local_port,
+                )?;
+            }
+        },
+        ("POST", "/api/dots/redirect") => match serde_json::from_slice::<Value>(&body) {
+            Ok(payload) => {
+                let dot_id = payload.get("dot_id").and_then(Value::as_str).unwrap_or("");
+                let instruction = payload
+                    .get("instruction")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let data_dir = cron_monitor.as_ref().map(|cm| cm.0.clone()).or_else(|| {
+                    crate::config::RuntimeConfig::load(crate::config::ConfigOverrides::default())
+                        .ok()
+                        .map(|c| c.data_dir().to_path_buf())
+                });
+                match data_dir.as_deref().map(|dir| {
+                    crate::dots::DotManager::from_data_dir(dir).redirect_dot(dot_id, instruction)
+                }) {
+                    Some(Ok(dot)) => {
+                        write_json_response(
+                            &mut stream,
+                            200,
+                            "OK",
+                            &json!({ "dot": dot }),
+                            local_port,
+                        )?;
+                    }
+                    Some(Err(err)) => {
+                        write_json_response(
+                            &mut stream,
+                            400,
+                            "Bad Request",
+                            &json!({ "error": err.to_string() }),
+                            local_port,
+                        )?;
+                    }
+                    None => {
+                        write_json_response(
+                            &mut stream,
+                            500,
+                            "Internal Server Error",
+                            &json!({ "error": "data_dir_unavailable" }),
+                            local_port,
+                        )?;
+                    }
+                }
+            }
+            Err(_) => {
+                write_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid_json"}),
+                    local_port,
+                )?;
+            }
+        },
+        ("POST", "/api/dots/approve") => match serde_json::from_slice::<Value>(&body) {
+            Ok(payload) => {
+                let dot_id = payload.get("dot_id").and_then(Value::as_str).unwrap_or("");
+                let data_dir = cron_monitor.as_ref().map(|cm| cm.0.clone()).or_else(|| {
+                    crate::config::RuntimeConfig::load(crate::config::ConfigOverrides::default())
+                        .ok()
+                        .map(|c| c.data_dir().to_path_buf())
+                });
+                match data_dir
+                    .as_deref()
+                    .map(|dir| crate::dots::DotManager::from_data_dir(dir).approve_takeover(dot_id))
+                {
+                    Some(Ok(dot)) => {
+                        write_json_response(
+                            &mut stream,
+                            200,
+                            "OK",
+                            &json!({ "dot": dot }),
+                            local_port,
+                        )?;
+                    }
+                    Some(Err(err)) => {
+                        write_json_response(
+                            &mut stream,
+                            400,
+                            "Bad Request",
+                            &json!({ "error": err.to_string() }),
+                            local_port,
+                        )?;
+                    }
+                    None => {
+                        write_json_response(
+                            &mut stream,
+                            500,
+                            "Internal Server Error",
+                            &json!({ "error": "data_dir_unavailable" }),
+                            local_port,
+                        )?;
+                    }
+                }
+            }
+            Err(_) => {
+                write_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid_json"}),
+                    local_port,
+                )?;
+            }
+        },
+        ("GET", "/api/plugins/verticals") => {
+            let data_dir = cron_monitor.as_ref().map(|cm| cm.0.clone()).or_else(|| {
+                crate::config::RuntimeConfig::load(crate::config::ConfigOverrides::default())
+                    .ok()
+                    .map(|c| c.data_dir().to_path_buf())
+            });
+            let packs = data_dir
+                .as_deref()
+                .and_then(|dir| {
+                    crate::vertical_plugins::VerticalPluginRegistry::from_data_dir(dir)
+                        .list_packs()
+                        .ok()
+                })
+                .unwrap_or_default();
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({ "packs": packs, "count": packs.len() }),
+                local_port,
+            )?;
+        }
         _ => {
             write_json_response(
                 &mut stream,
