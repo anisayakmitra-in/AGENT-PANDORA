@@ -5,7 +5,6 @@ use crate::sessions::SessionStore;
 use pandora_types::{
     CuratorPassResult, CuratorStatus, PrincipalId, TenantId, Timestamp, WorkspaceId,
 };
-use rusqlite::Connection;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -82,12 +81,10 @@ impl CuratorEngine {
         let store = SessionStore::open(&self.sessions_db_path)
             .map_err(|e| CuratorError::Database(e.to_string()))?;
 
-        let archives = store
-            .list_recent_archives(tenant_id, workspace_id, 1024)
-            .unwrap_or_default();
-        let sops = store
-            .list_sops_by_intent(tenant_id, workspace_id, None)
-            .unwrap_or_default();
+        let (total_sessions, last_curation_timestamp) = store
+            .archive_stats(tenant_id, workspace_id)
+            .unwrap_or((0, None));
+        let crystallized_sops = store.count_sops(tenant_id, workspace_id).unwrap_or(0);
 
         let db_size = Self::get_file_size(&self.sessions_db_path);
         let wal_path = Self::wal_path_for(&self.sessions_db_path);
@@ -95,15 +92,15 @@ impl CuratorEngine {
 
         let fleet_engine = FleetEngine::open(&self.fleet_db_path)
             .map_err(|e| CuratorError::Fleet(e.to_string()))?;
-        let supervisors = fleet_engine.list_supervisors().unwrap_or_default();
+        let total_supervisors = fleet_engine.count_supervisors().unwrap_or(0);
 
         Ok(CuratorStatus {
-            total_sessions: archives.len(),
-            crystallized_sops: sops.len(),
-            total_supervisors: supervisors.len(),
+            total_sessions,
+            crystallized_sops,
+            total_supervisors,
             database_size_bytes: db_size,
             wal_size_bytes: wal_size,
-            last_curation_timestamp: archives.first().map(|a| a.created_at.as_unix_seconds()),
+            last_curation_timestamp,
         })
     }
 
@@ -157,23 +154,9 @@ impl CuratorEngine {
             .unwrap_or_default();
         let stale_supervisors_reaped = reaped.len();
 
-        // 3. Perform SQLite WAL checkpointing and optimize
-        let wal_checkpointed = if self.sessions_db_path.exists() {
-            Connection::open(&self.sessions_db_path)
-                .map(|conn| {
-                    let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA optimize;");
-                    true
-                })
-                .unwrap_or(false)
-        } else {
-            false
-        };
-
-        if self.fleet_db_path.exists() {
-            let _ = Connection::open(&self.fleet_db_path).map(|conn| {
-                conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA optimize;")
-            });
-        }
+        // 3. Perform SQLite WAL checkpointing and optimize on the already-open handles
+        let wal_checkpointed = store.checkpoint_and_optimize().is_ok();
+        let _ = fleet_engine.checkpoint_and_optimize();
 
         let db_size_after = Self::get_file_size(&self.sessions_db_path)
             + Self::get_file_size(&Self::wal_path_for(&self.sessions_db_path));

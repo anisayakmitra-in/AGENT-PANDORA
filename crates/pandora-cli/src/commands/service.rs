@@ -73,8 +73,8 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         .map_err(|_| CliError::internal("could not configure the local service", json!({})))?
         .with_rpc_ledger(Arc::new(rpc_ledger)),
     );
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_io()
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
         .build()
         .map_err(|_| CliError::internal("could not start the local service runtime", json!({})))?;
 

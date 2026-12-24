@@ -37,6 +37,9 @@ class MissionControlViewModel extends ChangeNotifier {
   String _searchQuery = '';
   bool _onlyHealthy = false;
   Locale? _locale;
+  late final ValueNotifier<Locale?> localeNotifier = ValueNotifier<Locale?>(
+    _locale,
+  );
 
   CockpitTelemetry? get telemetry => _telemetry;
   List<ChatTurnRecord> get chatHistory => _chatHistory;
@@ -57,6 +60,12 @@ class MissionControlViewModel extends ChangeNotifier {
   String get searchQuery => _searchQuery;
   bool get onlyHealthy => _onlyHealthy;
   Locale? get locale => _locale;
+
+  @override
+  void dispose() {
+    localeNotifier.dispose();
+    super.dispose();
+  }
 
   double get healthScorePercent {
     final t = _telemetry;
@@ -92,6 +101,7 @@ class MissionControlViewModel extends ChangeNotifier {
     _locale = _locale?.languageCode == 'bn'
         ? const Locale('en')
         : const Locale('bn');
+    localeNotifier.value = _locale;
     notifyListeners();
   }
 
@@ -101,14 +111,19 @@ class MissionControlViewModel extends ChangeNotifier {
     _localDataPurged = false;
     notifyListeners();
     try {
-      final studio = await repository.loadStudioState();
+      final results = await Future.wait<Object>([
+        repository.loadStudioState(),
+        repository.listWorkspace(_currentRelPath),
+      ]);
+      final studio = results[0] as StudioStateSnapshot;
+      final workspace = results[1] as List<WorkspaceEntry>;
       _telemetry = studio.cockpit;
       _chatHistory = studio.chatHistory;
       _factoryRuns = studio.factoryRuns;
       _activeSession = studio.activeSession;
       _sessionIds = studio.sessionIds;
       _provider = studio.provider;
-      _workspaceEntries = await repository.listWorkspace(_currentRelPath);
+      _workspaceEntries = workspace;
     } catch (_) {
       try {
         _telemetry = await repository.loadTelemetry();

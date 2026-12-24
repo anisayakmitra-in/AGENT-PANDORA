@@ -299,8 +299,22 @@ impl LatsEngine {
         let max_rollouts = self.budget.max_rollouts() as usize;
         let max_depth = self.budget.max_depth();
 
+        // Precompute unique actions ordered by descending prior (matching first-seen tie-breaking).
+        let mut ordered_actions: Vec<usize> = Vec::with_capacity(actions.len());
+        for &a in actions {
+            if !ordered_actions.contains(&a) {
+                ordered_actions.push(a);
+            }
+        }
+        let prior_for = |a: usize| priors[a.min(priors.len() - 1)];
+        ordered_actions.sort_by(|&a, &b| {
+            prior_for(b)
+                .partial_cmp(&prior_for(a))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+
         // Node storage indexed by id.
-        let mut nodes: Vec<LatsNode<S>> = Vec::new();
+        let mut nodes: Vec<LatsNode<S>> = Vec::with_capacity(max_rollouts + 1);
         let mut next_id: u64 = 0;
         let new_id = |next: &mut u64| -> u64 {
             let id = *next;
@@ -324,10 +338,11 @@ impl LatsEngine {
         });
 
         let mut max_depth_reached: u32 = 0;
+        let mut path: Vec<u64> = Vec::with_capacity(max_depth as usize + 2);
 
         for _ in 0..max_rollouts {
             // --- Selection ---
-            let mut path: Vec<u64> = Vec::new();
+            path.clear();
             let mut current = root_id;
             path.push(current);
 
@@ -388,26 +403,16 @@ impl LatsEngine {
 
             // --- Expansion ---
             let leaf = node_by_id(&nodes, current).unwrap();
+            let leaf_depth = leaf.depth;
             let mut expanded_now = false;
-            if leaf.depth < max_depth && !leaf.expanded {
-                // Find untried action prioritized by highest prior probability P(a|s)
-                let tried: std::collections::HashSet<usize> = node_by_id(&nodes, current)
-                    .unwrap()
-                    .children
-                    .iter()
-                    .filter_map(|&cid| node_by_id(&nodes, cid).unwrap().action)
-                    .collect();
-                let mut to_try: Option<usize> = None;
-                let mut best_untried_prior = f64::NEG_INFINITY;
-                for &a in actions {
-                    if !tried.contains(&a) {
-                        let p = priors[a.min(priors.len() - 1)];
-                        if p > best_untried_prior {
-                            best_untried_prior = p;
-                            to_try = Some(a);
-                        }
-                    }
-                }
+            if leaf_depth < max_depth && !leaf.expanded {
+                // Find untried action prioritized by highest prior probability P(a|s) without HashSet alloc
+                let to_try = ordered_actions.iter().copied().find(|&a| {
+                    !leaf
+                        .children
+                        .iter()
+                        .any(|&cid| node_by_id(&nodes, cid).and_then(|c| c.action) == Some(a))
+                });
                 if let Some(action) = to_try {
                     let parent_ref = &node_by_id(&nodes, current).unwrap().state;
                     let child_state = transition_fn(parent_ref, action);
@@ -422,17 +427,13 @@ impl LatsEngine {
                         visits: 0,
                         value_sum: 0.0,
                         prior,
-                        depth: leaf.depth + 1,
+                        depth: leaf_depth + 1,
                         expanded: false,
                     });
-                    node_by_id_mut(&mut nodes, current)
-                        .unwrap()
-                        .children
-                        .push(child_id);
-                    // Mark expanded if all actions tried.
-                    let tried_count = node_by_id(&nodes, current).unwrap().children.len();
-                    if tried_count >= actions.len() {
-                        node_by_id_mut(&mut nodes, current).unwrap().expanded = true;
+                    let parent_mut = node_by_id_mut(&mut nodes, current).unwrap();
+                    parent_mut.children.push(child_id);
+                    if parent_mut.children.len() >= actions.len() {
+                        parent_mut.expanded = true;
                     }
                     current = child_id;
                     path.push(current);
@@ -853,13 +854,51 @@ pub struct LatsMemoEntry {
 }
 
 /// Bounded-capacity ($N_{\max} = 256$) prefix memoization cache for multi-turn LATS (Phase 10).
+/// Uses an open-addressed ring-buffer hash table for single-lookup hits and zero-clone FIFO eviction.
 #[derive(Clone, Debug)]
 pub struct LatsPrefixMemoCache {
-    entries: std::collections::HashMap<LatsMemoKey, LatsMemoEntry>,
-    order: std::collections::VecDeque<LatsMemoKey>,
+    slots: Vec<Option<MemoSlot>>,
+    table: Vec<u32>,
+    mask: usize,
+    head: usize,
+    len: usize,
     capacity: usize,
     hits: u64,
     misses: u64,
+}
+
+#[derive(Clone, Debug)]
+struct MemoSlot {
+    key: LatsMemoKey,
+    entry: LatsMemoEntry,
+    hash: u64,
+}
+
+const MEMO_EMPTY: u32 = u32::MAX;
+
+#[inline]
+fn hash_memo_key(key: &LatsMemoKey) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in key.tool_name.as_bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h ^= 0xff;
+    h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    for &b in &key.quantized_features {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h ^= 0xfe;
+    h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    for &b in key.pnn_digest.as_bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h ^= h >> 33;
+    h = h.wrapping_mul(0xff51_afd7_ed55_8ccd);
+    h ^= h >> 33;
+    h
 }
 
 impl Default for LatsPrefixMemoCache {
@@ -870,48 +909,108 @@ impl Default for LatsPrefixMemoCache {
 
 impl LatsPrefixMemoCache {
     pub fn new(capacity: usize) -> Self {
+        let cap = capacity.max(1);
+        let table_len = cap.saturating_mul(2).next_power_of_two().max(4);
         Self {
-            entries: std::collections::HashMap::new(),
-            order: std::collections::VecDeque::new(),
-            capacity: capacity.max(1),
+            slots: vec![None; cap],
+            table: vec![MEMO_EMPTY; table_len],
+            mask: table_len - 1,
+            head: 0,
+            len: 0,
+            capacity: cap,
             hits: 0,
             misses: 0,
         }
     }
 
     pub fn get(&mut self, key: &LatsMemoKey) -> Option<&LatsMemoEntry> {
-        if self.entries.contains_key(key) {
-            self.hits += 1;
-            self.entries.get(key)
-        } else {
-            self.misses += 1;
-            None
+        let hash = hash_memo_key(key);
+        let mut pos = (hash as usize) & self.mask;
+        loop {
+            let slot_id = self.table[pos];
+            if slot_id == MEMO_EMPTY {
+                self.misses += 1;
+                return None;
+            }
+            let slot = self.slots[slot_id as usize].as_ref().unwrap();
+            if slot.hash == hash && &slot.key == key {
+                self.hits += 1;
+                return Some(&slot.entry);
+            }
+            pos = (pos + 1) & self.mask;
         }
     }
 
     pub fn insert(&mut self, key: LatsMemoKey, entry: LatsMemoEntry) {
-        if !self.entries.contains_key(&key) {
-            if self.entries.len() >= self.capacity
-                && let Some(oldest) = self.order.pop_front()
-            {
-                self.entries.remove(&oldest);
+        let hash = hash_memo_key(&key);
+        let mut pos = (hash as usize) & self.mask;
+        loop {
+            let slot_id = self.table[pos];
+            if slot_id == MEMO_EMPTY {
+                break;
             }
-            self.order.push_back(key.clone());
+            let slot = self.slots[slot_id as usize].as_mut().unwrap();
+            if slot.hash == hash && slot.key == key {
+                slot.entry = entry;
+                return;
+            }
+            pos = (pos + 1) & self.mask;
         }
-        self.entries.insert(key, entry);
+
+        let target_slot = if self.len < self.capacity {
+            let idx = self.len;
+            self.len += 1;
+            idx
+        } else {
+            let victim_idx = self.head;
+            self.head = (self.head + 1) % self.capacity;
+            let victim_hash = self.slots[victim_idx].as_ref().unwrap().hash;
+            self.remove_from_table(victim_idx as u32, victim_hash);
+            victim_idx
+        };
+
+        self.slots[target_slot] = Some(MemoSlot { key, entry, hash });
+        let mut ins_pos = (hash as usize) & self.mask;
+        while self.table[ins_pos] != MEMO_EMPTY {
+            ins_pos = (ins_pos + 1) & self.mask;
+        }
+        self.table[ins_pos] = target_slot as u32;
+    }
+
+    fn remove_from_table(&mut self, target_slot: u32, hash: u64) {
+        let mut hole = (hash as usize) & self.mask;
+        while self.table[hole] != target_slot {
+            hole = (hole + 1) & self.mask;
+        }
+        let mut scan = (hole + 1) & self.mask;
+        while self.table[scan] != MEMO_EMPTY {
+            let cand_slot = self.table[scan];
+            let ideal =
+                (self.slots[cand_slot as usize].as_ref().unwrap().hash as usize) & self.mask;
+            let dist_scan = scan.wrapping_sub(ideal) & self.mask;
+            let dist_hole = scan.wrapping_sub(hole) & self.mask;
+            if dist_scan >= dist_hole {
+                self.table[hole] = cand_slot;
+                hole = scan;
+            }
+            scan = (scan + 1) & self.mask;
+        }
+        self.table[hole] = MEMO_EMPTY;
     }
 
     pub fn clear(&mut self) {
-        self.entries.clear();
-        self.order.clear();
+        self.slots.fill(None);
+        self.table.fill(MEMO_EMPTY);
+        self.head = 0;
+        self.len = 0;
     }
 
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.len
     }
 
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.len == 0
     }
 
     pub fn hits(&self) -> u64 {
@@ -927,11 +1026,21 @@ impl LatsPrefixMemoCache {
 // Helpers
 // ---------------------------------------------------------------------------
 
+#[inline]
 fn node_by_id<S>(nodes: &[LatsNode<S>], id: u64) -> Option<&LatsNode<S>> {
+    if let Some(node) = nodes.get(id as usize)
+        && node.id == id
+    {
+        return Some(node);
+    }
     nodes.iter().find(|n| n.id == id)
 }
 
+#[inline]
 fn node_by_id_mut<S>(nodes: &mut [LatsNode<S>], id: u64) -> Option<&mut LatsNode<S>> {
+    if nodes.get(id as usize).is_some_and(|n| n.id == id) {
+        return nodes.get_mut(id as usize);
+    }
     nodes.iter_mut().find(|n| n.id == id)
 }
 
@@ -1344,5 +1453,84 @@ mod tests {
         let scores = engine.score_candidates_with_jepa(&wm, &obs, &actions, 3);
         assert_eq!(scores.len(), 2);
         assert!(scores.iter().all(|&s| s > 0.0 && s <= 1.0 && s.is_finite()));
+    }
+
+    #[test]
+    fn memo_cache_matches_reference_fifo_model() {
+        use std::collections::{HashMap, VecDeque};
+
+        let mut rng: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+
+        for cap in [1usize, 2, 7, 16, 256] {
+            let mut cache = LatsPrefixMemoCache::new(cap);
+            let mut ref_map: HashMap<LatsMemoKey, LatsMemoEntry> = HashMap::new();
+            let mut ref_order: VecDeque<LatsMemoKey> = VecDeque::new();
+            let mut ref_hits = 0u64;
+            let mut ref_misses = 0u64;
+            let key_space = (cap * 3).max(5);
+
+            for step in 0..5000 {
+                let k_idx = (next() as usize) % key_space;
+                let key = LatsMemoKey {
+                    tool_name: format!("t{}", k_idx % 7),
+                    quantized_features: [
+                        (k_idx & 0xF) as u8,
+                        ((k_idx >> 2) & 0xF) as u8,
+                        ((k_idx >> 4) & 0xF) as u8,
+                        ((k_idx * 3) & 0xF) as u8,
+                        ((k_idx * 5) & 0xF) as u8,
+                        ((k_idx * 7) & 0xF) as u8,
+                        ((k_idx * 11) & 0xF) as u8,
+                    ],
+                    pnn_digest: format!("d{}", k_idx % 3),
+                };
+
+                if step == 2500 {
+                    cache.clear();
+                    ref_map.clear();
+                    ref_order.clear();
+                    assert!(cache.is_empty());
+                    assert_eq!(cache.len(), 0);
+                    continue;
+                }
+
+                if next() % 3 == 0 {
+                    let entry = LatsMemoEntry {
+                        best_action: Some(step % 4),
+                        best_value: (step as f64) * 0.001,
+                        nodes_created: step as u64,
+                        max_depth_reached: (step % 6) as u32,
+                    };
+                    cache.insert(key.clone(), entry.clone());
+                    if !ref_map.contains_key(&key) {
+                        if ref_map.len() >= cap
+                            && let Some(oldest) = ref_order.pop_front()
+                        {
+                            ref_map.remove(&oldest);
+                        }
+                        ref_order.push_back(key.clone());
+                    }
+                    ref_map.insert(key, entry);
+                    assert_eq!(cache.len(), ref_map.len());
+                } else {
+                    let expected = if let Some(val) = ref_map.get(&key) {
+                        ref_hits += 1;
+                        Some(val)
+                    } else {
+                        ref_misses += 1;
+                        None
+                    };
+                    assert_eq!(cache.get(&key), expected);
+                    assert_eq!(cache.hits(), ref_hits);
+                    assert_eq!(cache.misses(), ref_misses);
+                }
+            }
+        }
     }
 }

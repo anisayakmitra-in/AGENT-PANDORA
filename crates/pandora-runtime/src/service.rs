@@ -43,12 +43,12 @@ use pandora_types::{
     WorkspaceId,
 };
 use rusqlite::Connection;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -355,6 +355,7 @@ pub struct RuntimeService {
     next_session: AtomicU64,
     next_lease: AtomicU64,
     next_mutation: AtomicU64,
+    cached_tools: OnceLock<Vec<ServiceToolSummary>>,
 }
 
 struct RuntimeServiceFleet {
@@ -439,6 +440,7 @@ impl RuntimeService {
             next_session: AtomicU64::new(1),
             next_lease: AtomicU64::new(1),
             next_mutation: AtomicU64::new(1),
+            cached_tools: OnceLock::new(),
         }
     }
 
@@ -1831,16 +1833,14 @@ impl RuntimeService {
     }
 
     fn tools(&self) -> Result<ServiceResponse, RuntimeServiceError> {
-        let engine = ToolEngine::with_builtins();
-        engine
-            .register_wasm_genes(
+        let tools = self.cached_tools.get_or_init(|| {
+            let engine = ToolEngine::with_builtins();
+            let _ = engine.register_wasm_genes(
                 self.controller
                     .harnesses()
                     .flat_map(|harness| harness.genes().iter())
                     .map(|gene| gene.manifest().clone()),
-            )
-            .map_err(AgentLoopError::from)?;
-        Ok(ServiceResponse::tools(
+            );
             engine
                 .list()
                 .into_iter()
@@ -1853,8 +1853,9 @@ impl RuntimeService {
                         tool.operation().as_str(),
                     )
                 })
-                .collect(),
-        ))
+                .collect()
+        });
+        Ok(ServiceResponse::tools(tools.clone()))
     }
 
     fn list_sessions(
@@ -1881,15 +1882,15 @@ impl RuntimeService {
         scope: &RuntimeServiceScope,
         session_id: &SessionId,
     ) -> Result<ServiceResponse, RuntimeServiceError> {
-        let snapshot = self.sessions.resume(
+        let (session, event_count) = self.sessions.inspect_summary(
             session_id,
             scope.principal_id(),
             scope.tenant_id(),
             scope.workspace_id(),
         )?;
         Ok(ServiceResponse::session_inspect(ServiceSessionDetail::new(
-            service_session_summary(snapshot.session().clone()),
-            u64::try_from(snapshot.events().len()).unwrap_or(u64::MAX),
+            service_session_summary(session),
+            event_count,
         )))
     }
 
@@ -1973,16 +1974,27 @@ impl RuntimeService {
         let mut approvals = Vec::new();
         let mut available = self.approvals.list(scope.principal_id())?;
         available.reverse();
+        let mut session_allowed: HashMap<SessionId, bool> = HashMap::new();
         for approval in available {
-            match self.sessions.resume(
-                approval.session_id(),
-                scope.principal_id(),
-                scope.tenant_id(),
-                scope.workspace_id(),
-            ) {
-                Ok(_) => approvals.push(service_approval_summary(&approval, now)?),
-                Err(SessionError::SessionNotFound | SessionError::ScopeViolation) => {}
-                Err(error) => return Err(error.into()),
+            let allowed = match session_allowed.get(approval.session_id()) {
+                Some(&cached) => cached,
+                None => {
+                    let ok = match self.sessions.load_scoped_session(
+                        approval.session_id(),
+                        scope.principal_id(),
+                        scope.tenant_id(),
+                        scope.workspace_id(),
+                    ) {
+                        Ok(_) => true,
+                        Err(SessionError::SessionNotFound | SessionError::ScopeViolation) => false,
+                        Err(error) => return Err(error.into()),
+                    };
+                    session_allowed.insert(approval.session_id().clone(), ok);
+                    ok
+                }
+            };
+            if allowed {
+                approvals.push(service_approval_summary(&approval, now)?);
             }
             if approvals.len() >= usize::from(limit) {
                 break;
@@ -2029,7 +2041,7 @@ impl RuntimeService {
         approval_id: &str,
     ) -> Result<PendingApproval, RuntimeServiceError> {
         let approval = self.approvals.inspect(approval_id, scope.principal_id())?;
-        self.sessions.resume(
+        self.sessions.load_scoped_session(
             approval.session_id(),
             scope.principal_id(),
             scope.tenant_id(),

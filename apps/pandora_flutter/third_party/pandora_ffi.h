@@ -10,8 +10,8 @@
 extern "C" {
 #endif
 
-/// Computes bounded JEPA surprise z-score from raw prediction error and running stats.
-double pandora_jepa_surprise_z(double raw_mse, double running_mean, double running_std);
+/// Computes bounded JEPA surprise z-score from prediction error and baseline std.
+double pandora_jepa_surprise_z(double prediction_error, double baseline_std);
 
 /// Computes cockpit health ratio in [0.0, 1.0].
 double pandora_cockpit_health_score(uint32_t healthy_panels, uint32_t total_panels);

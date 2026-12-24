@@ -13,7 +13,7 @@ use crate::arch_simd::{simd_hash64_seed, simd_tropical_max_plus_128};
 use crate::context_vfs::{ContextSearchOptions, SearchResultItem, VfsDoc};
 use crate::semantic_memory::{
     DENSE_DIMENSION, DenseFeatureHasher, HybridRankItem, HybridRrfRanker, QuantizedVector, RRF_K,
-    SparseBm25Index, extract_term_frequencies, tokenize,
+    SparseBm25Index, tokenize,
 };
 use pandora_types::{ContextUri, MemoryIntent, MemoryTier};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -115,29 +115,28 @@ impl TropicalVector {
     /// Computes Hilbert's tropical projective metric distance with zero multiplications:
     /// $$d_{\text{Hilbert}}(\mathbf{x}, \mathbf{w}) = \max_i(x_i - w_i) + \max_i(w_i - x_i)$$
     pub fn hilbert_distance(&self, other: &Self) -> f32 {
-        if self == other {
+        if std::ptr::eq(self, other) || self == other {
             return 0.0;
         }
-        let mut max_diff_ab = f32::NEG_INFINITY;
-        let mut max_diff_ba = f32::NEG_INFINITY;
+        let mut max_d = f32::NEG_INFINITY;
+        let mut min_d = f32::INFINITY;
         for i in 0..TROPICAL_DIMENSION {
             let a = self.0[i];
             let b = other.0[i];
             if a.is_finite() && b.is_finite() {
-                let d_ab = a - b;
-                let d_ba = b - a;
-                if d_ab > max_diff_ab {
-                    max_diff_ab = d_ab;
+                let d = a - b;
+                if d > max_d {
+                    max_d = d;
                 }
-                if d_ba > max_diff_ba {
-                    max_diff_ba = d_ba;
+                if d < min_d {
+                    min_d = d;
                 }
             }
         }
-        if !max_diff_ab.is_finite() || !max_diff_ba.is_finite() {
+        if !max_d.is_finite() || !min_d.is_finite() {
             return 0.0;
         }
-        (max_diff_ab + max_diff_ba).max(0.0)
+        (max_d - min_d).max(0.0)
     }
 
     /// Computes Hilbert's tropical projective metric distance restricted to the active
@@ -145,68 +144,145 @@ impl TropicalVector {
     /// $$d_{\text{Hilbert}, A}(\mathbf{x}, \mathbf{w}) = \max_{i \in A}(x_i - w_i) + \max_{i \in A}(w_i - x_i)$$
     /// Falls back to full-support [`Self::hilbert_distance`] when $A$ is empty.
     pub fn active_hilbert_distance(&self, other: &Self) -> f32 {
-        if self == other {
+        if std::ptr::eq(self, other) || self == other {
             return 0.0;
         }
-        let mut max_diff_ab = f32::NEG_INFINITY;
-        let mut max_diff_ba = f32::NEG_INFINITY;
+        let mut act_max_d = f32::NEG_INFINITY;
+        let mut act_min_d = f32::INFINITY;
+        let mut full_max_d = f32::NEG_INFINITY;
+        let mut full_min_d = f32::INFINITY;
         let mut active_count = 0usize;
         for i in 0..TROPICAL_DIMENSION {
             let a = self.0[i];
             let b = other.0[i];
-            if a.is_finite() && b.is_finite() && (a > 0.5 || b > 0.5) {
-                active_count += 1;
-                let d_ab = a - b;
-                let d_ba = b - a;
-                if d_ab > max_diff_ab {
-                    max_diff_ab = d_ab;
+            if a.is_finite() && b.is_finite() {
+                let d = a - b;
+                if d > full_max_d {
+                    full_max_d = d;
                 }
-                if d_ba > max_diff_ba {
-                    max_diff_ba = d_ba;
+                if d < full_min_d {
+                    full_min_d = d;
+                }
+                if a > 0.5 || b > 0.5 {
+                    active_count += 1;
+                    if d > act_max_d {
+                        act_max_d = d;
+                    }
+                    if d < act_min_d {
+                        act_min_d = d;
+                    }
                 }
             }
         }
-        if active_count == 0 || !max_diff_ab.is_finite() || !max_diff_ba.is_finite() {
-            return self.hilbert_distance(other);
+        if active_count == 0 || !act_max_d.is_finite() || !act_min_d.is_finite() {
+            if !full_max_d.is_finite() || !full_min_d.is_finite() {
+                return 0.0;
+            }
+            return (full_max_d - full_min_d).max(0.0);
         }
-        (max_diff_ab + max_diff_ba).max(0.0)
+        (act_max_d - act_min_d).max(0.0)
     }
 
-    /// Maps the max-plus inner product, positive multi-coordinate tropical overlap,
-    /// and projective Hilbert dispersion penalty $-\lambda_H d_{\text{Hilbert}, A}(\mathbf{x}, \mathbf{w})$
-    /// ($\lambda_H = 0.05$) into a calibrated similarity score in $[0.0, 1.0]$ via logistic sigmoid
-    /// $\sigma(z) = \frac{1}{1 + e^{-z}}$.
-    pub fn similarity(&self, other: &Self) -> f32 {
-        let raw_max = self.score_max_plus(other);
-        if raw_max == f32::NEG_INFINITY {
-            return 0.0;
-        }
-        // Accumulate coordinate alignments where both vectors have whole-token salience (> 0.5)
-        // so multi-token matches strictly dominate n-gram noise (0.45) and single collisions.
+    #[inline]
+    fn similarity_fused(
+        &self,
+        other: &Self,
+        require_positive_non_neutral: bool,
+    ) -> (Option<f32>, bool) {
+        let mut all_eq = true;
+        let mut other_neutral = true;
+        let mut raw_max = f32::NEG_INFINITY;
         let mut pos_sum = 0.0f32;
+        let mut act_max_d = f32::NEG_INFINITY;
+        let mut act_min_d = f32::INFINITY;
+        let mut full_max_d = f32::NEG_INFINITY;
+        let mut full_min_d = f32::INFINITY;
+        let mut active_count = 0usize;
+
         for i in 0..TROPICAL_DIMENSION {
             let a = self.0[i];
             let b = other.0[i];
-            if a.is_finite() && b.is_finite() && a > 0.5 && b > 0.5 {
-                pos_sum += a + b;
+            if a != b {
+                all_eq = false;
+            }
+            if require_positive_non_neutral && b != 0.0 && b != f32::NEG_INFINITY {
+                other_neutral = false;
+            }
+            let sum = a + b;
+            if sum > raw_max {
+                raw_max = sum;
+            }
+            if a.is_finite() && b.is_finite() {
+                let d = a - b;
+                if d > full_max_d {
+                    full_max_d = d;
+                }
+                if d < full_min_d {
+                    full_min_d = d;
+                }
+                if a > 0.5 || b > 0.5 {
+                    active_count += 1;
+                    if d > act_max_d {
+                        act_max_d = d;
+                    }
+                    if d < act_min_d {
+                        act_min_d = d;
+                    }
+                    if a > 0.5 && b > 0.5 {
+                        pos_sum += sum;
+                    }
+                }
             }
         }
-        let hilbert_disp = self.active_hilbert_distance(other);
+
+        if require_positive_non_neutral
+            && (other_neutral || raw_max.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater))
+        {
+            return (None, all_eq);
+        }
+        if raw_max == f32::NEG_INFINITY {
+            return (Some(0.0), all_eq);
+        }
+        let hilbert_disp = if all_eq {
+            0.0
+        } else if active_count > 0 && act_max_d.is_finite() && act_min_d.is_finite() {
+            (act_max_d - act_min_d).max(0.0)
+        } else if full_max_d.is_finite() && full_min_d.is_finite() {
+            (full_max_d - full_min_d).max(0.0)
+        } else {
+            0.0
+        };
         let z = if pos_sum > 0.0 {
             (pos_sum - 0.05 * hilbert_disp).max(0.01)
         } else {
             raw_max - 0.05 * hilbert_disp
         };
         let clamped = z.clamp(-20.0, 20.0);
-        (1.0 / (1.0 + (-clamped).exp())).clamp(0.0, 1.0)
+        let sim = (1.0 / (1.0 + (-clamped).exp())).clamp(0.0, 1.0);
+        (Some(sim), all_eq)
+    }
+
+    /// Maps the max-plus inner product, positive multi-coordinate tropical overlap,
+    /// and projective Hilbert dispersion penalty $-\lambda_H d_{\text{Hilbert}, A}(\mathbf{x}, \mathbf{w})$
+    /// ($\lambda_H = 0.05$) into a calibrated similarity score in $[0.0, 1.0]$ via logistic sigmoid
+    /// $\sigma(z) = \frac{1}{1 + e^{-z}}$.
+    #[inline]
+    pub fn similarity(&self, other: &Self) -> f32 {
+        self.similarity_fused(other, false).0.unwrap_or(0.0)
     }
 
     /// Computes a bounded metric distance in $[0.0, 2.0]$ suitable for HNSW graph search.
+    #[inline]
     pub fn distance(&self, other: &Self) -> f32 {
-        if self == other {
+        if std::ptr::eq(self, other) {
             return 0.0;
         }
-        (1.0 - self.similarity(other)).clamp(0.0, 2.0)
+        let (sim, all_eq) = self.similarity_fused(other, false);
+        if all_eq {
+            0.0
+        } else {
+            (1.0 - sim.unwrap_or(0.0)).clamp(0.0, 2.0)
+        }
     }
 
     /// Converts a legacy `QuantizedVector` into a `TropicalVector` for fallback compatibility.
@@ -283,45 +359,127 @@ impl TropicalProjector {
     /// Active tokens and character 3-grams/4-grams are accumulated via tropical addition
     /// ($\oplus = \max$) and additive log-frequency increments ($\otimes = +$).
     pub fn project(text: &str) -> TropicalVector {
-        let tokens = tokenize(text);
-        if tokens.is_empty() {
-            return TropicalVector::zeros();
-        }
-
         // Start inactive slots at -2.0 so unmatched dimensions do not dominate matched ones
         let mut coords = [-2.0f32; TROPICAL_DIMENSION];
         let mut touched = [false; TROPICAL_DIMENSION];
+        let mut saw_token = false;
 
-        for token in &tokens {
-            let token_bytes = token.as_bytes();
-            let base_salience = Self::token_salience(token);
+        crate::semantic_memory::for_each_token(text, |token| {
+            saw_token = true;
+            Self::project_token(token, &mut coords, &mut touched);
+        });
 
-            // 1. Primary whole-token projection
-            let h1 = simd_hash64_seed(token_bytes, Self::SEED_PRIMARY);
-            let idx1 = (h1 as usize) & (TROPICAL_DIMENSION - 1);
-            Self::accumulate_tropical(&mut coords, &mut touched, idx1, base_salience);
+        if !saw_token {
+            return TropicalVector::zeros();
+        }
+        TropicalVector(coords)
+    }
 
-            // 2. Secondary whole-token projection for collision resilience
-            let h2 = simd_hash64_seed(token_bytes, Self::SEED_SECONDARY);
-            let idx2 = (h2 as usize) & (TROPICAL_DIMENSION - 1);
-            Self::accumulate_tropical(&mut coords, &mut touched, idx2, base_salience - 0.25);
+    /// Projects pre-tokenized terms into a 128-dimensional `TropicalVector`.
+    pub fn project_tokens<S: AsRef<str>>(tokens: &[S]) -> TropicalVector {
+        if tokens.is_empty() {
+            return TropicalVector::zeros();
+        }
+        let mut coords = [-2.0f32; TROPICAL_DIMENSION];
+        let mut touched = [false; TROPICAL_DIMENSION];
+        for token in tokens {
+            Self::project_token(token.as_ref(), &mut coords, &mut touched);
+        }
+        TropicalVector(coords)
+    }
 
-            // 3. Subword character 3-grams and 4-grams
-            let chars: Vec<char> = token.chars().collect();
-            for n in [3usize, 4usize] {
-                if chars.len() >= n {
-                    for window in chars.windows(n) {
-                        let ngram: String = window.iter().collect();
-                        let hn =
-                            simd_hash64_seed(ngram.as_bytes(), Self::SEED_PRIMARY ^ (n as u64));
-                        let idx_n = (hn as usize) & (TROPICAL_DIMENSION - 1);
-                        Self::accumulate_tropical(&mut coords, &mut touched, idx_n, 0.45);
-                    }
+    #[inline]
+    fn project_token(
+        token: &str,
+        coords: &mut [f32; TROPICAL_DIMENSION],
+        touched: &mut [bool; TROPICAL_DIMENSION],
+    ) {
+        let token_bytes = token.as_bytes();
+        let base_salience = Self::token_salience(token);
+
+        // 1. Primary whole-token projection
+        let h1 = simd_hash64_seed(token_bytes, Self::SEED_PRIMARY);
+        let idx1 = (h1 as usize) & (TROPICAL_DIMENSION - 1);
+        Self::accumulate_tropical(coords, touched, idx1, base_salience);
+
+        // 2. Secondary whole-token projection for collision resilience
+        let h2 = simd_hash64_seed(token_bytes, Self::SEED_SECONDARY);
+        let idx2 = (h2 as usize) & (TROPICAL_DIMENSION - 1);
+        Self::accumulate_tropical(coords, touched, idx2, base_salience - 0.25);
+
+        // 3. Subword character 3-grams and 4-grams (zero heap allocation)
+        if token.is_ascii() {
+            let seed3 = Self::SEED_PRIMARY ^ 3;
+            let seed4 = Self::SEED_PRIMARY ^ 4;
+            for window in token_bytes.windows(3) {
+                let hn = simd_hash64_seed(window, seed3);
+                Self::accumulate_tropical(
+                    coords,
+                    touched,
+                    (hn as usize) & (TROPICAL_DIMENSION - 1),
+                    0.45,
+                );
+            }
+            for window in token_bytes.windows(4) {
+                let hn = simd_hash64_seed(window, seed4);
+                Self::accumulate_tropical(
+                    coords,
+                    touched,
+                    (hn as usize) & (TROPICAL_DIMENSION - 1),
+                    0.45,
+                );
+            }
+        } else {
+            // Stack-allocated char boundary offsets (max 64 chars without heap fallback)
+            let mut stack_offsets = [0usize; 65];
+            let mut count = 0usize;
+            let mut heap_offsets: Option<Vec<usize>> = None;
+            for (byte_idx, _) in token.char_indices() {
+                if let Some(vec) = heap_offsets.as_mut() {
+                    vec.push(byte_idx);
+                } else if count < 64 {
+                    stack_offsets[count] = byte_idx;
+                    count += 1;
+                } else {
+                    let mut vec = Vec::with_capacity(128);
+                    vec.extend_from_slice(&stack_offsets[..count]);
+                    vec.push(byte_idx);
+                    heap_offsets = Some(vec);
+                }
+            }
+            let offsets: &[usize] = if let Some(vec) = heap_offsets.as_mut() {
+                vec.push(token_bytes.len());
+                vec.as_slice()
+            } else {
+                stack_offsets[count] = token_bytes.len();
+                &stack_offsets[..=count]
+            };
+            let char_count = offsets.len() - 1;
+            let seed3 = Self::SEED_PRIMARY ^ 3;
+            let seed4 = Self::SEED_PRIMARY ^ 4;
+            if char_count >= 3 {
+                for i in 0..=char_count - 3 {
+                    let hn = simd_hash64_seed(&token_bytes[offsets[i]..offsets[i + 3]], seed3);
+                    Self::accumulate_tropical(
+                        coords,
+                        touched,
+                        (hn as usize) & (TROPICAL_DIMENSION - 1),
+                        0.45,
+                    );
+                }
+            }
+            if char_count >= 4 {
+                for i in 0..=char_count - 4 {
+                    let hn = simd_hash64_seed(&token_bytes[offsets[i]..offsets[i + 4]], seed4);
+                    Self::accumulate_tropical(
+                        coords,
+                        touched,
+                        (hn as usize) & (TROPICAL_DIMENSION - 1),
+                        0.45,
+                    );
                 }
             }
         }
-
-        TropicalVector(coords)
     }
 
     #[inline]
@@ -366,17 +524,8 @@ impl TropicalProjector {
         let mut results: Vec<(usize, f32)> = docs
             .iter()
             .filter_map(|(doc_id, doc_vec)| {
-                if doc_vec.is_neutral() {
-                    return None;
-                }
-                let raw = query.score_max_plus(doc_vec);
-                // Require positive max-plus alignment (matching active buckets sum > 0)
-                if raw > 0.0 {
-                    let sim = query.similarity(doc_vec);
-                    Some((*doc_id, sim))
-                } else {
-                    None
-                }
+                let (maybe_sim, _) = query.similarity_fused(doc_vec, true);
+                maybe_sim.map(|sim| (*doc_id, sim))
             })
             .collect();
 
@@ -512,14 +661,15 @@ impl SemanticIndexer {
     pub fn index_vfs_doc(&mut self, doc: VfsDoc) -> usize {
         let doc_id = self.docs.len();
         let combined = format!("{} {}", doc.title, doc.content);
-        let (doc_len, tfs) = extract_term_frequencies(&combined);
+        let tokens = tokenize(&combined);
+        let (doc_len, tfs) = crate::semantic_memory::extract_term_frequencies_from_tokens(&tokens);
         self.bm25.add_document_terms(doc_id, doc_len, &tfs);
 
-        let tropical = TropicalProjector::project(&combined);
+        let tropical = TropicalProjector::project_tokens(&tokens);
         self.tropical_vectors.push((doc_id, tropical));
 
         let hasher = DenseFeatureHasher::new();
-        let dense = hasher.vectorize(&combined);
+        let dense = hasher.vectorize_tokens(&tokens);
         let quantized = QuantizedVector::quantize(&dense);
         self.dense_fallback_vectors.push((doc_id, quantized));
 

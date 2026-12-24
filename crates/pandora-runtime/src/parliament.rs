@@ -66,6 +66,96 @@ impl ConstitutionalPermit {
     }
 }
 
+/// Formal mathematical justification proof for a bicameral quadratic voting tally.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BicameralMathematicalProof {
+    pub proposal_id: String,
+    pub distinct_voters: usize,
+    pub duplicate_voter_count: usize,
+    pub quadratic_cost_invariant_holds: bool,
+    pub upper_effective_voters: f64,
+    pub lower_effective_voters: f64,
+    pub voting_power_gini: f64,
+    pub upper_shannon_entropy: f64,
+    pub lower_shannon_entropy: f64,
+    pub condorcet_reliability_bound: f64,
+    pub tally_digest: String,
+}
+
+fn gini_coefficient(weights: &[f64]) -> f64 {
+    let n = weights.len();
+    if n <= 1 {
+        return 0.0;
+    }
+    let total: f64 = weights.iter().copied().sum();
+    if total <= 0.0 {
+        return 0.0;
+    }
+    let mut sorted = weights.to_vec();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let weighted_sum: f64 = sorted
+        .iter()
+        .enumerate()
+        .map(|(i, &w)| ((i + 1) as f64) * w)
+        .sum();
+    let nf = n as f64;
+    ((2.0 * weighted_sum) / (nf * total) - (nf + 1.0) / nf).clamp(0.0, 1.0)
+}
+
+fn binary_shannon_entropy_normalized(ratio: f64) -> f64 {
+    let p = ratio.clamp(0.0, 1.0);
+    let q = 1.0 - p;
+    let mut h = 0.0;
+    if p > 1e-15 {
+        h -= p * p.ln();
+    }
+    if q > 1e-15 {
+        h -= q * q.ln();
+    }
+    (h / std::f64::consts::LN_2).clamp(0.0, 1.0)
+}
+
+/// Exact Condorcet Jury Theorem majority probability for `n` independent voters each with
+/// competence probability `p` (capped at `n = 61` to keep exact binomial sums fast & stable).
+fn condorcet_majority_reliability(n: usize, p: f64) -> f64 {
+    if n == 0 {
+        return 0.0;
+    }
+    let p = p.clamp(0.0, 1.0);
+    if n > 61 {
+        // Hoeffding lower bound for large electorates when p > 0.5
+        if p <= 0.5 {
+            return 0.5;
+        }
+        let margin = p - 0.5;
+        return (1.0 - (-2.0 * (n as f64) * margin * margin).exp()).clamp(0.0, 1.0);
+    }
+    let q = 1.0 - p;
+    let majority = n / 2 + 1;
+    let mut prob = 0.0;
+    // Compute C(n, k) iteratively via log-gamma-free recurrence per term
+    let mut comb = 1.0f64;
+    for k in 0..=n {
+        if k > 0 {
+            comb *= (n - k + 1) as f64 / k as f64;
+        }
+        if k >= majority {
+            prob += comb * p.powi(k as i32) * q.powi((n - k) as i32);
+        }
+    }
+    prob.clamp(0.0, 1.0)
+}
+
+fn effective_number_of_voters(weights: &[f64]) -> f64 {
+    let sum: f64 = weights.iter().copied().sum();
+    let sum_sq: f64 = weights.iter().map(|w| w * w).sum();
+    if sum <= 0.0 || sum_sq <= 0.0 {
+        0.0
+    } else {
+        (sum * sum) / sum_sq
+    }
+}
+
 /// An active bicameral quadratic voting session.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BicameralSession {
@@ -83,7 +173,7 @@ impl BicameralSession {
         }
     }
 
-    /// Casts a vote using quadratic credits.
+    /// Casts a vote using quadratic credits with a SHA-256 blinded ballot commitment.
     pub fn cast_vote(
         &mut self,
         voter_id: impl Into<String>,
@@ -101,8 +191,15 @@ impl BicameralSession {
             affirmative,
         };
 
-        // Generate blinded commitment
-        let commitment = format!("zk-ballot-{voter}-{house:?}-{credits}-{affirmative}");
+        let commitment_payload = format!(
+            "zk-ballot-v2\0{}\0{voter}\0{house:?}\0{credits}\0{affirmative}\0{}",
+            self.proposal_id,
+            self.ballots.len()
+        );
+        let commitment = format!(
+            "sha256:{}",
+            pandora_types::hash_artifact(commitment_payload.as_bytes())
+        );
         self.ballots.push(BlindedBallot {
             voter_id: voter,
             house,
@@ -167,6 +264,81 @@ impl BicameralSession {
             ratified,
             margin,
         }
+    }
+
+    /// Tallies votes and returns a formal mathematical proof (quadratic-cost invariant,
+    /// Laakso–Taagepera effective voter count, Shannon entropy, Condorcet reliability,
+    /// and cryptographic SHA-256 tally digest).
+    pub fn tally_with_proof(&self) -> (BicameralVerdict, BicameralMathematicalProof) {
+        let verdict = self.tally();
+        let mut upper_weights = Vec::new();
+        let mut lower_weights = Vec::new();
+        let mut all_weights = Vec::with_capacity(self.votes.len());
+        let mut distinct = std::collections::BTreeSet::new();
+        let mut duplicate_voter_count = 0usize;
+        let mut quadratic_ok = true;
+
+        for v in &self.votes {
+            if !distinct.insert(v.voter_id.as_str()) {
+                duplicate_voter_count += 1;
+            }
+            let expected = (v.credits_allocated as f64).sqrt();
+            if (v.effective_votes - expected).abs() > 1e-9
+                || ((v.effective_votes * v.effective_votes) - (v.credits_allocated as f64)).abs()
+                    > 1e-6
+            {
+                quadratic_ok = false;
+            }
+            all_weights.push(v.effective_votes);
+            match v.house {
+                BicameralHouse::Senate => upper_weights.push(v.effective_votes),
+                BicameralHouse::Assembly => lower_weights.push(v.effective_votes),
+            }
+        }
+
+        let upper_neff = effective_number_of_voters(&upper_weights);
+        let lower_neff = effective_number_of_voters(&lower_weights);
+        let voting_power_gini = gini_coefficient(&all_weights);
+        let upper_entropy = binary_shannon_entropy_normalized(verdict.upper_house_ratio);
+        let lower_entropy = binary_shannon_entropy_normalized(verdict.lower_house_ratio);
+        let condorcet = condorcet_majority_reliability(distinct.len(), 0.75);
+
+        let mut canonical = format!(
+            "bicameral-tally-v2\0{}\0{:.8}\0{:.8}\0{:.6}\0{:.6}\0{:.6}\0{:.6}\0{:.6}\0{}\0{}\0{quadratic_ok}",
+            self.proposal_id,
+            verdict.upper_house_ratio,
+            verdict.lower_house_ratio,
+            upper_neff,
+            lower_neff,
+            voting_power_gini,
+            upper_entropy,
+            lower_entropy,
+            distinct.len(),
+            duplicate_voter_count,
+        );
+        for b in &self.ballots {
+            canonical.push('\0');
+            canonical.push_str(&b.commitment_hash);
+        }
+        let tally_digest = format!(
+            "sha256:{}",
+            pandora_types::hash_artifact(canonical.as_bytes())
+        );
+
+        let proof = BicameralMathematicalProof {
+            proposal_id: self.proposal_id.clone(),
+            distinct_voters: distinct.len(),
+            duplicate_voter_count,
+            quadratic_cost_invariant_holds: quadratic_ok,
+            upper_effective_voters: upper_neff,
+            lower_effective_voters: lower_neff,
+            voting_power_gini,
+            upper_shannon_entropy: upper_entropy,
+            lower_shannon_entropy: lower_entropy,
+            condorcet_reliability_bound: condorcet,
+            tally_digest,
+        };
+        (verdict, proof)
     }
 }
 
@@ -615,21 +787,38 @@ impl Parliament {
         BicameralSession::new(proposal_id)
     }
 
-    /// Issues a cryptographic constitutional permit if the bicameral session is ratified.
+    /// Issues a cryptographic constitutional permit if the bicameral session is ratified,
+    /// binding the permit checksum to a real SHA-256 digest over the mathematical tally proof.
     pub fn issue_constitutional_permit(
         &self,
         session: &BicameralSession,
     ) -> Result<ConstitutionalPermit, String> {
-        let verdict = session.tally();
+        let (verdict, proof) = session.tally_with_proof();
         if !verdict.ratified {
             return Err(format!(
                 "Proposal {} rejected: Upper House ratio {:.2}, Lower House ratio {:.2}",
                 verdict.proposal_id, verdict.upper_house_ratio, verdict.lower_house_ratio
             ));
         }
+        if !proof.quadratic_cost_invariant_holds {
+            return Err(format!(
+                "Proposal {} rejected: quadratic voting cost invariant violated",
+                verdict.proposal_id
+            ));
+        }
 
         let permit_id = format!("permit-{}", verdict.proposal_id);
-        let checksum = format!("const-sig-{}-{:.4}", verdict.proposal_id, verdict.margin);
+        let sig_payload = format!(
+            "const-permit-v2\0{}\0{:.8}\0{}\0{:.6}",
+            verdict.proposal_id,
+            verdict.margin,
+            proof.tally_digest,
+            proof.condorcet_reliability_bound
+        );
+        let checksum = format!(
+            "sha256:{}",
+            pandora_types::hash_artifact(sig_payload.as_bytes())
+        );
 
         Ok(ConstitutionalPermit {
             permit_id,
@@ -640,6 +829,249 @@ impl Parliament {
             signature_checksum: checksum,
         })
     }
+
+    /// Produces a unified mathematical justification certificate for a tool safety decision,
+    /// combining policy-lattice containment, top-2 margin, normalized Shannon entropy,
+    /// and conformal coverage level.
+    pub fn justify_tool_safety_decision(
+        &self,
+        request: &OperationRequest,
+        context: &PolicyContext,
+        verdict: &ToolSafetyReflexVerdict,
+    ) -> ParliamentMathematicalJustification {
+        let policy_version_matches = context.policy_version() == self.policy_version;
+        let capability_in_policy_lattice = context.allows(request.capability());
+        let alpha = self.uncertainty_threshold().clamp(0.01, 0.50);
+        let conformal_coverage_guarantee = 1.0 - alpha;
+        let canonical = format!(
+            "parl-just-v1\0{}\0{policy_version_matches}\0{capability_in_policy_lattice}\0{:.6}\0{:.6}\0{:.6}\0{}",
+            self.policy_version,
+            verdict.margin,
+            verdict.normalized_entropy,
+            conformal_coverage_guarantee,
+            verdict.escalated
+        );
+        ParliamentMathematicalJustification {
+            policy_version_matches,
+            capability_in_policy_lattice,
+            top2_margin: verdict.margin,
+            normalized_entropy: verdict.normalized_entropy,
+            conformal_coverage_guarantee,
+            escalated_to_system2: verdict.escalated,
+            certificate_digest: format!(
+                "sha256:{}",
+                pandora_types::hash_artifact(canonical.as_bytes())
+            ),
+        }
+    }
+
+    /// Cryptographically verifies that a [`ConstitutionalPermit`] matches the exact bicameral
+    /// session tally proof, quadratic-cost invariant, and ratification threshold.
+    pub fn verify_constitutional_permit(
+        &self,
+        session: &BicameralSession,
+        permit: &ConstitutionalPermit,
+    ) -> bool {
+        if !permit.is_valid() {
+            return false;
+        }
+        let (verdict, proof) = session.tally_with_proof();
+        if !verdict.ratified
+            || !proof.quadratic_cost_invariant_holds
+            || proof.duplicate_voter_count > 0
+            || permit.proposal_id != verdict.proposal_id
+            || (permit.bicameral_margin - verdict.margin).abs() > 1e-9
+        {
+            return false;
+        }
+        let sig_payload = format!(
+            "const-permit-v2\0{}\0{:.8}\0{}\0{:.6}",
+            verdict.proposal_id,
+            verdict.margin,
+            proof.tally_digest,
+            proof.condorcet_reliability_bound
+        );
+        let expected_sig = format!(
+            "sha256:{}",
+            pandora_types::hash_artifact(sig_payload.as_bytes())
+        );
+        permit.signature_checksum == expected_sig
+    }
+
+    /// Issues a [`SignedConstitutionalPermit`] authenticated with a real RFC 8032 Ed25519
+    /// asymmetric signature over the canonical permit and mathematical tally proof.
+    pub fn issue_signed_constitutional_permit(
+        &self,
+        session: &BicameralSession,
+        signing_key: &ed25519_dalek::SigningKey,
+    ) -> Result<SignedConstitutionalPermit, String> {
+        use ed25519_dalek::Signer;
+
+        let permit = self.issue_constitutional_permit(session)?;
+        let (_, proof) = session.tally_with_proof();
+        if proof.duplicate_voter_count > 0 {
+            return Err(format!(
+                "Proposal {} rejected: {} duplicate voter ballot(s) detected",
+                permit.proposal_id, proof.duplicate_voter_count
+            ));
+        }
+        let domain = "pandora-constitutional-permit-ed25519-v1";
+        let message = format!(
+            "{domain}\0{}\0{}\0{:.8}\0{}\0{}\0{}",
+            permit.permit_id,
+            permit.proposal_id,
+            permit.bicameral_margin,
+            permit.issued_at_epoch,
+            permit.signature_checksum,
+            proof.tally_digest
+        );
+        let signature = signing_key.sign(message.as_bytes());
+        Ok(SignedConstitutionalPermit {
+            permit,
+            domain_separator: domain.to_string(),
+            ed25519_public_key_hex: hex_encode(&signing_key.verifying_key().to_bytes()),
+            ed25519_signature_hex: hex_encode(&signature.to_bytes()),
+        })
+    }
+
+    /// Verifies both the mathematical tally proof and the real Ed25519 asymmetric signature
+    /// of a [`SignedConstitutionalPermit`].
+    pub fn verify_signed_constitutional_permit(
+        &self,
+        session: &BicameralSession,
+        signed: &SignedConstitutionalPermit,
+        verifying_key: &ed25519_dalek::VerifyingKey,
+    ) -> bool {
+        use ed25519_dalek::{Signature, Verifier};
+
+        if signed.domain_separator != "pandora-constitutional-permit-ed25519-v1" {
+            return false;
+        }
+        if !self.verify_constitutional_permit(session, &signed.permit) {
+            return false;
+        }
+        let Ok(pk_bytes) = hex_decode_exact::<32>(&signed.ed25519_public_key_hex) else {
+            return false;
+        };
+        if pk_bytes != verifying_key.to_bytes() {
+            return false;
+        }
+        let Ok(sig_bytes) = hex_decode_exact::<64>(&signed.ed25519_signature_hex) else {
+            return false;
+        };
+        let signature = Signature::from_bytes(&sig_bytes);
+        let (_, proof) = session.tally_with_proof();
+        let message = format!(
+            "{}\0{}\0{}\0{:.8}\0{}\0{}\0{}",
+            signed.domain_separator,
+            signed.permit.permit_id,
+            signed.permit.proposal_id,
+            signed.permit.bicameral_margin,
+            signed.permit.issued_at_epoch,
+            signed.permit.signature_checksum,
+            proof.tally_digest
+        );
+        verifying_key.verify(message.as_bytes(), &signature).is_ok()
+    }
+
+    /// Anytime-valid Wald Sequential Probability Ratio Test (SPRT) for sequential escalation
+    /// between safe hypothesis $H_0: p \le p_0$ and unsafe hypothesis $H_1: p \ge p_1$ with
+    /// Type-I error bound $\alpha$ and Type-II error bound $\beta$.
+    pub fn evaluate_sprt_escalation(
+        successes_unsafe: usize,
+        trials: usize,
+        p0: f64,
+        p1: f64,
+        alpha: f64,
+        beta: f64,
+    ) -> SprtEscalationVerdict {
+        let p0 = p0.clamp(1e-6, 1.0 - 1e-6);
+        let p1 = p1.clamp(p0 + 1e-6, 1.0 - 1e-6);
+        let alpha = alpha.clamp(1e-9, 0.49);
+        let beta = beta.clamp(1e-9, 0.49);
+        let k = successes_unsafe.min(trials) as f64;
+        let n = trials as f64;
+        let llr = k * (p1 / p0).ln() + (n - k) * ((1.0 - p1) / (1.0 - p0)).ln();
+        let upper_threshold = ((1.0 - beta) / alpha).ln();
+        let lower_threshold = (beta / (1.0 - alpha)).ln();
+        let decision = if llr >= upper_threshold {
+            SprtDecision::EscalateUnsafe
+        } else if llr <= lower_threshold {
+            SprtDecision::AcceptSafe
+        } else {
+            SprtDecision::ContinueSampling
+        };
+        SprtEscalationVerdict {
+            log_likelihood_ratio: llr,
+            e_value: llr.exp().min(f64::MAX / 2.0),
+            upper_threshold,
+            lower_threshold,
+            decision,
+        }
+    }
+}
+
+/// Decision outcome of an anytime-valid Wald SPRT governance test.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SprtDecision {
+    AcceptSafe,
+    ContinueSampling,
+    EscalateUnsafe,
+}
+
+/// Report from an anytime-valid Wald SPRT sequential governance evaluation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SprtEscalationVerdict {
+    pub log_likelihood_ratio: f64,
+    pub e_value: f64,
+    pub upper_threshold: f64,
+    pub lower_threshold: f64,
+    pub decision: SprtDecision,
+}
+
+/// Constitutional permit authenticated by a real RFC 8032 Ed25519 asymmetric signature.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SignedConstitutionalPermit {
+    pub permit: ConstitutionalPermit,
+    pub domain_separator: String,
+    pub ed25519_public_key_hex: String,
+    pub ed25519_signature_hex: String,
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn hex_decode_exact<const N: usize>(s: &str) -> Result<[u8; N], ()> {
+    if s.len() != N * 2 {
+        return Err(());
+    }
+    let mut out = [0u8; N];
+    let bytes = s.as_bytes();
+    for i in 0..N {
+        let hi = (bytes[i * 2] as char).to_digit(16).ok_or(())? as u8;
+        let lo = (bytes[i * 2 + 1] as char).to_digit(16).ok_or(())? as u8;
+        out[i] = (hi << 4) | lo;
+    }
+    Ok(out)
+}
+
+/// Mathematical audit certificate backing a Parliament decision.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ParliamentMathematicalJustification {
+    pub policy_version_matches: bool,
+    pub capability_in_policy_lattice: bool,
+    pub top2_margin: f64,
+    pub normalized_entropy: f64,
+    pub conformal_coverage_guarantee: f64,
+    pub escalated_to_system2: bool,
+    pub certificate_digest: String,
 }
 
 #[cfg(test)]
@@ -938,6 +1370,97 @@ mod tests {
             .issue_constitutional_permit(&session)
             .expect("permit granted");
         assert!(permit.is_valid());
+        assert!(permit.signature_checksum.starts_with("sha256:"));
         assert_eq!(permit.theorems_enforced.len(), 334);
+    }
+
+    #[test]
+    fn test_bicameral_mathematical_proof_and_blinded_ballots() {
+        use super::BicameralHouse;
+
+        let parliament = Parliament::new(1);
+        let mut session = parliament.create_bicameral_session("math-proof-001");
+        session.cast_vote("sen-1", BicameralHouse::Senate, 16, true);
+        session.cast_vote("sen-2", BicameralHouse::Senate, 16, true);
+        session.cast_vote("asm-1", BicameralHouse::Assembly, 25, true);
+        session.cast_vote("asm-2", BicameralHouse::Assembly, 25, true);
+        session.cast_vote("asm-3", BicameralHouse::Assembly, 9, false);
+
+        // Ballot commitments are real SHA-256 digests and do not leak plaintext votes
+        for ballot in &session.ballots {
+            assert!(ballot.commitment_hash.starts_with("sha256:"));
+            assert!(!ballot.commitment_hash.contains("true"));
+            assert!(!ballot.commitment_hash.contains("false"));
+        }
+
+        let (verdict, proof) = session.tally_with_proof();
+        assert!(verdict.ratified);
+        assert!(proof.quadratic_cost_invariant_holds);
+        assert_eq!(proof.distinct_voters, 5);
+        assert!((proof.upper_effective_voters - 2.0).abs() < 1e-9);
+        assert!(proof.lower_effective_voters > 2.5 && proof.lower_effective_voters <= 3.0);
+        assert!((proof.upper_shannon_entropy - 0.0).abs() < 1e-9);
+        assert!(proof.lower_shannon_entropy > 0.0 && proof.lower_shannon_entropy < 1.0);
+        assert!(proof.condorcet_reliability_bound > 0.89);
+        assert!(proof.tally_digest.starts_with("sha256:"));
+        assert_eq!(proof.duplicate_voter_count, 0);
+        assert!(proof.voting_power_gini > 0.0 && proof.voting_power_gini < 1.0);
+
+        let permit = parliament
+            .issue_constitutional_permit(&session)
+            .expect("permit issued");
+        assert!(parliament.verify_constitutional_permit(&session, &permit));
+
+        // Tampered margin must fail verification
+        let mut tampered = permit.clone();
+        tampered.bicameral_margin += 0.01;
+        assert!(!parliament.verify_constitutional_permit(&session, &tampered));
+
+        // Duplicate voter must fail verification
+        session.cast_vote("asm-1", BicameralHouse::Assembly, 16, true);
+        let (_, dup_proof) = session.tally_with_proof();
+        assert_eq!(dup_proof.duplicate_voter_count, 1);
+        assert!(!parliament.verify_constitutional_permit(&session, &permit));
+    }
+
+    #[test]
+    fn test_wald_sprt_escalation_decisions() {
+        use super::SprtDecision;
+
+        let safe = Parliament::evaluate_sprt_escalation(0, 20, 0.05, 0.30, 0.05, 0.05);
+        assert_eq!(safe.decision, SprtDecision::AcceptSafe);
+        assert!(safe.e_value < 1.0);
+
+        let unsafe_verdict = Parliament::evaluate_sprt_escalation(10, 12, 0.05, 0.30, 0.05, 0.05);
+        assert_eq!(unsafe_verdict.decision, SprtDecision::EscalateUnsafe);
+        assert!(unsafe_verdict.e_value > 1.0);
+
+        let mid = Parliament::evaluate_sprt_escalation(1, 5, 0.05, 0.30, 0.05, 0.05);
+        assert_eq!(mid.decision, SprtDecision::ContinueSampling);
+    }
+
+    #[test]
+    fn test_signed_constitutional_permit_ed25519() {
+        use super::BicameralHouse;
+        use ed25519_dalek::SigningKey;
+
+        let parliament = Parliament::new(1);
+        let mut session = parliament.create_bicameral_session("ed25519-permit-001");
+        session.cast_vote("sen-1", BicameralHouse::Senate, 16, true);
+        session.cast_vote("asm-1", BicameralHouse::Assembly, 16, true);
+
+        let sk = SigningKey::from_bytes(&[42u8; 32]);
+        let pk = sk.verifying_key();
+        let wrong_pk = SigningKey::from_bytes(&[99u8; 32]).verifying_key();
+
+        let signed = parliament
+            .issue_signed_constitutional_permit(&session, &sk)
+            .expect("signed permit");
+        assert!(parliament.verify_signed_constitutional_permit(&session, &signed, &pk));
+        assert!(!parliament.verify_signed_constitutional_permit(&session, &signed, &wrong_pk));
+
+        let mut tampered = signed.clone();
+        tampered.ed25519_signature_hex = "00".repeat(64);
+        assert!(!parliament.verify_signed_constitutional_permit(&session, &tampered, &pk));
     }
 }

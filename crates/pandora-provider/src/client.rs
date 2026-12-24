@@ -930,19 +930,19 @@ pub(crate) fn read_limited(mut response: Response) -> Result<Vec<u8>, ProviderEr
 }
 
 #[derive(Serialize)]
-struct OpenAiRequest {
-    model: String,
-    messages: Vec<OpenAiRequestMessage>,
-    tools: Vec<OpenAiTool>,
+struct OpenAiRequest<'a> {
+    model: &'a str,
+    messages: Vec<OpenAiRequestMessage<'a>>,
+    tools: Vec<OpenAiTool<'a>>,
     max_tokens: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
-    reasoning_effort: Option<String>,
+    reasoning_effort: Option<&'a str>,
 }
 
-impl OpenAiRequest {
-    fn from_request(request: &ModelRequest) -> Self {
+impl<'a> OpenAiRequest<'a> {
+    fn from_request(request: &'a ModelRequest) -> Self {
         Self {
-            model: request.model_id().as_str().to_owned(),
+            model: request.model_id().as_str(),
             messages: request
                 .messages()
                 .iter()
@@ -956,87 +956,85 @@ impl OpenAiRequest {
             max_tokens: request.max_output_tokens(),
             reasoning_effort: request
                 .reasoning_effort()
-                .and_then(|effort| effort.openai_reasoning_effort())
-                .map(str::to_owned),
+                .and_then(|effort| effort.openai_reasoning_effort()),
         }
     }
 }
 
 #[derive(Serialize)]
-struct OpenAiRequestMessage {
+struct OpenAiRequestMessage<'a> {
     role: MessageRole,
-    content: Option<String>,
+    content: Option<&'a str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    tool_calls: Vec<OpenAiRequestToolCall>,
+    tool_calls: Vec<OpenAiRequestToolCall<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    tool_call_id: Option<String>,
+    tool_call_id: Option<&'a str>,
 }
 
-impl OpenAiRequestMessage {
-    fn from_message(message: &ChatMessage) -> Self {
+impl<'a> OpenAiRequestMessage<'a> {
+    fn from_message(message: &'a ChatMessage) -> Self {
         Self {
             role: message.role,
-            content: if message.tool_calls.is_empty() {
-                Some(message.content.clone())
-            } else {
-                None
-            },
+            content: message
+                .tool_calls
+                .is_empty()
+                .then_some(message.content.as_str()),
             tool_calls: message
                 .tool_calls
                 .iter()
                 .map(|call| OpenAiRequestToolCall {
-                    id: call.id.clone(),
+                    id: call.id.as_str(),
                     kind: "function",
                     function: OpenAiRequestFunction {
-                        name: call.name.clone(),
-                        arguments: call.arguments.clone(),
+                        name: call.name.as_str(),
+                        arguments: call.arguments.as_str(),
                     },
                 })
                 .collect(),
-            tool_call_id: message.tool_call_id.clone(),
+            tool_call_id: message.tool_call_id.as_deref(),
         }
     }
 }
 
 #[derive(Serialize)]
-struct OpenAiRequestToolCall {
-    id: String,
+struct OpenAiRequestToolCall<'a> {
+    id: &'a str,
     #[serde(rename = "type")]
     kind: &'static str,
-    function: OpenAiRequestFunction,
+    function: OpenAiRequestFunction<'a>,
 }
 
 #[derive(Serialize)]
-struct OpenAiRequestFunction {
-    name: String,
-    arguments: String,
+struct OpenAiRequestFunction<'a> {
+    name: &'a str,
+    arguments: &'a str,
 }
 
 #[derive(Serialize)]
-struct OpenAiTool {
+struct OpenAiTool<'a> {
     #[serde(rename = "type")]
     kind: &'static str,
-    function: OpenAiFunction,
+    function: OpenAiFunction<'a>,
 }
 
-impl OpenAiTool {
-    fn from_schema(schema: &ToolSchema) -> Self {
+impl<'a> OpenAiTool<'a> {
+    fn from_schema(schema: &'a ToolSchema) -> Self {
         Self {
             kind: "function",
             function: OpenAiFunction {
-                name: schema.name.clone(),
-                description: schema.description.clone(),
-                parameters: schema.input_schema.clone(),
+                name: schema.name.as_str(),
+                description: schema.description.as_str(),
+                parameters: &schema.input_schema,
             },
         }
     }
 }
 
 #[derive(Serialize)]
-struct OpenAiFunction {
-    name: String,
-    description: String,
-    parameters: Value,
+struct OpenAiFunction<'a> {
+    name: &'a str,
+    description: &'a str,
+    parameters: &'a Value,
 }
 
 #[derive(Deserialize)]
@@ -1334,6 +1332,13 @@ struct GeminiRequest {
 
 impl GeminiRequest {
     fn from_request(request: &ModelRequest) -> Result<Self, ProviderError> {
+        let mut call_names: std::collections::HashMap<&str, &str> =
+            std::collections::HashMap::new();
+        for message in request.messages() {
+            for call in &message.tool_calls {
+                call_names.insert(call.id.as_str(), call.name.as_str());
+            }
+        }
         let system = request
             .messages()
             .iter()
@@ -1384,22 +1389,15 @@ impl GeminiRequest {
                             "Gemini tool results require a tool call ID".to_owned(),
                         )
                     })?;
-                    let name = request
-                        .messages()
-                        .iter()
-                        .rev()
-                        .find_map(|candidate| {
-                            candidate
-                                .tool_calls
-                                .iter()
-                                .find(|call| call.id == tool_call_id)
-                                .map(|call| call.name.clone())
-                        })
+                    let name = call_names
+                        .get(tool_call_id)
+                        .copied()
                         .ok_or_else(|| {
                             ProviderError::InvalidRequest(
                                 "Gemini tool result has no matching tool call".to_owned(),
                             )
-                        })?;
+                        })?
+                        .to_owned();
                     GeminiContent {
                         role: Some(GeminiRole::User),
                         parts: vec![GeminiPart::FunctionResponse {
@@ -1675,6 +1673,9 @@ fn parse_anthropic_response(bytes: &[u8]) -> Result<ModelResponse, ProviderError
 }
 
 fn extract_fallback_tool_calls(raw_text: &str) -> (Vec<ToolCall>, String) {
+    if !raw_text.contains('<') && !raw_text.contains('{') && !raw_text.contains('[') {
+        return (Vec::new(), raw_text.to_owned());
+    }
     let mut tool_calls = Vec::new();
     let mut remaining_text = raw_text.to_owned();
 

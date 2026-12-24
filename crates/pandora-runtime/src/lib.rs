@@ -68,6 +68,7 @@ pub mod game_mechanism;
 pub mod game_theoretic_core;
 pub mod gateway;
 pub mod gauge_consensus;
+pub mod gecko_browser;
 pub mod gepa;
 pub mod gerbe_consensus;
 pub mod github_client;
@@ -86,6 +87,7 @@ pub mod homomorphic_signatures;
 pub mod hooks;
 pub mod hott_univalence;
 pub mod human_review;
+pub mod hybrid_lattice_sig;
 pub mod hyper_vfs;
 pub mod hyperbolic_memory;
 pub mod icm;
@@ -658,3 +660,57 @@ pub use zk_execution_attestation::{
     DEFAULT_EXECUTION_DOMAIN_SIZE, EXECUTION_TRANSCRIPT_DOMAIN, PrivateExecutionWitness,
     PublicExecutionInputs, ZkExecutionAir, ZkExecutionProof,
 };
+
+fn configure_sqlite_wal_inner(
+    conn: &rusqlite::Connection,
+    busy_timeout: std::time::Duration,
+    foreign_keys: bool,
+    full_sync: bool,
+) -> rusqlite::Result<()> {
+    conn.busy_timeout(busy_timeout)?;
+    let journal_mode: String = conn.query_row("PRAGMA journal_mode", [], |row| row.get(0))?;
+    if !journal_mode.eq_ignore_ascii_case("wal") {
+        conn.execute_batch("PRAGMA journal_mode = WAL;")?;
+    }
+    let pragmas = match (foreign_keys, full_sync) {
+        (true, true) => {
+            "PRAGMA synchronous = FULL;
+             PRAGMA temp_store = MEMORY;
+             PRAGMA cache_size = -16000;
+             PRAGMA foreign_keys = ON;"
+        }
+        (true, false) => {
+            "PRAGMA synchronous = NORMAL;
+             PRAGMA temp_store = MEMORY;
+             PRAGMA cache_size = -16000;
+             PRAGMA foreign_keys = ON;"
+        }
+        (false, true) => {
+            "PRAGMA synchronous = FULL;
+             PRAGMA temp_store = MEMORY;
+             PRAGMA cache_size = -16000;"
+        }
+        (false, false) => {
+            "PRAGMA synchronous = NORMAL;
+             PRAGMA temp_store = MEMORY;
+             PRAGMA cache_size = -16000;"
+        }
+    };
+    conn.execute_batch(pragmas)
+}
+
+pub(crate) fn configure_sqlite_wal(
+    conn: &rusqlite::Connection,
+    busy_timeout: std::time::Duration,
+    foreign_keys: bool,
+) -> rusqlite::Result<()> {
+    configure_sqlite_wal_inner(conn, busy_timeout, foreign_keys, false)
+}
+
+pub(crate) fn configure_sqlite_wal_full(
+    conn: &rusqlite::Connection,
+    busy_timeout: std::time::Duration,
+    foreign_keys: bool,
+) -> rusqlite::Result<()> {
+    configure_sqlite_wal_inner(conn, busy_timeout, foreign_keys, true)
+}

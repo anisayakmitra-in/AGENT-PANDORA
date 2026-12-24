@@ -1099,13 +1099,19 @@ impl ExecutionController {
         session: &Session,
         now: Timestamp,
     ) -> Result<ProviderResult, RuntimeError> {
-        let fallback_request = request.clone();
+        let fallback_request = provider
+            .fallback_provider()
+            .is_some()
+            .then(|| request.clone());
         let primary = self.invoke_provider_once(provider, request, session, now)?;
         let should_fallback = primary
             .result()
             .err()
             .is_some_and(ProviderError::is_retryable);
         let Some(fallback) = provider.fallback_provider().filter(|_| should_fallback) else {
+            return Ok(primary);
+        };
+        let Some(fallback_request) = fallback_request else {
             return Ok(primary);
         };
         let fallback_request = fallback_request.for_provider(

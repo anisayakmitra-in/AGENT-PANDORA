@@ -528,12 +528,7 @@ pub(crate) fn open_job_connection(path: &Path) -> Result<Connection, JobStoreErr
     // lock while another CLI producer is starting up. Give those bounded
     // transactions enough time to yield instead of surfacing SQLITE_BUSY as
     // an internal submission failure during the Phase 7 soak workload.
-    connection.busy_timeout(Duration::from_secs(30))?;
-    let journal_mode =
-        connection.query_row("PRAGMA journal_mode", [], |row| row.get::<_, String>(0))?;
-    if !journal_mode.eq_ignore_ascii_case("wal") {
-        connection.execute_batch("PRAGMA journal_mode = WAL;")?;
-    }
+    crate::configure_sqlite_wal_full(&connection, Duration::from_secs(30), false)?;
     if current_job_schema_version(&connection)? == Some(JOB_STORE_SCHEMA_VERSION) {
         return Ok(connection);
     }

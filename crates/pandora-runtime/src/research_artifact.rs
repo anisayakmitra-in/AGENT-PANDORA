@@ -151,13 +151,11 @@ impl ResearchArtifactStore {
         }
         let connection =
             Connection::open(path).map_err(|_| ResearchArtifactError::StoreUnavailable)?;
-        connection
-            .busy_timeout(Duration::from_secs(5))
+        crate::configure_sqlite_wal_full(&connection, Duration::from_secs(5), false)
             .map_err(|_| ResearchArtifactError::StoreUnavailable)?;
         connection
             .execute_batch(
-                "PRAGMA journal_mode = WAL;
-                 CREATE TABLE IF NOT EXISTS research_artifacts (
+                "CREATE TABLE IF NOT EXISTS research_artifacts (
                      artifact_id TEXT NOT NULL,
                      kind TEXT NOT NULL,
                      target_id TEXT NOT NULL,
@@ -284,30 +282,55 @@ impl ResearchArtifactStore {
         &self,
         proposal: &MutationProposal,
     ) -> Result<ResearchCandidateRecord, ResearchArtifactError> {
-        let candidate = self
-            .inspect(proposal.proposal_id())?
-            .ok_or(ResearchArtifactError::ProposalNotFound)?;
-        if candidate.base_artifact() != proposal.base_artifact()
-            || candidate.candidate_artifact() != proposal.candidate_artifact()
-            || candidate.evidence_digest() != proposal.evidence_digest()
-        {
-            return Err(ResearchArtifactError::ProposalMismatch);
-        }
-        let connection = self.lock()?;
-        for artifact in [candidate.base_artifact(), candidate.candidate_artifact()] {
-            let found = connection
-                .query_row(
+        let (candidate, base_bytes, candidate_bytes) = {
+            let connection = self.lock()?;
+            let candidate = load_candidate(&connection, proposal.proposal_id())?
+                .ok_or(ResearchArtifactError::ProposalNotFound)?;
+            if candidate.base_artifact() != proposal.base_artifact()
+                || candidate.candidate_artifact() != proposal.candidate_artifact()
+                || candidate.evidence_digest() != proposal.evidence_digest()
+            {
+                return Err(ResearchArtifactError::ProposalMismatch);
+            }
+            let mut statement = connection
+                .prepare_cached(
                     "SELECT artifact FROM research_artifacts WHERE artifact_id = ?1 AND kind = ?2 AND target_id = ?3",
-                    params![artifact.as_str(), candidate.kind().as_str(), candidate.target_id()],
+                )
+                .map_err(|_| ResearchArtifactError::StoreUnavailable)?;
+            let base_bytes = statement
+                .query_row(
+                    params![
+                        candidate.base_artifact().as_str(),
+                        candidate.kind().as_str(),
+                        candidate.target_id()
+                    ],
                     |row| row.get::<_, Vec<u8>>(0),
                 )
                 .optional()
                 .map_err(|_| ResearchArtifactError::StoreUnavailable)?
                 .ok_or(ResearchArtifactError::ProposalNotFound)?;
-            if hash_artifact(&found) != artifact.as_str() {
+            let candidate_bytes = statement
+                .query_row(
+                    params![
+                        candidate.candidate_artifact().as_str(),
+                        candidate.kind().as_str(),
+                        candidate.target_id()
+                    ],
+                    |row| row.get::<_, Vec<u8>>(0),
+                )
+                .optional()
+                .map_err(|_| ResearchArtifactError::StoreUnavailable)?
+                .ok_or(ResearchArtifactError::ProposalNotFound)?;
+            (candidate, base_bytes, candidate_bytes)
+        };
+        for (artifact, found) in [
+            (candidate.base_artifact(), &base_bytes),
+            (candidate.candidate_artifact(), &candidate_bytes),
+        ] {
+            if hash_artifact(found) != artifact.as_str() {
                 return Err(ResearchArtifactError::CorruptRecord);
             }
-            validate_artifact(candidate.kind(), &found)?;
+            validate_artifact(candidate.kind(), found)?;
         }
         Ok(candidate)
     }
@@ -322,15 +345,17 @@ impl ResearchArtifactStore {
         target_id: &str,
     ) -> Result<Option<Vec<u8>>, ResearchArtifactError> {
         validate_target(target_id)?;
-        let connection = self.lock()?;
-        let artifact = connection
-            .query_row(
-                "SELECT artifact FROM research_artifacts WHERE artifact_id = ?1 AND kind = ?2 AND target_id = ?3",
-                params![artifact_id.as_str(), kind.as_str(), target_id],
-                |row| row.get::<_, Vec<u8>>(0),
-            )
-            .optional()
-            .map_err(|_| ResearchArtifactError::StoreUnavailable)?;
+        let artifact = {
+            let connection = self.lock()?;
+            connection
+                .query_row(
+                    "SELECT artifact FROM research_artifacts WHERE artifact_id = ?1 AND kind = ?2 AND target_id = ?3",
+                    params![artifact_id.as_str(), kind.as_str(), target_id],
+                    |row| row.get::<_, Vec<u8>>(0),
+                )
+                .optional()
+                .map_err(|_| ResearchArtifactError::StoreUnavailable)?
+        };
         if let Some(artifact) = artifact.as_ref() {
             if hash_artifact(artifact) != artifact_id.as_str() {
                 return Err(ResearchArtifactError::CorruptRecord);
@@ -354,7 +379,7 @@ fn insert_artifact(
     artifact: &[u8],
     admitted_at: i64,
 ) -> Result<(), ResearchArtifactError> {
-    transaction
+    let changed = transaction
         .execute(
             "INSERT INTO research_artifacts (artifact_id, kind, target_id, artifact, admitted_at)
              VALUES (?1, ?2, ?3, ?4, ?5)
@@ -368,15 +393,17 @@ fn insert_artifact(
             ],
         )
         .map_err(|_| ResearchArtifactError::StoreUnavailable)?;
-    let stored = transaction
-        .query_row(
-            "SELECT artifact FROM research_artifacts WHERE artifact_id = ?1 AND kind = ?2 AND target_id = ?3",
-            params![artifact_id.as_str(), kind.as_str(), target_id],
-            |row| row.get::<_, Vec<u8>>(0),
-        )
-        .map_err(|_| ResearchArtifactError::StoreUnavailable)?;
-    if stored != artifact || hash_artifact(&stored) != artifact_id.as_str() {
-        return Err(ResearchArtifactError::CorruptRecord);
+    if changed == 0 {
+        let stored = transaction
+            .query_row(
+                "SELECT artifact FROM research_artifacts WHERE artifact_id = ?1 AND kind = ?2 AND target_id = ?3",
+                params![artifact_id.as_str(), kind.as_str(), target_id],
+                |row| row.get::<_, Vec<u8>>(0),
+            )
+            .map_err(|_| ResearchArtifactError::StoreUnavailable)?;
+        if stored != artifact || hash_artifact(&stored) != artifact_id.as_str() {
+            return Err(ResearchArtifactError::CorruptRecord);
+        }
     }
     Ok(())
 }

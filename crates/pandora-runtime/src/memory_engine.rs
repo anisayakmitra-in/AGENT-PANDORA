@@ -7,7 +7,7 @@ use pandora_types::{
     MemoryRecord, MemoryScope, MemoryTier, PrincipalId, SessionArchiveRecord, SopDefinition,
     StoredSop, TenantId, Timestamp, WorkspaceId, hash_artifact,
 };
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -41,12 +41,6 @@ impl From<MemoryContractError> for MemoryError {
     }
 }
 
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-struct MemoryKey {
-    scope: MemoryScope,
-    id: MemoryId,
-}
-
 struct MemoryStore {
     l0: VecDeque<MemoryRecord>,
     l1: Vec<MemoryRecord>,
@@ -55,7 +49,7 @@ struct MemoryStore {
     l4: Vec<MemoryRecord>,
     sops: Vec<StoredSop>,
     archives: Vec<SessionArchiveRecord>,
-    revoked: HashSet<MemoryKey>,
+    revoked: HashMap<MemoryScope, HashSet<MemoryId>>,
     audit: Vec<MemoryAuditEntry>,
 }
 
@@ -135,7 +129,7 @@ impl MemoryEngine {
                 l4: Vec::new(),
                 sops: Vec::new(),
                 archives: Vec::new(),
-                revoked: HashSet::new(),
+                revoked: HashMap::new(),
                 audit: Vec::new(),
             }),
             durable: None,
@@ -656,22 +650,18 @@ impl MemoryEngine {
         if tier == MemoryTier::L0 {
             prune_l0(&mut store.l0, now);
         }
-        let records = match tier {
-            MemoryTier::L0 => store.l0.iter().collect::<Vec<_>>(),
-            MemoryTier::L1 => store.l1.iter().collect::<Vec<_>>(),
-            MemoryTier::L2 => store.l2.iter().collect::<Vec<_>>(),
-            MemoryTier::L3 => store.l3.iter().collect::<Vec<_>>(),
-            MemoryTier::L4 => store.l4.iter().collect::<Vec<_>>(),
+        let filter_record = |record: &&MemoryRecord| {
+            record.scope() == scope
+                && !is_revoked(&store.revoked, record)
+                && !record.is_expired(now)
         };
-        Ok(records
-            .into_iter()
-            .filter(|record| {
-                record.scope() == scope
-                    && !is_revoked(&store.revoked, record)
-                    && !record.is_expired(now)
-            })
-            .cloned()
-            .collect())
+        Ok(match tier {
+            MemoryTier::L0 => store.l0.iter().filter(filter_record).cloned().collect(),
+            MemoryTier::L1 => store.l1.iter().filter(filter_record).cloned().collect(),
+            MemoryTier::L2 => store.l2.iter().filter(filter_record).cloned().collect(),
+            MemoryTier::L3 => store.l3.iter().filter(filter_record).cloned().collect(),
+            MemoryTier::L4 => store.l4.iter().filter(filter_record).cloned().collect(),
+        })
     }
 
     pub fn recall_by_intent(
@@ -752,10 +742,7 @@ impl MemoryEngine {
             .iter()
             .any(|record| record.scope() == scope && record.id() == id);
         if l0_removed {
-            store.revoked.insert(MemoryKey {
-                scope: scope.clone(),
-                id: id.clone(),
-            });
+            mark_revoked(&mut store.revoked, scope, id);
             store.audit.push(MemoryAuditEntry::new(
                 id.clone(),
                 MemoryTier::L0,
@@ -769,10 +756,7 @@ impl MemoryEngine {
                 .retain(|record| !(record.scope() == scope && record.id() == id));
         }
         if durable_revoked || durable_already_revoked {
-            store.revoked.insert(MemoryKey {
-                scope: scope.clone(),
-                id: id.clone(),
-            });
+            mark_revoked(&mut store.revoked, scope, id);
         }
         if durable_revoked || l0_removed {
             return Ok(());
@@ -784,10 +768,7 @@ impl MemoryEngine {
             return Err(MemoryError::NotFound);
         }
         let tier = find_tier(&store, scope, id).ok_or(MemoryError::NotFound)?;
-        store.revoked.insert(MemoryKey {
-            scope: scope.clone(),
-            id: id.clone(),
-        });
+        mark_revoked(&mut store.revoked, scope, id);
         store.audit.push(MemoryAuditEntry::new(
             id.clone(),
             tier,
@@ -1077,11 +1058,27 @@ fn prune_l0(records: &mut VecDeque<MemoryRecord>, now: Timestamp) {
     records.retain(|record| !record.is_expired(now));
 }
 
-fn is_revoked(revoked: &HashSet<MemoryKey>, record: &MemoryRecord) -> bool {
-    revoked.contains(&MemoryKey {
-        scope: record.scope().clone(),
-        id: record.id().clone(),
-    })
+fn mark_revoked(
+    revoked: &mut HashMap<MemoryScope, HashSet<MemoryId>>,
+    scope: &MemoryScope,
+    id: &MemoryId,
+) {
+    if let Some(ids) = revoked.get_mut(scope) {
+        ids.insert(id.clone());
+    } else {
+        let mut ids = HashSet::new();
+        ids.insert(id.clone());
+        revoked.insert(scope.clone(), ids);
+    }
+}
+
+fn is_revoked(revoked: &HashMap<MemoryScope, HashSet<MemoryId>>, record: &MemoryRecord) -> bool {
+    if revoked.is_empty() {
+        return false;
+    }
+    revoked
+        .get(record.scope())
+        .is_some_and(|ids| ids.contains(record.id()))
 }
 
 fn find_tier(store: &MemoryStore, scope: &MemoryScope, id: &MemoryId) -> Option<MemoryTier> {

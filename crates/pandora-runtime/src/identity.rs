@@ -5,7 +5,9 @@ use sha2::{Digest, Sha256};
 use std::fmt;
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 const TOKEN_BYTES: usize = 32;
 const TOKEN_HEX_BYTES: usize = TOKEN_BYTES * 2;
@@ -191,17 +193,18 @@ impl std::error::Error for IdentityStoreError {}
 
 #[derive(Clone)]
 pub struct IdentityStore {
-    path: PathBuf,
+    connection: Arc<Mutex<Connection>>,
 }
 
 impl IdentityStore {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, IdentityStoreError> {
-        let path = path.as_ref().to_path_buf();
-        let connection = Connection::open(&path).map_err(|_| IdentityStoreError::Database)?;
+        let path = path.as_ref();
+        let connection = Connection::open(path).map_err(|_| IdentityStoreError::Database)?;
+        crate::configure_sqlite_wal_full(&connection, Duration::from_secs(5), true)
+            .map_err(|_| IdentityStoreError::Database)?;
         connection
             .execute_batch(
-                "PRAGMA foreign_keys = ON;
-                 CREATE TABLE IF NOT EXISTS service_identities (
+                "CREATE TABLE IF NOT EXISTS service_identities (
                      id TEXT PRIMARY KEY,
                      principal_id TEXT NOT NULL,
                      tenant_id TEXT NOT NULL,
@@ -214,10 +217,14 @@ impl IdentityStore {
                      revoked_at INTEGER
                  );
                  CREATE INDEX IF NOT EXISTS service_identity_scope
-                 ON service_identities (tenant_id, workspace_id, principal_id);",
+                 ON service_identities (tenant_id, workspace_id, principal_id);
+                 CREATE INDEX IF NOT EXISTS service_identities_created_idx
+                 ON service_identities (created_at, id);",
             )
             .map_err(|_| IdentityStoreError::Database)?;
-        Ok(Self { path })
+        Ok(Self {
+            connection: Arc::new(Mutex::new(connection)),
+        })
     }
 
     pub fn enroll(
@@ -243,25 +250,30 @@ impl IdentityStore {
         let id = format!("identity-{}", encode_hex(&id_bytes));
         let digest = token_digest(&token)?;
         let created_at = i64::try_from(now).map_err(|_| IdentityStoreError::Database)?;
-        let connection = Connection::open(&self.path).map_err(|_| IdentityStoreError::Database)?;
-        connection
-            .execute(
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| IdentityStoreError::Database)?;
+        let mut statement = connection
+            .prepare_cached(
                 "INSERT INTO service_identities (
                     id, principal_id, tenant_id, workspace_id, role, device_id,
                     device_public_key, token_digest, created_at, revoked_at
                  ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL)",
-                params![
-                    id,
-                    principal_id.as_str(),
-                    tenant_id.as_str(),
-                    workspace_id.as_str(),
-                    role.as_str(),
-                    device_id,
-                    device_public_key.as_slice(),
-                    digest.as_slice(),
-                    created_at,
-                ],
             )
+            .map_err(|_| IdentityStoreError::Database)?;
+        statement
+            .execute(params![
+                id,
+                principal_id.as_str(),
+                tenant_id.as_str(),
+                workspace_id.as_str(),
+                role.as_str(),
+                device_id,
+                device_public_key.as_slice(),
+                digest.as_slice(),
+                created_at,
+            ])
             .map_err(|error| {
                 if error.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) {
                     IdentityStoreError::Duplicate
@@ -292,15 +304,21 @@ impl IdentityStore {
     ) -> Result<Option<ServiceIdentity>, IdentityStoreError> {
         validate_device_id(device_id)?;
         let digest = token_digest(token)?;
-        let connection = Connection::open(&self.path).map_err(|_| IdentityStoreError::Database)?;
-        let raw = connection
-            .query_row(
-                "SELECT id, principal_id, tenant_id, workspace_id, role, device_id,
-                        device_public_key, created_at, revoked_at
-                 FROM service_identities
-                 WHERE token_digest = ?1 AND revoked_at IS NULL",
-                [digest.as_slice()],
-                |row| {
+        let raw = {
+            let connection = self
+                .connection
+                .lock()
+                .map_err(|_| IdentityStoreError::Database)?;
+            let mut statement = connection
+                .prepare_cached(
+                    "SELECT id, principal_id, tenant_id, workspace_id, role, device_id,
+                            device_public_key, created_at, revoked_at
+                     FROM service_identities
+                     WHERE token_digest = ?1 AND revoked_at IS NULL",
+                )
+                .map_err(|_| IdentityStoreError::Database)?;
+            statement
+                .query_row([digest.as_slice()], |row| {
                     Ok((
                         row.get::<_, String>(0)?,
                         row.get::<_, String>(1)?,
@@ -312,10 +330,10 @@ impl IdentityStore {
                         row.get::<_, i64>(7)?,
                         row.get::<_, Option<i64>>(8)?,
                     ))
-                },
-            )
-            .optional()
-            .map_err(|_| IdentityStoreError::Database)?;
+                })
+                .optional()
+                .map_err(|_| IdentityStoreError::Database)?
+        };
         let Some((
             id,
             principal,
@@ -354,9 +372,12 @@ impl IdentityStore {
     }
 
     pub fn list(&self) -> Result<Vec<ServiceIdentity>, IdentityStoreError> {
-        let connection = Connection::open(&self.path).map_err(|_| IdentityStoreError::Database)?;
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| IdentityStoreError::Database)?;
         let mut statement = connection
-            .prepare(
+            .prepare_cached(
                 "SELECT id, principal_id, tenant_id, workspace_id, role, device_id,
                         device_public_key, created_at, revoked_at
                  FROM service_identities
@@ -408,17 +429,22 @@ impl IdentityStore {
         if !identity_id.starts_with("identity-") || identity_id.len() != 9 + ID_BYTES * 2 {
             return Err(IdentityStoreError::InvalidIdentifier);
         }
-        let connection = Connection::open(&self.path).map_err(|_| IdentityStoreError::Database)?;
-        let changed = connection
-            .execute(
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| IdentityStoreError::Database)?;
+        let mut statement = connection
+            .prepare_cached(
                 "UPDATE service_identities
                  SET revoked_at = ?1
                  WHERE id = ?2 AND revoked_at IS NULL",
-                params![
-                    i64::try_from(now).map_err(|_| IdentityStoreError::Database)?,
-                    identity_id
-                ],
             )
+            .map_err(|_| IdentityStoreError::Database)?;
+        let changed = statement
+            .execute(params![
+                i64::try_from(now).map_err(|_| IdentityStoreError::Database)?,
+                identity_id
+            ])
             .map_err(|_| IdentityStoreError::Database)?;
         if changed == 1 {
             Ok(())
@@ -530,7 +556,7 @@ mod tests {
     }
 
     struct Fixture {
-        root: PathBuf,
+        root: std::path::PathBuf,
     }
 
     impl Fixture {

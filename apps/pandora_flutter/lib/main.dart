@@ -13,36 +13,67 @@ void main() {
   final vm = MissionControlViewModel(
     repository: CockpitRepository(service: CockpitHttpService()),
   )..refresh();
-  runApp(PandoraCockpitApp(viewModel: vm));
+  runApp(PandoraCockpitApp(viewModel: vm, ownsViewModel: true));
 }
 
 class PandoraCockpitApp extends StatefulWidget {
-  const PandoraCockpitApp({super.key, required this.viewModel, this.locale});
+  const PandoraCockpitApp({
+    super.key,
+    required this.viewModel,
+    this.locale,
+    this.ownsViewModel = false,
+  });
 
   final MissionControlViewModel viewModel;
   final Locale? locale;
+  final bool ownsViewModel;
 
   @override
   State<PandoraCockpitApp> createState() => _PandoraCockpitAppState();
 }
 
 class _PandoraCockpitAppState extends State<PandoraCockpitApp> {
+  static final ThemeData _darkTheme = ThemeData(
+    useMaterial3: true,
+    brightness: Brightness.dark,
+    colorSchemeSeed: const Color(0xFF38BDF8),
+    scaffoldBackgroundColor: const Color(0xFF0B0F17),
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: const Color(0xFF38BDF8),
+      selectionColor: const Color(0xFF38BDF8).withValues(alpha: 0.28),
+      selectionHandleColor: const Color(0xFF38BDF8),
+    ),
+    cardTheme: CardThemeData(
+      elevation: 2,
+      shadowColor: Colors.black.withValues(alpha: 0.35),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: Colors.white.withValues(alpha: 0.08),
+        ),
+      ),
+    ),
+  );
+
   late final _router = createAppRouter(widget.viewModel);
 
   @override
   void dispose() {
     _router.dispose();
+    if (widget.ownsViewModel) {
+      widget.viewModel.dispose();
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.viewModel,
-      builder: (context, _) {
+    return ValueListenableBuilder<Locale?>(
+      valueListenable: widget.viewModel.localeNotifier,
+      builder: (context, locale, _) {
         return MaterialApp.router(
           routerConfig: _router,
-          locale: widget.viewModel.locale ?? widget.locale,
+          locale: locale ?? widget.locale,
           onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
           localizationsDelegates: const [
             AppLocalizations.delegate,
@@ -52,27 +83,7 @@ class _PandoraCockpitAppState extends State<PandoraCockpitApp> {
             Locale('en'),
             Locale('bn'),
           ],
-          theme: ThemeData(
-            useMaterial3: true,
-            brightness: Brightness.dark,
-            colorSchemeSeed: const Color(0xFF38BDF8),
-            scaffoldBackgroundColor: const Color(0xFF0B0F17),
-            textSelectionTheme: TextSelectionThemeData(
-              cursorColor: const Color(0xFF38BDF8),
-              selectionColor: const Color(0xFF38BDF8).withValues(alpha: 0.28),
-              selectionHandleColor: const Color(0xFF38BDF8),
-            ),
-            cardTheme: CardThemeData(
-              elevation: 2,
-              shadowColor: Colors.black.withValues(alpha: 0.35),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(
-                  color: Colors.white.withValues(alpha: 0.08),
-                ),
-              ),
-            ),
-          ),
+          theme: _darkTheme,
         );
       },
     );

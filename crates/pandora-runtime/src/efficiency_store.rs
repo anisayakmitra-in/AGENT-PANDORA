@@ -66,10 +66,9 @@ impl EfficiencyStore {
         }
         let connection = Connection::open(path)?;
         set_private_permissions(path)?;
-        connection.busy_timeout(Duration::from_secs(5))?;
+        crate::configure_sqlite_wal_full(&connection, Duration::from_secs(5), false)?;
         connection.execute_batch(
-            "PRAGMA journal_mode = WAL;
-             CREATE TABLE IF NOT EXISTS efficiency_samples (
+            "CREATE TABLE IF NOT EXISTS efficiency_samples (
                  execution_id TEXT NOT NULL,
                  task_class TEXT NOT NULL,
                  target TEXT NOT NULL,

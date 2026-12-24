@@ -181,12 +181,8 @@ impl ZkExecutionAir {
         })
     }
 
-    /// Maps public inputs to evaluation vector over subgroup H.
-    pub fn map_public_inputs_to_evaluations(
-        &self,
-        inputs: &PublicExecutionInputs,
-    ) -> Vec<FieldElement> {
-        let mut c = vec![FieldElement::ZERO; self.domain_size];
+    fn public_input_evals_8(inputs: &PublicExecutionInputs) -> [FieldElement; 8] {
+        let mut c = [FieldElement::ZERO; 8];
         c[0] = FieldElement::new(u64::from_le_bytes(
             inputs.patch_digest[0..8].try_into().unwrap(),
         ));
@@ -215,6 +211,18 @@ impl ZkExecutionAir {
             sum = sum.add(*val);
         }
         c[7] = sum;
+        c
+    }
+
+    /// Maps public inputs to evaluation vector over subgroup H.
+    pub fn map_public_inputs_to_evaluations(
+        &self,
+        inputs: &PublicExecutionInputs,
+    ) -> Vec<FieldElement> {
+        let mut c = vec![FieldElement::ZERO; self.domain_size];
+        let c8 = Self::public_input_evals_8(inputs);
+        let count = self.domain_size.min(8);
+        c[..count].copy_from_slice(&c8[..count]);
         c
     }
 
@@ -358,12 +366,59 @@ impl ZkExecutionAir {
         })
     }
 
-    /// Evaluates Lagrange interpolation polynomial C(zeta) directly in O(N) time without polynomial allocations.
+    /// Evaluates Lagrange interpolation polynomial C(zeta) directly using Montgomery batch inversion.
     pub fn evaluate_lagrange_at(
         xs: &[FieldElement],
         ys: &[FieldElement],
         zeta: FieldElement,
     ) -> Result<FieldElement, ZkAttestationError> {
+        fn eval_with_buffers(
+            xs: &[FieldElement],
+            ys: &[FieldElement],
+            zeta: FieldElement,
+            dens: &mut [FieldElement],
+            prefix: &mut [FieldElement],
+        ) -> Result<FieldElement, ZkAttestationError> {
+            let n = xs.len();
+            let mut total_num = FieldElement::ONE;
+            for i in 0..n {
+                let diff = zeta.sub(xs[i]);
+                total_num = total_num.mul(diff);
+                let mut den = diff;
+                for j in 0..n {
+                    if i == j {
+                        continue;
+                    }
+                    den = den.mul(xs[i].sub(xs[j]));
+                }
+                dens[i] = den;
+                prefix[i] = if i == 0 { den } else { prefix[i - 1].mul(den) };
+            }
+            if prefix[n - 1] == FieldElement::ZERO {
+                let dup_idx = (0..n).find(|&i| dens[i] == FieldElement::ZERO).unwrap_or(0);
+                return Err(ZkAttestationError::InterpolationError {
+                    reason: format!("duplicate evaluation points at index {}", dup_idx),
+                });
+            }
+            let mut running =
+                prefix[n - 1]
+                    .inv()
+                    .ok_or_else(|| ZkAttestationError::InterpolationError {
+                        reason: "duplicate evaluation points at index 0".to_string(),
+                    })?;
+            let mut sum = FieldElement::ZERO;
+            for i in (0..n).rev() {
+                let inv_den = if i == 0 {
+                    running
+                } else {
+                    running.mul(prefix[i - 1])
+                };
+                running = running.mul(dens[i]);
+                sum = sum.add(ys[i].mul(inv_den));
+            }
+            Ok(sum.mul(total_num))
+        }
+
         if xs.is_empty() || xs.len() != ys.len() {
             return Err(ZkAttestationError::LengthMismatch {
                 expected: xs.len(),
@@ -376,26 +431,15 @@ impl ZkExecutionAir {
                 return Ok(ys[i]);
             }
         }
-        let mut sum = FieldElement::ZERO;
-        for i in 0..n {
-            let mut num = FieldElement::ONE;
-            let mut den = FieldElement::ONE;
-            for j in 0..n {
-                if i == j {
-                    continue;
-                }
-                num = num.mul(zeta.sub(xs[j]));
-                den = den.mul(xs[i].sub(xs[j]));
-            }
-            let den_inv = den
-                .inv()
-                .ok_or_else(|| ZkAttestationError::InterpolationError {
-                    reason: format!("duplicate evaluation points at index {}", i),
-                })?;
-            let term = ys[i].mul(num).mul(den_inv);
-            sum = sum.add(term);
+        if n <= 32 {
+            let mut dens = [FieldElement::ZERO; 32];
+            let mut prefix = [FieldElement::ZERO; 32];
+            eval_with_buffers(xs, ys, zeta, &mut dens[..n], &mut prefix[..n])
+        } else {
+            let mut dens = vec![FieldElement::ZERO; n];
+            let mut prefix = vec![FieldElement::ZERO; n];
+            eval_with_buffers(xs, ys, zeta, &mut dens, &mut prefix)
         }
-        Ok(sum)
     }
 
     /// Succinct verification algorithm executing in O(1) time and <50 microseconds.
@@ -405,8 +449,8 @@ impl ZkExecutionAir {
             return Ok(false);
         }
 
-        // Step 1: Compute public boundary constraint evaluations
-        let c_evals = self.map_public_inputs_to_evaluations(&proof.public_inputs);
+        // Step 1: Compute public boundary constraint evaluations on the stack
+        let c8 = Self::public_input_evals_8(&proof.public_inputs);
 
         // Step 2: Reconstruct Fiat-Shamir transcript and verify challenge derivation
         let mut transcript = FiatShamirTranscript::new(EXECUTION_TRANSCRIPT_DOMAIN);
@@ -442,9 +486,62 @@ impl ZkExecutionAir {
             .pow(self.domain_size as u64)
             .sub(FieldElement::ONE);
 
-        // Step 4: Evaluate constraint polynomial C(zeta) directly via Lagrange interpolation
-        let c_zeta =
-            Self::evaluate_lagrange_at(&self.domain_points, &c_evals, proof.challenge_zeta)?;
+        // Step 4: Evaluate constraint polynomial C(zeta) via subgroup barycentric identity
+        let c_zeta = if self.domain_points.len() == self.domain_size
+            && self.domain_size >= 8
+            && self.domain_size.is_power_of_two()
+            && self.domain_points[0] == FieldElement::ONE
+        {
+            if z_h_zeta == FieldElement::ZERO {
+                if let Some(idx) = self
+                    .domain_points
+                    .iter()
+                    .position(|&p| p == proof.challenge_zeta)
+                {
+                    if idx < 8 { c8[idx] } else { FieldElement::ZERO }
+                } else {
+                    Self::evaluate_lagrange_at(
+                        &self.domain_points,
+                        &self.map_public_inputs_to_evaluations(&proof.public_inputs),
+                        proof.challenge_zeta,
+                    )?
+                }
+            } else {
+                let mut diffs = [FieldElement::ZERO; 8];
+                let mut prefix = [FieldElement::ZERO; 8];
+                for i in 0..8 {
+                    let d = proof.challenge_zeta.sub(self.domain_points[i]);
+                    diffs[i] = d;
+                    prefix[i] = if i == 0 { d } else { prefix[i - 1].mul(d) };
+                }
+                let denom = prefix[7].mul(FieldElement::new(self.domain_size as u64));
+                if let Some(mut running) = denom.inv() {
+                    let mut sum = FieldElement::ZERO;
+                    for i in (0..8).rev() {
+                        let inv_kd = if i == 0 {
+                            running
+                        } else {
+                            running.mul(prefix[i - 1])
+                        };
+                        running = running.mul(diffs[i]);
+                        sum = sum.add(c8[i].mul(self.domain_points[i]).mul(inv_kd));
+                    }
+                    sum.mul(z_h_zeta)
+                } else {
+                    Self::evaluate_lagrange_at(
+                        &self.domain_points,
+                        &self.map_public_inputs_to_evaluations(&proof.public_inputs),
+                        proof.challenge_zeta,
+                    )?
+                }
+            }
+        } else {
+            Self::evaluate_lagrange_at(
+                &self.domain_points,
+                &self.map_public_inputs_to_evaluations(&proof.public_inputs),
+                proof.challenge_zeta,
+            )?
+        };
 
         // Step 5: Fundamental AIR Identity Check:
         // F(zeta) - C(zeta) == Q(zeta) * (zeta^k - 1)

@@ -55,8 +55,15 @@ pub(super) fn handle_connection(
     let mut origin_header: Option<String> = None;
     let mut header_count = 0usize;
     let mut total_header_bytes = 0usize;
+    fn strip_prefix_ignore_ascii_case<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
+        let head = s.get(..prefix.len())?;
+        head.eq_ignore_ascii_case(prefix)
+            .then(|| &s[prefix.len()..])
+    }
+
+    let mut header_line = String::new();
     loop {
-        let mut header_line = String::new();
+        header_line.clear();
         let bytes_read = reader.read_line(&mut header_line)?;
         if bytes_read == 0 || header_line == "\r\n" || header_line == "\n" {
             break;
@@ -73,8 +80,12 @@ pub(super) fn handle_connection(
             );
             return Ok(());
         }
-        let lower = header_line.to_ascii_lowercase();
-        if lower.starts_with("transfer-encoding:") && lower.contains("chunked") {
+        if let Some(val_str) = strip_prefix_ignore_ascii_case(&header_line, "transfer-encoding:")
+            && val_str
+                .as_bytes()
+                .windows(7)
+                .any(|w| w.eq_ignore_ascii_case(b"chunked"))
+        {
             let _ = write_json_response(
                 &mut stream,
                 501,
@@ -84,7 +95,7 @@ pub(super) fn handle_connection(
             );
             return Ok(());
         }
-        if let Some(val_str) = lower.strip_prefix("content-length:") {
+        if let Some(val_str) = strip_prefix_ignore_ascii_case(&header_line, "content-length:") {
             match val_str.trim().parse::<usize>() {
                 Ok(n) => content_length = n,
                 Err(_) => {
@@ -99,11 +110,11 @@ pub(super) fn handle_connection(
                 }
             }
         }
-        if lower.starts_with("sec-websocket-key:") {
-            sec_websocket_key = header_line["sec-websocket-key:".len()..].trim().to_string();
+        if let Some(val_str) = strip_prefix_ignore_ascii_case(&header_line, "sec-websocket-key:") {
+            sec_websocket_key = val_str.trim().to_string();
         }
-        if lower.starts_with("origin:") {
-            origin_header = Some(header_line["origin:".len()..].trim().to_string());
+        if let Some(val_str) = strip_prefix_ignore_ascii_case(&header_line, "origin:") {
+            origin_header = Some(val_str.trim().to_string());
         }
     }
 

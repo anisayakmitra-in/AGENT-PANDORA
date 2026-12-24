@@ -576,10 +576,9 @@ impl PackageDistributionStore {
             std::fs::create_dir_all(parent).map_err(|_| PackageDistributionError::Database)?;
         }
         let connection = Connection::open(path)?;
-        connection.busy_timeout(Duration::from_secs(5))?;
+        crate::configure_sqlite_wal_full(&connection, Duration::from_secs(5), false)?;
         connection.execute_batch(
-            "PRAGMA journal_mode = WAL;
-             CREATE TABLE IF NOT EXISTS publisher_trust_roots (
+            "CREATE TABLE IF NOT EXISTS publisher_trust_roots (
                  publisher TEXT NOT NULL,
                  key_id TEXT NOT NULL,
                  public_key TEXT NOT NULL,
@@ -587,6 +586,8 @@ impl PackageDistributionStore {
                  revoked_at INTEGER CHECK (revoked_at IS NULL OR revoked_at >= 0),
                  PRIMARY KEY (publisher, key_id)
              );
+             CREATE INDEX IF NOT EXISTS publisher_trust_roots_pubkey_idx
+                 ON publisher_trust_roots(public_key);
              CREATE TABLE IF NOT EXISTS package_distribution_cache (
                  id TEXT NOT NULL,
                  version TEXT NOT NULL,
@@ -601,6 +602,8 @@ impl PackageDistributionStore {
                  state TEXT NOT NULL CHECK (state IN ('cached', 'admitted', 'revoked')),
                  PRIMARY KEY (id, version)
              );
+             CREATE INDEX IF NOT EXISTS package_distribution_cache_key_idx
+                 ON package_distribution_cache(id, version, state);
              CREATE TABLE IF NOT EXISTS package_distribution_bindings (
                  id TEXT PRIMARY KEY,
                  active_version TEXT NOT NULL,
@@ -1060,32 +1063,40 @@ fn verify_dependencies(
     connection: &Connection,
     manifest: &PackageManifest,
 ) -> Result<(), PackageDistributionError> {
+    let has_local_packages: bool = connection.query_row(
+        "SELECT EXISTS(
+             SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'package_records'
+         )",
+        [],
+        |row| row.get(0),
+    )?;
     for dependency in manifest
         .dependencies()
         .iter()
         .filter(|dependency| !dependency.optional())
     {
-        let admitted_distribution = connection.query_row(
-            "SELECT EXISTS(
-                 SELECT 1 FROM package_distribution_cache
-                 WHERE id = ?1 AND version = ?2 AND state = 'admitted'
-             )",
-            params![dependency.id().as_str(), dependency.version()],
-            |row| row.get::<_, bool>(0),
-        )?;
-        let admitted_local = connection.query_row(
-            "SELECT EXISTS(
-                 SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'package_records'
-             )",
-            [],
-            |row| row.get::<_, bool>(0),
-        )? && connection.query_row(
-            "SELECT EXISTS(
-                 SELECT 1 FROM package_records WHERE id = ?1 AND version = ?2
-             )",
-            params![dependency.id().as_str(), dependency.version()],
-            |row| row.get::<_, bool>(0),
-        )?;
+        let admitted_distribution: bool = connection
+            .prepare_cached(
+                "SELECT EXISTS(
+                     SELECT 1 FROM package_distribution_cache
+                     WHERE id = ?1 AND version = ?2 AND state = 'admitted'
+                 )",
+            )?
+            .query_row(
+                params![dependency.id().as_str(), dependency.version()],
+                |row| row.get(0),
+            )?;
+        let admitted_local = has_local_packages
+            && connection
+                .prepare_cached(
+                    "SELECT EXISTS(
+                         SELECT 1 FROM package_records WHERE id = ?1 AND version = ?2
+                     )",
+                )?
+                .query_row(
+                    params![dependency.id().as_str(), dependency.version()],
+                    |row| row.get::<_, bool>(0),
+                )?;
         if !admitted_distribution && !admitted_local {
             return Err(PackageDistributionError::MissingDependency {
                 id: dependency.id().as_str().to_owned(),

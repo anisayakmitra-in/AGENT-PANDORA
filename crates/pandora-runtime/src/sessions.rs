@@ -1,5 +1,5 @@
 use crate::semantic_memory::{DenseFeatureHasher, HybridRrfRanker, LessonRecord, SparseBm25Index};
-use pandora_provider::ChatMessage;
+use pandora_provider::{ChatMessage, MessageRole};
 use pandora_types::{
     ContextClassification, EvaluationKind, EvaluationReceipt, EvaluationResult, EvaluationStatus,
     ExecutionId, MemoryApproval, MemoryAuditAction, MemoryAuditEntry, MemoryId, MemoryIntent,
@@ -313,17 +313,87 @@ impl SessionStore {
         }
         let mut connection = Connection::open(path)?;
         set_private_permissions(path)?;
-        connection.busy_timeout(Duration::from_secs(5))?;
-        connection.execute_batch(
-            "PRAGMA journal_mode = WAL;
-             PRAGMA synchronous = NORMAL;
-             PRAGMA temp_store = MEMORY;
-             PRAGMA foreign_keys = ON;",
-        )?;
+        crate::configure_sqlite_wal(&connection, Duration::from_secs(5), true)?;
         migrate(&mut connection)?;
         Ok(Self {
             connection: Mutex::new(connection),
         })
+    }
+
+    pub fn load_scoped_session(
+        &self,
+        session_id: &SessionId,
+        principal_id: &PrincipalId,
+        tenant_id: &TenantId,
+        workspace_id: &WorkspaceId,
+    ) -> Result<Session, SessionError> {
+        let connection = self.lock()?;
+        let session =
+            load_session(&connection, session_id)?.ok_or(SessionError::SessionNotFound)?;
+        ensure_scope(&session, principal_id, tenant_id, workspace_id)?;
+        Ok(session)
+    }
+
+    pub fn inspect_summary(
+        &self,
+        session_id: &SessionId,
+        principal_id: &PrincipalId,
+        tenant_id: &TenantId,
+        workspace_id: &WorkspaceId,
+    ) -> Result<(Session, u64), SessionError> {
+        let connection = self.lock()?;
+        let session =
+            load_session(&connection, session_id)?.ok_or(SessionError::SessionNotFound)?;
+        ensure_scope(&session, principal_id, tenant_id, workspace_id)?;
+        let count: i64 = connection
+            .prepare_cached("SELECT COUNT(*) FROM session_events WHERE session_id = ?1")?
+            .query_row(params![session_id.as_str()], |row| row.get(0))?;
+        Ok((session, count.max(0) as u64))
+    }
+
+    pub fn archive_stats(
+        &self,
+        tenant_id: &TenantId,
+        workspace_id: &WorkspaceId,
+    ) -> Result<(usize, Option<u64>), SessionError> {
+        let connection = self.lock()?;
+        let (count, latest): (i64, Option<i64>) = connection
+            .prepare_cached(
+                "SELECT COUNT(*), MAX(created_at)
+                 FROM memory_archives
+                 WHERE tenant_id = ?1 AND workspace_id = ?2",
+            )?
+            .query_row(params![tenant_id.as_str(), workspace_id.as_str()], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?;
+        Ok((
+            count.max(0) as usize,
+            latest.and_then(|v| u64::try_from(v).ok()),
+        ))
+    }
+
+    pub fn count_sops(
+        &self,
+        tenant_id: &TenantId,
+        workspace_id: &WorkspaceId,
+    ) -> Result<usize, SessionError> {
+        let connection = self.lock()?;
+        let count: i64 = connection
+            .prepare_cached(
+                "SELECT COUNT(*)
+                 FROM memory_sops
+                 WHERE tenant_id = ?1 AND workspace_id = ?2",
+            )?
+            .query_row(params![tenant_id.as_str(), workspace_id.as_str()], |row| {
+                row.get(0)
+            })?;
+        Ok(count.max(0) as usize)
+    }
+
+    pub fn checkpoint_and_optimize(&self) -> Result<(), SessionError> {
+        let connection = self.lock()?;
+        connection.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA optimize;")?;
+        Ok(())
     }
 
     pub fn create(&self, session: &Session) -> Result<(), SessionError> {
@@ -1262,10 +1332,15 @@ impl SessionStore {
                 if bytes.len() > MAX_AGENT_MESSAGE_BYTES {
                     return Err(SessionError::AgentMessageTooLarge);
                 }
-                String::from_utf8(bytes).map_err(|_| SessionError::CorruptRecord)
+                let encoded = String::from_utf8(bytes).map_err(|_| SessionError::CorruptRecord)?;
+                let fts = extract_fts_from_message(message);
+                Ok((encoded, fts))
             })
             .collect::<Result<Vec<_>, SessionError>>()?;
-        let total_bytes = serialized.iter().map(String::len).sum::<usize>();
+        let total_bytes = serialized
+            .iter()
+            .map(|(encoded, _)| encoded.len())
+            .sum::<usize>();
         if total_bytes > MAX_AGENT_TRANSCRIPT_BYTES {
             return Err(SessionError::AgentTranscriptTooLarge);
         }
@@ -1275,25 +1350,29 @@ impl SessionStore {
             load_session(&connection, session_id)?.ok_or(SessionError::SessionNotFound)?;
         ensure_scope(&session, principal_id, tenant_id, workspace_id)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        transaction.execute(
-            "DELETE FROM agent_messages_fts WHERE session_id = ?1",
-            params![session_id.as_str()],
-        )?;
-        transaction.execute(
-            "DELETE FROM agent_messages WHERE session_id = ?1",
-            params![session_id.as_str()],
-        )?;
-        for message in serialized {
-            transaction.execute(
+        transaction
+            .prepare_cached(
+                "DELETE FROM agent_messages_fts
+                 WHERE rowid IN (SELECT sequence FROM agent_messages WHERE session_id = ?1)",
+            )?
+            .execute(params![session_id.as_str()])?;
+        transaction
+            .prepare_cached("DELETE FROM agent_messages WHERE session_id = ?1")?
+            .execute(params![session_id.as_str()])?;
+        {
+            let mut insert_msg = transaction.prepare_cached(
                 "INSERT INTO agent_messages (session_id, message_json) VALUES (?1, ?2)",
-                params![session_id.as_str(), message],
             )?;
-            let seq = transaction.last_insert_rowid();
-            if let Some((role, body)) = extract_fts_text(&message) {
-                transaction.execute(
-                    "INSERT INTO agent_messages_fts (session_id, sequence, role, body) VALUES (?1, ?2, ?3, ?4)",
-                    params![session_id.as_str(), seq, role, body],
-                )?;
+            let mut insert_fts = transaction.prepare_cached(
+                "INSERT INTO agent_messages_fts (rowid, session_id, sequence, role, body)
+                 VALUES (?2, ?1, ?2, ?3, ?4)",
+            )?;
+            for (message, fts) in serialized {
+                insert_msg.execute(params![session_id.as_str(), message])?;
+                let seq = transaction.last_insert_rowid();
+                if let Some((role, body)) = fts {
+                    insert_fts.execute(params![session_id.as_str(), seq, role, body])?;
+                }
             }
         }
         transaction.commit()?;
@@ -1312,7 +1391,7 @@ impl SessionStore {
         };
         let bounded_limit = limit.clamp(1, 20) as i64;
         let connection = self.lock()?;
-        let mut statement = connection.prepare(
+        let mut statement = connection.prepare_cached(
             "SELECT f.session_id, f.sequence, f.role,
                     snippet(agent_messages_fts, 3, '[', ']', '...', 18),
                     s.created_at
@@ -1489,14 +1568,14 @@ impl SessionStore {
     ) -> Result<Vec<StoredSop>, SessionError> {
         let connection = self.lock()?;
         let mut statement = if intent.is_some() {
-            connection.prepare(
+            connection.prepare_cached(
                 "SELECT definition_json, success_count, created_at, updated_at
                  FROM memory_sops
                  WHERE tenant_id = ?1 AND workspace_id = ?2 AND intent = ?3
                  ORDER BY updated_at DESC, sop_id ASC",
             )?
         } else {
-            connection.prepare(
+            connection.prepare_cached(
                 "SELECT definition_json, success_count, created_at, updated_at
                  FROM memory_sops
                  WHERE tenant_id = ?1 AND workspace_id = ?2
@@ -1631,7 +1710,7 @@ impl SessionStore {
         limit: usize,
     ) -> Result<Vec<SessionArchiveRecord>, SessionError> {
         let connection = self.lock()?;
-        let mut statement = connection.prepare(
+        let mut statement = connection.prepare_cached(
             "SELECT archive_id, session_id, summary, diff_stats, receipt_digest, created_at
              FROM memory_archives
              WHERE tenant_id = ?1 AND workspace_id = ?2
@@ -2229,9 +2308,16 @@ impl SessionStore {
             return Ok(Vec::new());
         }
 
-        let connection = self.lock()?;
-        let map_row =
-            |row: &rusqlite::Row<'_>| -> rusqlite::Result<(String, String, String, String, RawMemoryRecord)> {
+        let mut candidates = Vec::new();
+        {
+            let connection = self.lock()?;
+            let map_row = |row: &rusqlite::Row<'_>| -> rusqlite::Result<(
+                String,
+                String,
+                String,
+                String,
+                RawMemoryRecord,
+            )> {
                 Ok((
                     row.get(0)?,
                     row.get(1)?,
@@ -2254,76 +2340,76 @@ impl SessionStore {
                 ))
             };
 
-        let mut statement = if tenant_id.is_some() && workspace_id.is_some() {
-            connection.prepare(
-                "SELECT s.tenant_id, s.workspace_id, s.id, mr.provider,
-                        mr.tier, mr.kind, mr.classification, mr.summary,
-                        mr.provenance, mr.created_at, mr.memory_id, mr.approval_id, mr.approver,
-                        mr.origin, mr.evidence_ids, mr.intent
-                 FROM memory_records mr
-                 JOIN sessions s ON s.id = mr.session_id
-                 WHERE s.tenant_id = ?1 AND s.workspace_id = ?2
-                   AND NOT EXISTS (
-                       SELECT 1 FROM memory_revocations rev
-                       WHERE rev.session_id = mr.session_id
-                         AND rev.provider = mr.provider
-                         AND rev.memory_id = mr.memory_id
-                   )
-                 ORDER BY mr.created_at DESC
-                 LIMIT 512",
-            )?
-        } else {
-            connection.prepare(
-                "SELECT s.tenant_id, s.workspace_id, s.id, mr.provider,
-                        mr.tier, mr.kind, mr.classification, mr.summary,
-                        mr.provenance, mr.created_at, mr.memory_id, mr.approval_id, mr.approver,
-                        mr.origin, mr.evidence_ids, mr.intent
-                 FROM memory_records mr
-                 JOIN sessions s ON s.id = mr.session_id
-                 WHERE NOT EXISTS (
-                     SELECT 1 FROM memory_revocations rev
-                     WHERE rev.session_id = mr.session_id
-                       AND rev.provider = mr.provider
-                       AND rev.memory_id = mr.memory_id
-                 )
-                 ORDER BY mr.created_at DESC
-                 LIMIT 512",
-            )?
-        };
-
-        let rows = if let (Some(tenant), Some(workspace)) = (tenant_id, workspace_id) {
-            statement.query_map(params![tenant.as_str(), workspace.as_str()], map_row)?
-        } else {
-            statement.query_map([], map_row)?
-        };
-
-        let mut candidates = Vec::new();
-        for row in rows {
-            let (tenant_str, workspace_str, session_str, provider, raw) = row?;
-            let Ok(tenant) = TenantId::new(tenant_str) else {
-                continue;
-            };
-            let Ok(workspace) = WorkspaceId::new(workspace_str) else {
-                continue;
-            };
-            let Ok(session_id) = SessionId::new(session_str) else {
-                continue;
-            };
-            let Ok(scope) = MemoryScope::new(tenant, workspace, session_id, provider) else {
-                continue;
-            };
-            let Ok(record) = decode_memory_record(scope, raw) else {
-                continue;
+            let mut statement = if tenant_id.is_some() && workspace_id.is_some() {
+                connection.prepare_cached(
+                    "SELECT s.tenant_id, s.workspace_id, s.id, mr.provider,
+                            mr.tier, mr.kind, mr.classification, mr.summary,
+                            mr.provenance, mr.created_at, mr.memory_id, mr.approval_id, mr.approver,
+                            mr.origin, mr.evidence_ids, mr.intent
+                     FROM memory_records mr
+                     JOIN sessions s ON s.id = mr.session_id
+                     WHERE s.tenant_id = ?1 AND s.workspace_id = ?2
+                       AND NOT EXISTS (
+                           SELECT 1 FROM memory_revocations rev
+                           WHERE rev.session_id = mr.session_id
+                             AND rev.provider = mr.provider
+                             AND rev.memory_id = mr.memory_id
+                       )
+                     ORDER BY mr.created_at DESC
+                     LIMIT 512",
+                )?
+            } else {
+                connection.prepare_cached(
+                    "SELECT s.tenant_id, s.workspace_id, s.id, mr.provider,
+                            mr.tier, mr.kind, mr.classification, mr.summary,
+                            mr.provenance, mr.created_at, mr.memory_id, mr.approval_id, mr.approver,
+                            mr.origin, mr.evidence_ids, mr.intent
+                     FROM memory_records mr
+                     JOIN sessions s ON s.id = mr.session_id
+                     WHERE NOT EXISTS (
+                         SELECT 1 FROM memory_revocations rev
+                         WHERE rev.session_id = mr.session_id
+                           AND rev.provider = mr.provider
+                           AND rev.memory_id = mr.memory_id
+                     )
+                     ORDER BY mr.created_at DESC
+                     LIMIT 512",
+                )?
             };
 
-            let is_error_candidate = record.kind() == MemoryKind::Lesson
-                || record.id().as_str().starts_with("eval-lesson-")
-                || record.id().as_str().starts_with("evaluation-lesson:")
-                || record.summary().contains(EVALUATION_FEEDBACK_PREFIX)
-                || record.tier() == MemoryTier::L1;
+            let rows = if let (Some(tenant), Some(workspace)) = (tenant_id, workspace_id) {
+                statement.query_map(params![tenant.as_str(), workspace.as_str()], map_row)?
+            } else {
+                statement.query_map([], map_row)?
+            };
 
-            if is_error_candidate {
-                candidates.push(record);
+            for row in rows {
+                let (tenant_str, workspace_str, session_str, provider, raw) = row?;
+                let Ok(tenant) = TenantId::new(tenant_str) else {
+                    continue;
+                };
+                let Ok(workspace) = WorkspaceId::new(workspace_str) else {
+                    continue;
+                };
+                let Ok(session_id) = SessionId::new(session_str) else {
+                    continue;
+                };
+                let Ok(scope) = MemoryScope::new(tenant, workspace, session_id, provider) else {
+                    continue;
+                };
+                let Ok(record) = decode_memory_record(scope, raw) else {
+                    continue;
+                };
+
+                let is_error_candidate = record.kind() == MemoryKind::Lesson
+                    || record.id().as_str().starts_with("eval-lesson-")
+                    || record.id().as_str().starts_with("evaluation-lesson:")
+                    || record.summary().contains(EVALUATION_FEEDBACK_PREFIX)
+                    || record.tier() == MemoryTier::L1;
+
+                if is_error_candidate {
+                    candidates.push(record);
+                }
             }
         }
 
@@ -2422,68 +2508,116 @@ impl SessionStore {
         older_than_seconds: u64,
         dry_run: bool,
     ) -> Result<pandora_types::SessionPruneReport, SessionError> {
-        let connection = self.lock()?;
+        let mut connection = self.lock()?;
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs();
         let cutoff = now.saturating_sub(older_than_seconds);
+        let cutoff_i64 = cutoff as i64;
+        let behavior = if dry_run {
+            TransactionBehavior::Deferred
+        } else {
+            TransactionBehavior::Immediate
+        };
+        let tx = connection.transaction_with_behavior(behavior)?;
 
-        let mut statement = connection.prepare(
-            "SELECT id FROM sessions
-              WHERE principal_id = ?1
-                AND tenant_id = ?2
-                AND workspace_id = ?3
-                AND created_at < ?4
-              ORDER BY created_at ASC",
-        )?;
-        let rows = statement.query_map(
-            params![
-                principal_id.as_str(),
-                tenant_id.as_str(),
-                workspace_id.as_str(),
-                cutoff as i64,
-            ],
-            |row| row.get::<_, String>(0),
-        )?;
+        let candidate_ids: Vec<String> = {
+            let mut statement = tx.prepare_cached(
+                "SELECT id FROM sessions
+                  WHERE principal_id = ?1
+                    AND tenant_id = ?2
+                    AND workspace_id = ?3
+                    AND created_at < ?4
+                  ORDER BY created_at ASC",
+            )?;
+            let rows = statement.query_map(
+                params![
+                    principal_id.as_str(),
+                    tenant_id.as_str(),
+                    workspace_id.as_str(),
+                    cutoff_i64,
+                ],
+                |row| row.get::<_, String>(0),
+            )?;
+            rows.collect::<Result<Vec<_>, _>>()?
+        };
 
-        let mut candidate_ids = Vec::new();
-        for r in rows {
-            candidate_ids.push(r?);
-        }
-
-        let sessions_examined: i64 = connection.query_row(
-            "SELECT COUNT(*) FROM sessions
-              WHERE principal_id = ?1 AND tenant_id = ?2 AND workspace_id = ?3",
-            params![
-                principal_id.as_str(),
-                tenant_id.as_str(),
-                workspace_id.as_str(),
-            ],
-            |row| row.get(0),
-        )?;
-
-        let mut events_reclaimed = 0usize;
-        for session_id in &candidate_ids {
-            let mut ev_stmt =
-                connection.prepare("SELECT COUNT(*) FROM session_events WHERE session_id = ?1")?;
-            let ev_count: i64 = ev_stmt.query_row([session_id], |row| row.get(0))?;
-            events_reclaimed += ev_count as usize;
-        }
+        let sessions_examined: i64 = tx
+            .prepare_cached(
+                "SELECT COUNT(*) FROM sessions
+                  WHERE principal_id = ?1 AND tenant_id = ?2 AND workspace_id = ?3",
+            )?
+            .query_row(
+                params![
+                    principal_id.as_str(),
+                    tenant_id.as_str(),
+                    workspace_id.as_str(),
+                ],
+                |row| row.get(0),
+            )?;
 
         let pruned_count = candidate_ids.len();
+        let mut events_reclaimed = 0usize;
 
         if !dry_run && !candidate_ids.is_empty() {
-            let tx = connection.unchecked_transaction()?;
-            for session_id in &candidate_ids {
-                tx.execute("DELETE FROM sessions WHERE id = ?1", [session_id])?;
-            }
-            tx.commit()?;
+            let ev_count: i64 = tx
+                .prepare_cached(
+                    "SELECT COUNT(*) FROM session_events e
+                      JOIN sessions s ON s.id = e.session_id
+                      WHERE s.principal_id = ?1
+                        AND s.tenant_id = ?2
+                        AND s.workspace_id = ?3
+                        AND s.created_at < ?4",
+                )?
+                .query_row(
+                    params![
+                        principal_id.as_str(),
+                        tenant_id.as_str(),
+                        workspace_id.as_str(),
+                        cutoff_i64,
+                    ],
+                    |row| row.get(0),
+                )?;
+            events_reclaimed = ev_count.max(0) as usize;
+
+            tx.prepare_cached(
+                "DELETE FROM agent_messages_fts
+                  WHERE rowid IN (
+                      SELECT m.sequence FROM agent_messages m
+                      JOIN sessions s ON s.id = m.session_id
+                      WHERE s.principal_id = ?1
+                        AND s.tenant_id = ?2
+                        AND s.workspace_id = ?3
+                        AND s.created_at < ?4
+                  )",
+            )?
+            .execute(params![
+                principal_id.as_str(),
+                tenant_id.as_str(),
+                workspace_id.as_str(),
+                cutoff_i64,
+            ])?;
+
+            tx.prepare_cached(
+                "DELETE FROM sessions
+                  WHERE principal_id = ?1
+                    AND tenant_id = ?2
+                    AND workspace_id = ?3
+                    AND created_at < ?4",
+            )?
+            .execute(params![
+                principal_id.as_str(),
+                tenant_id.as_str(),
+                workspace_id.as_str(),
+                cutoff_i64,
+            ])?;
         }
+        tx.commit()?;
 
         Ok(pandora_types::SessionPruneReport {
             older_than_seconds,
-            sessions_examined: sessions_examined as usize,
+            sessions_examined: sessions_examined.max(0) as usize,
             sessions_pruned: if dry_run { 0 } else { pruned_count },
             events_reclaimed: if dry_run { 0 } else { events_reclaimed },
             dry_run,
@@ -2786,6 +2920,25 @@ impl SessionStore {
 }
 
 fn migrate(connection: &mut Connection) -> Result<(), SessionError> {
+    let has_migrations: bool = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations')",
+        [],
+        |row| row.get(0),
+    )?;
+    if has_migrations {
+        let current: i64 = connection.query_row(
+            "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
+            [],
+            |row| row.get(0),
+        )?;
+        if current > CURRENT_SCHEMA_VERSION {
+            return Err(SessionError::UnsupportedSchemaVersion(current));
+        }
+        if current == CURRENT_SCHEMA_VERSION {
+            ensure_v14_perf_indexes(connection)?;
+            return Ok(());
+        }
+    }
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     transaction.execute_batch(
         "CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -3222,18 +3375,93 @@ fn migrate(connection: &mut Connection) -> Result<(), SessionError> {
                 })?
                 .collect::<Result<Vec<_>, _>>()?
             };
+            let mut insert_fts = transaction.prepare_cached(
+                "INSERT INTO agent_messages_fts (rowid, session_id, sequence, role, body)
+                 VALUES (?2, ?1, ?2, ?3, ?4)",
+            )?;
             for (session_id, seq, msg_json) in rows {
                 if let Some((role, body)) = extract_fts_text(&msg_json) {
-                    transaction.execute(
-                        "INSERT INTO agent_messages_fts (session_id, sequence, role, body) VALUES (?1, ?2, ?3, ?4)",
-                        params![session_id, seq, role, body],
-                    )?;
+                    insert_fts.execute(params![session_id, seq, role, body])?;
                 }
             }
         }
         version = 14;
     }
     let _ = version;
+    transaction.commit()?;
+    ensure_v14_perf_indexes(connection)?;
+    Ok(())
+}
+
+fn ensure_v14_perf_indexes(connection: &mut Connection) -> Result<(), SessionError> {
+    let index_count: i64 = connection.query_row(
+        "SELECT COUNT(*) FROM sqlite_master
+         WHERE type = 'index' AND name IN (
+             'sessions_tenant_workspace_idx',
+             'sessions_scope_created_idx',
+             'memory_records_created_idx',
+             'idx_memory_sops_workspace_updated',
+             'idx_peer_messages_thread_created',
+             'idx_peer_messages_recipient_created'
+         )",
+        [],
+        |row| row.get(0),
+    )?;
+    let needs_fts_rebuild: bool = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM agent_messages_fts WHERE rowid != sequence)",
+        [],
+        |row| row.get(0),
+    )?;
+    if index_count == 6 && !needs_fts_rebuild {
+        return Ok(());
+    }
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if needs_fts_rebuild {
+        transaction.execute("DELETE FROM agent_messages_fts", [])?;
+        let has_agent_messages: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agent_messages')",
+            [],
+            |row| row.get(0),
+        )?;
+        if has_agent_messages {
+            let rows = {
+                let mut stmt = transaction.prepare(
+                    "SELECT session_id, sequence, message_json FROM agent_messages ORDER BY sequence ASC",
+                )?;
+                stmt.query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, i64>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                })?
+                .collect::<Result<Vec<_>, _>>()?
+            };
+            let mut insert_fts = transaction.prepare_cached(
+                "INSERT INTO agent_messages_fts (rowid, session_id, sequence, role, body)
+                 VALUES (?2, ?1, ?2, ?3, ?4)",
+            )?;
+            for (session_id, seq, msg_json) in rows {
+                if let Some((role, body)) = extract_fts_text(&msg_json) {
+                    insert_fts.execute(params![session_id, seq, role, body])?;
+                }
+            }
+        }
+    }
+    transaction.execute_batch(
+        "CREATE INDEX IF NOT EXISTS sessions_tenant_workspace_idx
+             ON sessions (tenant_id, workspace_id);
+         CREATE INDEX IF NOT EXISTS sessions_scope_created_idx
+             ON sessions (principal_id, tenant_id, workspace_id, created_at);
+         CREATE INDEX IF NOT EXISTS memory_records_created_idx
+             ON memory_records (created_at DESC);
+         CREATE INDEX IF NOT EXISTS idx_memory_sops_workspace_updated
+             ON memory_sops (tenant_id, workspace_id, updated_at DESC, sop_id ASC);
+         CREATE INDEX IF NOT EXISTS idx_peer_messages_thread_created
+             ON peer_messages (thread_id, created_at);
+         CREATE INDEX IF NOT EXISTS idx_peer_messages_recipient_created
+             ON peer_messages (to_handle, created_at);",
+    )?;
     transaction.commit()?;
     Ok(())
 }
@@ -3260,6 +3488,23 @@ fn sanitize_fts_query(raw: &str) -> Option<String> {
     } else {
         Some(tokens.join(" AND "))
     }
+}
+
+fn extract_fts_from_message(message: &ChatMessage) -> Option<(&'static str, String)> {
+    let role = match message.role() {
+        MessageRole::User => "user",
+        MessageRole::Assistant => "assistant",
+        _ => return None,
+    };
+    let content = message.content().trim();
+    if content.is_empty() {
+        return None;
+    }
+    let mut end = content.len().min(MAX_FTS_BODY_BYTES);
+    while end > 0 && !content.is_char_boundary(end) {
+        end -= 1;
+    }
+    Some((role, content[..end].to_string()))
 }
 
 fn extract_fts_text(message_json: &str) -> Option<(&'static str, String)> {

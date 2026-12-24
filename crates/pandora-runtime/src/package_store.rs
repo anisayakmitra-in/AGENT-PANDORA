@@ -391,10 +391,9 @@ impl PackageStore {
             std::fs::create_dir_all(parent)?;
         }
         let connection = Connection::open(path)?;
-        connection.busy_timeout(Duration::from_secs(5))?;
+        crate::configure_sqlite_wal_full(&connection, Duration::from_secs(5), false)?;
         connection.execute_batch(
-            "PRAGMA journal_mode = WAL;
-             CREATE TABLE IF NOT EXISTS package_records (
+            "CREATE TABLE IF NOT EXISTS package_records (
                  id TEXT NOT NULL,
                  version TEXT NOT NULL,
                  manifest_json TEXT NOT NULL,

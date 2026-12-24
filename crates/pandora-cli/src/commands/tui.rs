@@ -22,14 +22,15 @@ use ratatui::widgets::{
 };
 use ratatui::{Frame, Terminal};
 use serde_json::{Value, json};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::cmp::min;
+use std::collections::VecDeque;
 use std::io::{self, IsTerminal, Stdout};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const MAX_DISPLAY_CHARS: usize = 64 * 1024;
 const MAX_TUI_MESSAGES: usize = 512;
@@ -1054,6 +1055,8 @@ pub struct LspDiagnosticsSnapshot {
     pub last_updated_ms: u128,
 }
 
+type CachedWorkspaceEntries = (Instant, Vec<(String, bool)>);
+
 struct App {
     args: ParsedArgs,
     input: Vec<char>,
@@ -1125,6 +1128,18 @@ struct App {
     steer_selected_action: usize,
     steer_control: Arc<SteerableRunControl>,
     last_area: Cell<Rect>,
+    cached_cwd: PathBuf,
+    cached_workspace_root: RefCell<Option<PathBuf>>,
+    cached_workspace_entries: RefCell<Option<CachedWorkspaceEntries>>,
+}
+
+const MAX_STEER_TIMELINE: usize = 256;
+
+fn push_timeline_entry(timeline: &mut VecDeque<String>, entry: String) {
+    if timeline.len() >= MAX_STEER_TIMELINE {
+        timeline.pop_front();
+    }
+    timeline.push_back(entry);
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -1155,7 +1170,7 @@ pub struct SteerableRunControl {
     pub active_tool_args: Arc<Mutex<Option<String>>>,
     pub guidance_queue: Arc<Mutex<Vec<String>>>,
     pub skipped_steps: Arc<Mutex<Vec<String>>>,
-    pub timeline: Arc<Mutex<Vec<String>>>,
+    pub timeline: Arc<Mutex<VecDeque<String>>>,
 }
 
 impl Default for SteerableRunControl {
@@ -1172,7 +1187,7 @@ impl Default for SteerableRunControl {
             active_tool_args: Arc::new(Mutex::new(None)),
             guidance_queue: Arc::new(Mutex::new(Vec::new())),
             skipped_steps: Arc::new(Mutex::new(Vec::new())),
-            timeline: Arc::new(Mutex::new(Vec::new())),
+            timeline: Arc::new(Mutex::new(VecDeque::new())),
         }
     }
 }
@@ -1232,7 +1247,7 @@ impl SteerableRunControl {
             q.push(prompt.clone());
         }
         if let Ok(mut tl) = self.timeline.lock() {
-            tl.push(format!("Operator guidance injected: {trimmed}"));
+            push_timeline_entry(&mut tl, format!("Operator guidance injected: {trimmed}"));
         }
         Ok(prompt)
     }
@@ -1250,7 +1265,7 @@ impl SteerableRunControl {
             steps.push(tool_name.clone());
         }
         if let Ok(mut tl) = self.timeline.lock() {
-            tl.push(format!("Skipped tool step '{tool_name}'"));
+            push_timeline_entry(&mut tl, format!("Skipped tool step '{tool_name}'"));
         }
         self.tool_calls.fetch_add(1, Ordering::SeqCst);
         Ok(json!({
@@ -1267,7 +1282,7 @@ impl SteerableRunControl {
             .timeline
             .lock()
             .ok()
-            .map(|g| g.clone())
+            .map(|g| g.iter().cloned().collect())
             .unwrap_or_default();
         SteerInflightState {
             turn: self.turn.load(Ordering::SeqCst),
@@ -1322,7 +1337,7 @@ impl AgentRunControl for SteerableRunControl {
                     )
                 }
             };
-            tl.push(desc);
+            push_timeline_entry(&mut tl, desc);
         }
 
         // Cooperative crossterm check when running in interactive terminal
@@ -1568,6 +1583,10 @@ impl App {
             .or_else(|| args.value("permission"))
             .and_then(pandora_types::GovernanceMode::parse)
             .unwrap_or(pandora_types::GovernanceMode::Supervised);
+        let cached_cwd = args
+            .value("workspace")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
         let mut app = Self {
             session_id: args.value("session").map(str::to_owned),
             args,
@@ -1661,17 +1680,16 @@ impl App {
             steer_selected_action: 0,
             steer_control: Arc::new(SteerableRunControl::new()),
             last_area: Cell::new(Rect::default()),
+            cached_cwd,
+            cached_workspace_root: RefCell::new(None),
+            cached_workspace_entries: RefCell::new(None),
         };
 
         // Spawn background LSP diagnostics watcher thread with 300ms debounce
         {
             let snapshot_clone = Arc::clone(&app.diagnostics_snapshot);
             let shutdown_clone = Arc::clone(&app.diagnostics_watcher_shutdown);
-            let workspace_root = app
-                .args
-                .value("workspace")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+            let workspace_root = app.cached_cwd.clone();
 
             let _ = std::thread::Builder::new()
                 .name("pandora-lsp-watcher".to_string())
@@ -1698,16 +1716,22 @@ impl App {
                                     _ => infos += 1,
                                 }
                             }
-                            let now_ms = std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .map(|d| d.as_millis())
-                                .unwrap_or(0);
                             if let Ok(mut snap) = snapshot_clone.lock() {
-                                snap.total_errors = errors;
-                                snap.total_warnings = warnings;
-                                snap.total_infos = infos;
-                                snap.items = res.diagnostics;
-                                snap.last_updated_ms = now_ms;
+                                let changed = snap.total_errors != errors
+                                    || snap.total_warnings != warnings
+                                    || snap.total_infos != infos
+                                    || snap.items != res.diagnostics;
+                                if changed {
+                                    let now_ms = std::time::SystemTime::now()
+                                        .duration_since(std::time::UNIX_EPOCH)
+                                        .map(|d| d.as_millis())
+                                        .unwrap_or(0);
+                                    snap.total_errors = errors;
+                                    snap.total_warnings = warnings;
+                                    snap.total_infos = infos;
+                                    snap.items = res.diagnostics;
+                                    snap.last_updated_ms = now_ms;
+                                }
                             }
                         }
                     }
@@ -1841,22 +1865,48 @@ impl App {
     }
 
     fn run(&mut self, terminal: &mut TuiTerminal) -> Result<(), CliError> {
+        let mut dirty = true;
+        let mut last_diag = (0usize, 0usize, 0usize, 0u128);
         loop {
-            terminal
-                .draw(|frame| self.render(frame))
-                .map_err(terminal_error)?;
+            let current_diag = self
+                .diagnostics_snapshot
+                .lock()
+                .map(|s| {
+                    (
+                        s.total_errors,
+                        s.total_warnings,
+                        s.total_infos,
+                        s.last_updated_ms,
+                    )
+                })
+                .unwrap_or(last_diag);
+            if current_diag != last_diag {
+                last_diag = current_diag;
+                dirty = true;
+            }
+            if dirty {
+                terminal
+                    .draw(|frame| self.render(frame))
+                    .map_err(terminal_error)?;
+                dirty = false;
+            }
             if !event::poll(POLL_INTERVAL).map_err(terminal_error)? {
                 continue;
             }
             let event = event::read().map_err(terminal_error)?;
             match event {
                 Event::Key(key) => {
+                    dirty = true;
                     if self.handle_key(key) {
                         break;
                     }
                 }
                 Event::Mouse(mouse) => {
+                    dirty = true;
                     self.handle_mouse(mouse);
+                }
+                Event::Resize(_, _) => {
+                    dirty = true;
                 }
                 _ => {}
             }
@@ -3389,13 +3439,7 @@ impl App {
 
     pub fn rollback_and_abort(&mut self) -> Result<(), CliError> {
         self.steer_control.cancel();
-        let workspace_path = self
-            .args
-            .value("workspace")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| {
-                std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
-            });
+        let workspace_path = self.cached_cwd.clone();
 
         let is_git = workspace_path.join(".git").exists()
             || std::process::Command::new("git")
@@ -3511,20 +3555,40 @@ impl App {
         let current_token = &before_cursor[token_start..];
         if let Some(file_prefix) = current_token.strip_prefix('@') {
             let prefix_lower = file_prefix.to_ascii_lowercase();
-            let workspace_root = super::load_config(&self.args)
-                .map(|cfg| cfg.workspace_dir().to_path_buf())
-                .unwrap_or_else(|_| std::path::PathBuf::from("."));
-            let mut matches = Vec::new();
-            if let Ok(read_dir) = std::fs::read_dir(&workspace_root) {
-                for entry in read_dir.flatten().take(64) {
-                    let name = entry.file_name().to_string_lossy().into_owned();
-                    if name.starts_with('.') {
-                        continue;
+            let workspace_root = {
+                let mut cached_root = self.cached_workspace_root.borrow_mut();
+                cached_root
+                    .get_or_insert_with(|| {
+                        super::load_config(&self.args)
+                            .map(|cfg| cfg.workspace_dir().to_path_buf())
+                            .unwrap_or_else(|_| self.cached_cwd.clone())
+                    })
+                    .clone()
+            };
+            let mut cached_entries = self.cached_workspace_entries.borrow_mut();
+            let needs_refresh = cached_entries
+                .as_ref()
+                .is_none_or(|(ts, _)| ts.elapsed() >= Duration::from_secs(2));
+            if needs_refresh {
+                let mut entries = Vec::new();
+                if let Ok(read_dir) = std::fs::read_dir(&workspace_root) {
+                    for entry in read_dir.flatten().take(64) {
+                        let name = entry.file_name().to_string_lossy().into_owned();
+                        if name.starts_with('.') {
+                            continue;
+                        }
+                        let is_dir = entry.file_type().map(|ft| ft.is_dir()).unwrap_or(false);
+                        let display_name = if is_dir { format!("{name}/") } else { name };
+                        entries.push((display_name, is_dir));
                     }
-                    let is_dir = entry.file_type().map(|ft| ft.is_dir()).unwrap_or(false);
-                    let display_name = if is_dir { format!("{name}/") } else { name };
+                }
+                *cached_entries = Some((Instant::now(), entries));
+            }
+            let mut matches = Vec::new();
+            if let Some((_, entries)) = cached_entries.as_ref() {
+                for (display_name, is_dir) in entries {
                     if display_name.to_ascii_lowercase().starts_with(&prefix_lower) {
-                        let kind_desc = if is_dir {
+                        let kind_desc = if *is_dir {
                             "workspace directory"
                         } else {
                             "workspace file"

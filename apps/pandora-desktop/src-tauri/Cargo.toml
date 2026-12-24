@@ -20,3 +20,8 @@ pandora-types = { path = "../../../crates/pandora-types" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tauri = { version = "2", features = [] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "symbols"

@@ -379,16 +379,7 @@ impl OrchestrationStore {
         }
         let mut connection = Connection::open(path)?;
         set_private_permissions(path)?;
-        connection.busy_timeout(Duration::from_secs(5))?;
-        let journal_mode =
-            connection.query_row("PRAGMA journal_mode", [], |row| row.get::<_, String>(0))?;
-        if !journal_mode.eq_ignore_ascii_case("wal") {
-            connection.execute_batch("PRAGMA journal_mode = WAL;")?;
-        }
-        connection.execute_batch(
-            "PRAGMA synchronous = NORMAL;
-             PRAGMA temp_store = MEMORY;",
-        )?;
+        crate::configure_sqlite_wal(&connection, Duration::from_secs(5), false)?;
         if current_orchestration_schema_version(&connection)? == Some(ORCHESTRATION_SCHEMA_VERSION)
         {
             return Ok(Self {
@@ -631,36 +622,110 @@ impl OrchestrationStore {
         tenant_id: &TenantId,
         coordinator_workspace_id: &WorkspaceId,
     ) -> Result<Vec<OrchestrationBudgetSnapshot>, OrchestrationStoreError> {
+        use std::collections::HashMap;
         let connection = self.lock()?;
-        let run_ids = {
-            let mut statement = connection.prepare(
-                "SELECT run_id FROM orchestration_budgets
+        let budgets = {
+            let mut statement = connection.prepare_cached(
+                "SELECT run_id, ceiling_json, ledger_json, created_at, updated_at
+                 FROM orchestration_budgets
                  WHERE principal_id = ?1 AND tenant_id = ?2
                    AND coordinator_workspace_id = ?3
                  ORDER BY updated_at DESC, run_id ASC",
             )?;
-            let rows = statement.query_map(
-                params![
-                    principal_id.as_str(),
-                    tenant_id.as_str(),
-                    coordinator_workspace_id.as_str(),
-                ],
-                |row| row.get::<_, String>(0),
-            )?;
-            rows.collect::<Result<Vec<_>, _>>()?
-        };
-        run_ids
-            .into_iter()
-            .map(|run_id| {
-                let run_id = OrchestrationRunId::new(run_id)
+            let mut rows = statement.query(params![
+                principal_id.as_str(),
+                tenant_id.as_str(),
+                coordinator_workspace_id.as_str(),
+            ])?;
+            let mut out = Vec::new();
+            while let Some(row) = rows.next()? {
+                let run_id = OrchestrationRunId::new(row.get::<_, String>(0)?)
                     .map_err(|_| OrchestrationStoreError::InvalidIdentifier)?;
-                load_budget_snapshot(
-                    &connection,
-                    &run_id,
-                    principal_id,
-                    tenant_id,
-                    coordinator_workspace_id,
-                )
+                let ceiling: OrchestrationBudgetAmount =
+                    serde_json::from_str(&row.get::<_, String>(1)?)?;
+                let ledger: OrchestrationBudgetLedger =
+                    serde_json::from_str(&row.get::<_, String>(2)?)?;
+                let created_at = decode_timestamp(row.get::<_, i64>(3)?)?;
+                let updated_at = decode_timestamp(row.get::<_, i64>(4)?)?;
+                out.push((run_id, ceiling, ledger, created_at, updated_at));
+            }
+            out
+        };
+        if budgets.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut reservations_by_run: HashMap<String, Vec<OrchestrationBudgetReservationRecord>> =
+            HashMap::with_capacity(budgets.len());
+        {
+            let mut statement = connection.prepare_cached(
+                "SELECT run_id, role_id, reservation_json, state, completion_receipt_id,
+                        reconciliation_evidence_digest, usage_json, reserved_at, updated_at
+                 FROM orchestration_budget_reservations
+                 WHERE principal_id = ?1 AND tenant_id = ?2
+                   AND coordinator_workspace_id = ?3
+                 ORDER BY run_id ASC, role_id ASC",
+            )?;
+            let mut rows = statement.query(params![
+                principal_id.as_str(),
+                tenant_id.as_str(),
+                coordinator_workspace_id.as_str(),
+            ])?;
+            while let Some(row) = rows.next()? {
+                let run_id: String = row.get(0)?;
+                let reconciliation_evidence_digest = row
+                    .get::<_, Option<String>>(5)?
+                    .map(RequestDigest::new)
+                    .transpose()
+                    .map_err(|_| OrchestrationStoreError::InvalidIdentifier)?;
+                let usage_json = row.get::<_, Option<String>>(6)?;
+                reservations_by_run.entry(run_id).or_default().push(
+                    OrchestrationBudgetReservationRecord {
+                        role_id: RoleId::new(row.get::<_, String>(1)?)
+                            .map_err(|_| OrchestrationStoreError::InvalidIdentifier)?,
+                        reservation: serde_json::from_str(&row.get::<_, String>(2)?)?,
+                        state: decode_budget_reservation_state(&row.get::<_, String>(3)?)?,
+                        completion_receipt_id: row.get(4)?,
+                        reconciliation_evidence_digest,
+                        usage: usage_json
+                            .as_deref()
+                            .map(serde_json::from_str)
+                            .transpose()?,
+                        reserved_at: decode_timestamp(row.get(7)?)?,
+                        updated_at: decode_timestamp(row.get(8)?)?,
+                    },
+                );
+            }
+        }
+        budgets
+            .into_iter()
+            .map(|(run_id, ceiling, ledger, created_at, updated_at)| {
+                let reservations = reservations_by_run
+                    .remove(run_id.as_str())
+                    .unwrap_or_default();
+                let reserved = sum_active_reservations(&reservations, None)?;
+                let committed = ledger
+                    .enforced_consumed
+                    .checked_add(reserved)
+                    .ok_or(OrchestrationStoreError::AggregateBudgetOverflow)?;
+                ensure_aggregate_within(committed, ceiling)?;
+                let enforced_remaining = subtract_budget(ceiling, committed);
+                Ok(OrchestrationBudgetSnapshot {
+                    run_id,
+                    principal_id: principal_id.clone(),
+                    tenant_id: tenant_id.clone(),
+                    coordinator_workspace_id: coordinator_workspace_id.clone(),
+                    ceiling,
+                    reserved,
+                    enforced_consumed: ledger.enforced_consumed,
+                    enforced_remaining,
+                    actual_cost_micros: (ledger.unknown_cost_receipts == 0)
+                        .then_some(ledger.known_cost_micros),
+                    known_cost_micros: ledger.known_cost_micros,
+                    unknown_cost_receipts: ledger.unknown_cost_receipts,
+                    reservations,
+                    created_at,
+                    updated_at,
+                })
             })
             .collect()
     }
@@ -749,19 +814,109 @@ impl OrchestrationStore {
             .plan
             .aggregate_budget()
             .ok_or(OrchestrationStoreError::AggregateBudgetRequired)?;
-        for assignment in &ready {
-            let reservation = aggregate_budget
-                .reservation_for_role(assignment.id())
-                .ok_or(OrchestrationStoreError::CorruptRecord)?;
-            reserve_role_budget(
+        if !ready.is_empty() {
+            let (ceiling, ledger, _, _) = load_budget_state(
                 &transaction,
                 run_id,
                 principal_id,
                 tenant_id,
                 coordinator_workspace_id,
-                assignment.id(),
-                reservation,
-                now,
+            )?;
+            let mut reservations = load_budget_reservations(
+                &transaction,
+                run_id,
+                principal_id,
+                tenant_id,
+                coordinator_workspace_id,
+            )?;
+            let mut active = sum_active_reservations(&reservations, None)?;
+            let now_i64 = to_i64(now.as_unix_seconds())?;
+            for assignment in &ready {
+                let reservation = aggregate_budget
+                    .reservation_for_role(assignment.id())
+                    .ok_or(OrchestrationStoreError::CorruptRecord)?;
+                let existing_idx = reservations
+                    .iter()
+                    .position(|item| item.role_id() == assignment.id());
+                if let Some(idx) = existing_idx
+                    && reservations[idx].state() != OrchestrationBudgetReservationState::Released
+                {
+                    return Err(OrchestrationStoreError::BudgetReservationNotActive);
+                }
+                let next_active = active
+                    .checked_add(reservation)
+                    .ok_or(OrchestrationStoreError::AggregateBudgetOverflow)?;
+                let committed = ledger
+                    .enforced_consumed
+                    .checked_add(next_active)
+                    .ok_or(OrchestrationStoreError::AggregateBudgetOverflow)?;
+                ensure_aggregate_within(committed, ceiling)?;
+                let reservation_json = serde_json::to_string(&reservation)?;
+                if let Some(idx) = existing_idx {
+                    let changed = transaction
+                        .prepare_cached(
+                            "UPDATE orchestration_budget_reservations
+                             SET reservation_json = ?1, state = 'active', completion_receipt_id = NULL,
+                                 reconciliation_evidence_digest = NULL, usage_json = NULL,
+                                 reserved_at = ?2, updated_at = ?2
+                             WHERE run_id = ?3 AND principal_id = ?4 AND tenant_id = ?5
+                               AND coordinator_workspace_id = ?6 AND role_id = ?7 AND state = 'released'",
+                        )?
+                        .execute(params![
+                            reservation_json,
+                            now_i64,
+                            run_id.as_str(),
+                            principal_id.as_str(),
+                            tenant_id.as_str(),
+                            coordinator_workspace_id.as_str(),
+                            assignment.id().as_str(),
+                        ])?;
+                    if changed != 1 {
+                        return Err(OrchestrationStoreError::BudgetReservationNotActive);
+                    }
+                    reservations[idx].state = OrchestrationBudgetReservationState::Active;
+                    reservations[idx].reservation = reservation;
+                } else {
+                    transaction
+                        .prepare_cached(
+                            "INSERT INTO orchestration_budget_reservations (
+                                 run_id, principal_id, tenant_id, coordinator_workspace_id, role_id,
+                                 reservation_json, state, reserved_at, updated_at
+                             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'active', ?7, ?7)",
+                        )?
+                        .execute(params![
+                            run_id.as_str(),
+                            principal_id.as_str(),
+                            tenant_id.as_str(),
+                            coordinator_workspace_id.as_str(),
+                            assignment.id().as_str(),
+                            reservation_json,
+                            now_i64,
+                        ])?;
+                    reservations.push(OrchestrationBudgetReservationRecord {
+                        role_id: assignment.id().clone(),
+                        reservation,
+                        state: OrchestrationBudgetReservationState::Active,
+                        completion_receipt_id: None,
+                        reconciliation_evidence_digest: None,
+                        usage: None,
+                        reserved_at: now,
+                        updated_at: now,
+                    });
+                }
+                active = next_active;
+            }
+            transaction.execute(
+                "UPDATE orchestration_budgets SET updated_at = ?1
+                 WHERE run_id = ?2 AND principal_id = ?3 AND tenant_id = ?4
+                   AND coordinator_workspace_id = ?5",
+                params![
+                    now_i64,
+                    run_id.as_str(),
+                    principal_id.as_str(),
+                    tenant_id.as_str(),
+                    coordinator_workspace_id.as_str(),
+                ],
             )?;
         }
         let snapshot_json = serde_json::to_string(&run.snapshot())?;
@@ -1276,95 +1431,6 @@ fn load_budget_reservations(
         });
     }
     Ok(reservations)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn reserve_role_budget(
-    transaction: &rusqlite::Transaction<'_>,
-    run_id: &OrchestrationRunId,
-    principal_id: &PrincipalId,
-    tenant_id: &TenantId,
-    coordinator_workspace_id: &WorkspaceId,
-    role_id: &RoleId,
-    reservation: OrchestrationBudgetAmount,
-    now: Timestamp,
-) -> Result<(), OrchestrationStoreError> {
-    let (ceiling, ledger, _, _) = load_budget_state(
-        transaction,
-        run_id,
-        principal_id,
-        tenant_id,
-        coordinator_workspace_id,
-    )?;
-    let reservations = load_budget_reservations(
-        transaction,
-        run_id,
-        principal_id,
-        tenant_id,
-        coordinator_workspace_id,
-    )?;
-    let existing = reservations.iter().find(|item| item.role_id() == role_id);
-    if existing.is_some_and(|item| item.state() != OrchestrationBudgetReservationState::Released) {
-        return Err(OrchestrationStoreError::BudgetReservationNotActive);
-    }
-    let active = sum_active_reservations(&reservations, None)?;
-    let committed = ledger
-        .enforced_consumed
-        .checked_add(active)
-        .and_then(|amount| amount.checked_add(reservation))
-        .ok_or(OrchestrationStoreError::AggregateBudgetOverflow)?;
-    ensure_aggregate_within(committed, ceiling)?;
-    if existing.is_some() {
-        let changed = transaction.execute(
-            "UPDATE orchestration_budget_reservations
-             SET reservation_json = ?1, state = 'active', completion_receipt_id = NULL,
-                 reconciliation_evidence_digest = NULL, usage_json = NULL,
-                 reserved_at = ?2, updated_at = ?2
-             WHERE run_id = ?3 AND principal_id = ?4 AND tenant_id = ?5
-               AND coordinator_workspace_id = ?6 AND role_id = ?7 AND state = 'released'",
-            params![
-                serde_json::to_string(&reservation)?,
-                to_i64(now.as_unix_seconds())?,
-                run_id.as_str(),
-                principal_id.as_str(),
-                tenant_id.as_str(),
-                coordinator_workspace_id.as_str(),
-                role_id.as_str(),
-            ],
-        )?;
-        if changed != 1 {
-            return Err(OrchestrationStoreError::BudgetReservationNotActive);
-        }
-    } else {
-        transaction.execute(
-            "INSERT INTO orchestration_budget_reservations (
-                 run_id, principal_id, tenant_id, coordinator_workspace_id, role_id,
-                 reservation_json, state, reserved_at, updated_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'active', ?7, ?7)",
-            params![
-                run_id.as_str(),
-                principal_id.as_str(),
-                tenant_id.as_str(),
-                coordinator_workspace_id.as_str(),
-                role_id.as_str(),
-                serde_json::to_string(&reservation)?,
-                to_i64(now.as_unix_seconds())?,
-            ],
-        )?;
-    }
-    transaction.execute(
-        "UPDATE orchestration_budgets SET updated_at = ?1
-         WHERE run_id = ?2 AND principal_id = ?3 AND tenant_id = ?4
-           AND coordinator_workspace_id = ?5",
-        params![
-            to_i64(now.as_unix_seconds())?,
-            run_id.as_str(),
-            principal_id.as_str(),
-            tenant_id.as_str(),
-            coordinator_workspace_id.as_str(),
-        ],
-    )?;
-    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]

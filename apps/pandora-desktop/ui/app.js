@@ -7,6 +7,8 @@ let selectedFileRel = "";
 let fileDirty = false;
 let lastExplorerEntries = [];
 let lastFocusedBeforePalette = null;
+let lastRenderedChatKey = "";
+let lastPaletteMatches = [];
 
 function showToast(message, isError = false) {
   const region = document.getElementById("toast-region");
@@ -173,9 +175,13 @@ function renderState(state) {
   }
 
   const thread = document.getElementById("chat-thread");
-  if (state.chat_history && state.chat_history.length > 0) {
+  const history = state.chat_history || [];
+  const lastTurn = history[history.length - 1];
+  const chatKey = `${state.active_session || "default"}:${history.length}:${lastTurn ? `${lastTurn.role}:${lastTurn.turns}:${lastTurn.tool_calls}:${(lastTurn.content || "").length}` : ""}`;
+  if (history.length > 0 && chatKey !== lastRenderedChatKey) {
+    lastRenderedChatKey = chatKey;
     thread.innerHTML = "";
-    state.chat_history.forEach((turn) => {
+    history.forEach((turn) => {
       const box = document.createElement("div");
       box.className = `chat-msg ${turn.role === "user" ? "user" : "assistant"}`;
       if (turn.role !== "user") {
@@ -192,6 +198,9 @@ function renderState(state) {
       thread.appendChild(box);
     });
     thread.scrollTop = thread.scrollHeight;
+  } else if (history.length === 0 && lastRenderedChatKey !== "") {
+    lastRenderedChatKey = "";
+    thread.innerHTML = "";
   }
 }
 
@@ -314,7 +323,8 @@ document.getElementById("chat-input").addEventListener("keydown", (e) => {
 document.getElementById("clear-chat-btn").addEventListener("click", async () => {
   if (!invoke) return;
   await invoke("clear_chat_history");
-  location.reload();
+  const st = await invoke("get_app_state");
+  renderState(st);
 });
 
 document.getElementById("session-select")?.addEventListener("change", async (e) => {
@@ -337,7 +347,7 @@ document.getElementById("ws-set-btn").addEventListener("click", async () => {
   const path = document.getElementById("ws-path-input").value;
   try {
     await invoke("set_workspace_root", { path });
-    await loadExplorer("");
+    currentRelDir = "";
     await loadState();
   } catch (err) {
     document.getElementById("chat-status-line").textContent = `Workspace error: ${err}`;
@@ -592,7 +602,15 @@ function renderPaletteItems() {
     };
     paletteList.appendChild(btn);
   });
+  lastPaletteMatches = matches;
   return matches;
+}
+
+function updatePaletteActiveItem() {
+  const children = paletteList.children;
+  for (let i = 0; i < children.length; i += 1) {
+    children[i].classList.toggle("active", i === paletteActiveIdx);
+  }
 }
 
 function openCommandPalette() {
@@ -616,15 +634,15 @@ paletteSearch?.addEventListener("input", () => {
   renderPaletteItems();
 });
 paletteSearch?.addEventListener("keydown", (e) => {
-  const matches = renderPaletteItems();
+  const matches = lastPaletteMatches;
   if (e.key === "ArrowDown" && matches.length) {
     e.preventDefault();
     paletteActiveIdx = (paletteActiveIdx + 1) % matches.length;
-    renderPaletteItems();
+    updatePaletteActiveItem();
   } else if (e.key === "ArrowUp" && matches.length) {
     e.preventDefault();
     paletteActiveIdx = (paletteActiveIdx - 1 + matches.length) % matches.length;
-    renderPaletteItems();
+    updatePaletteActiveItem();
   } else if (e.key === "Enter" && matches[paletteActiveIdx]) {
     e.preventDefault();
     const chosen = matches[paletteActiveIdx];

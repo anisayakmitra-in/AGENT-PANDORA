@@ -17,13 +17,39 @@ class CockpitHttpService {
   final http.Client _client;
   final String baseUrl;
   final String? bearerToken;
+  String? _cachedToken;
 
-  Map<String, String> _postHeaders() {
-    final token = bearerToken ?? readLocalBridgeToken();
+  Map<String, String> _postHeaders({bool refresh = false}) {
+    if (bearerToken != null) {
+      return {
+        'Content-Type': 'application/json',
+        if (bearerToken!.isNotEmpty) 'Authorization': 'Bearer $bearerToken',
+      };
+    }
+    if (refresh || _cachedToken == null) {
+      _cachedToken = readLocalBridgeToken();
+    }
+    final token = _cachedToken;
     return {
       'Content-Type': 'application/json',
       if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
     };
+  }
+
+  Future<http.Response> _postWithRetry(
+    Uri uri, {
+    required String body,
+    required Duration timeout,
+  }) async {
+    var response = await _client
+        .post(uri, headers: _postHeaders(), body: body)
+        .timeout(timeout);
+    if (response.statusCode == 401 && bearerToken == null) {
+      response = await _client
+          .post(uri, headers: _postHeaders(refresh: true), body: body)
+          .timeout(timeout);
+    }
+    return response;
   }
 
   Uri _loopbackUri(String pathAndQuery) {
@@ -64,13 +90,11 @@ class CockpitHttpService {
 
   Future<Map<String, dynamic>> sendChat(String prompt) async {
     final uri = _loopbackUri('/api/chat');
-    final response = await _client
-        .post(
-          uri,
-          headers: _postHeaders(),
-          body: jsonEncode({'prompt': prompt}),
-        )
-        .timeout(const Duration(seconds: 45));
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'prompt': prompt}),
+      timeout: const Duration(seconds: 45),
+    );
     if (response.statusCode != 200) {
       throw Exception('Chat HTTP ${response.statusCode}: ${response.body}');
     }
@@ -79,13 +103,11 @@ class CockpitHttpService {
 
   Future<Map<String, dynamic>> runFactoryTask(String taskKind) async {
     final uri = _loopbackUri('/api/factory/run');
-    final response = await _client
-        .post(
-          uri,
-          headers: _postHeaders(),
-          body: jsonEncode({'task_kind': taskKind}),
-        )
-        .timeout(const Duration(seconds: 30));
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'task_kind': taskKind}),
+      timeout: const Duration(seconds: 30),
+    );
     if (response.statusCode != 200) {
       throw Exception('Factory HTTP ${response.statusCode}: ${response.body}');
     }
@@ -99,18 +121,16 @@ class CockpitHttpService {
     required String apiKey,
   }) async {
     final uri = _loopbackUri('/api/provider');
-    final response = await _client
-        .post(
-          uri,
-          headers: _postHeaders(),
-          body: jsonEncode({
-            'protocol': protocol,
-            'model_id': modelId,
-            'base_url': baseUrlInput,
-            'api_key': apiKey,
-          }),
-        )
-        .timeout(const Duration(seconds: 6));
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({
+        'protocol': protocol,
+        'model_id': modelId,
+        'base_url': baseUrlInput,
+        'api_key': apiKey,
+      }),
+      timeout: const Duration(seconds: 6),
+    );
     if (response.statusCode != 200) {
       throw Exception('Provider HTTP ${response.statusCode}: ${response.body}');
     }
@@ -119,13 +139,11 @@ class CockpitHttpService {
 
   Future<Map<String, dynamic>> selectSession(String sessionId) async {
     final uri = _loopbackUri('/api/sessions');
-    final response = await _client
-        .post(
-          uri,
-          headers: _postHeaders(),
-          body: jsonEncode({'session_id': sessionId}),
-        )
-        .timeout(const Duration(seconds: 6));
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'session_id': sessionId}),
+      timeout: const Duration(seconds: 6),
+    );
     if (response.statusCode != 200) {
       throw Exception('Session HTTP ${response.statusCode}: ${response.body}');
     }
@@ -145,13 +163,11 @@ class CockpitHttpService {
 
   Future<String> writeWorkspaceFile(String relPath, String content) async {
     final uri = _loopbackUri('/api/workspace/file');
-    final response = await _client
-        .post(
-          uri,
-          headers: _postHeaders(),
-          body: jsonEncode({'rel_path': relPath, 'content': content}),
-        )
-        .timeout(const Duration(seconds: 6));
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'rel_path': relPath, 'content': content}),
+      timeout: const Duration(seconds: 6),
+    );
     if (response.statusCode != 200) {
       throw Exception('Write file HTTP ${response.statusCode}: ${response.body}');
     }
@@ -170,13 +186,11 @@ class CockpitHttpService {
 
   Future<String> commitGitChanges(String message) async {
     final uri = _loopbackUri('/api/git/commit');
-    final response = await _client
-        .post(
-          uri,
-          headers: _postHeaders(),
-          body: jsonEncode({'message': message}),
-        )
-        .timeout(const Duration(seconds: 10));
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'message': message}),
+      timeout: const Duration(seconds: 10),
+    );
     if (response.statusCode != 200) {
       throw Exception('Git commit HTTP ${response.statusCode}: ${response.body}');
     }

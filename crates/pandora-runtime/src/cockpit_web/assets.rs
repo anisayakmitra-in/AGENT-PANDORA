@@ -169,22 +169,30 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
         let currentLayout = "twelve_panel";
         const sparkData = [1.0, 1.0, 1.0, 1.0, 1.0];
 
+        let sharedAudioCtx = null;
         function triggerHaptic(type) {
             if (navigator.vibrate) {
                 if (type === "consensus") navigator.vibrate([100, 50, 100, 50, 200]);
                 else navigator.vibrate(25);
             }
             try {
-                const ctx = new (window.AudioContext || window.webkitAudioContext)();
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
+                if (!sharedAudioCtx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    sharedAudioCtx = new AudioCtx();
+                }
+                if (sharedAudioCtx.state === "suspended") {
+                    sharedAudioCtx.resume().catch(() => {});
+                }
+                const osc = sharedAudioCtx.createOscillator();
+                const gain = sharedAudioCtx.createGain();
                 osc.connect(gain);
-                gain.connect(ctx.destination);
+                gain.connect(sharedAudioCtx.destination);
                 osc.frequency.value = type === "consensus" ? 880 : 440;
-                gain.gain.setValueAtTime(0.04, ctx.currentTime);
-                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+                gain.gain.setValueAtTime(0.04, sharedAudioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, sharedAudioCtx.currentTime + 0.15);
                 osc.start();
-                osc.stop(ctx.currentTime + 0.15);
+                osc.stop(sharedAudioCtx.currentTime + 0.15);
             } catch (_) {}
         }
 
@@ -434,13 +442,21 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
 
         // WebSocket with auto-reconnect, sequence synchronization, and SSE fallback
         let ws = null;
+        let activeSse = null;
         let reconnectAttempts = 0;
+        function closeSSE() {
+            if (activeSse) {
+                try { activeSse.close(); } catch (_) {}
+                activeSse = null;
+            }
+        }
         function initWebSocket() {
             const wsProto = location.protocol === "https:" ? "wss:" : "ws:";
             const wsUrl = wsProto + "//" + location.host + "/api/ws";
             try {
                 ws = new WebSocket(wsUrl);
                 ws.onopen = async () => {
+                    closeSSE();
                     reconnectAttempts = 0;
                     const pill = document.getElementById("digest-pill");
                     pill.textContent = "WS SYNCING...";
@@ -514,6 +530,7 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                 ws.onclose = () => {
                     document.getElementById("digest-pill").textContent = "SSE FALLBACK";
                     document.getElementById("digest-pill").style.color = "var(--amber)";
+                    initSSE();
                     reconnectAttempts++;
                     const delay = Math.min(10000, 500 * Math.pow(1.5, reconnectAttempts));
                     setTimeout(initWebSocket, delay);
@@ -525,19 +542,18 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
         }
 
         function initSSE() {
-            if (typeof EventSource !== "undefined") {
-                const es = new EventSource("/api/events");
-                es.addEventListener("telemetry", e => {
-                    try { renderSnapshot(JSON.parse(e.data)); } catch (_) {}
-                });
-                es.addEventListener("consensus", () => triggerHaptic("consensus"));
-                es.addEventListener("push_alert", () => triggerHaptic("consensus"));
-            }
+            if (activeSse || typeof EventSource === "undefined") return;
+            const es = new EventSource("/api/events");
+            es.addEventListener("telemetry", e => {
+                try { renderSnapshot(JSON.parse(e.data)); } catch (_) {}
+            });
+            es.addEventListener("consensus", () => triggerHaptic("consensus"));
+            es.addEventListener("push_alert", () => triggerHaptic("consensus"));
+            activeSse = es;
         }
 
         fetch("/api/snapshot").then(r => r.json()).then(renderSnapshot).catch(() => {});
         initWebSocket();
-        initSSE();
 
         if ("serviceWorker" in navigator) {
             window.addEventListener("load", () => {

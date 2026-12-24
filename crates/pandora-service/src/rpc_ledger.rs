@@ -137,11 +137,23 @@ pub fn digest_bytes(bytes: &[u8]) -> String {
 }
 
 pub fn digest_request(method: &str, params: &Value) -> String {
+    struct Sha256Writer(Sha256);
+    impl std::io::Write for Sha256Writer {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.update(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
     let mut hasher = Sha256::new();
     hasher.update(method.as_bytes());
     hasher.update([0]);
-    hasher.update(serde_json::to_vec(params).expect("serde_json Value serialization cannot fail"));
-    format!("{:x}", hasher.finalize())
+    let mut writer = Sha256Writer(hasher);
+    serde_json::to_writer(&mut writer, params).expect("serde_json Value serialization cannot fail");
+    format!("{:x}", writer.0.finalize())
 }
 
 #[derive(Debug)]
@@ -152,8 +164,13 @@ pub enum RpcBegin {
     Conflict,
 }
 
+struct LedgerState {
+    connection: Connection,
+    row_count: i64,
+}
+
 pub struct DurableRpcLedger {
-    connection: Mutex<Connection>,
+    state: Mutex<LedgerState>,
     path: PathBuf,
 }
 
@@ -185,8 +202,13 @@ impl DurableRpcLedger {
              CREATE INDEX IF NOT EXISTS rpc_idempotency_created_at
                  ON rpc_idempotency(created_at);",
         )?;
+        let row_count: i64 =
+            connection.query_row("SELECT COUNT(*) FROM rpc_idempotency", [], |row| row.get(0))?;
         Ok(Self {
-            connection: Mutex::new(connection),
+            state: Mutex::new(LedgerState {
+                connection,
+                row_count,
+            }),
             path,
         })
     }
@@ -198,47 +220,46 @@ impl DurableRpcLedger {
     pub fn begin(&self, key: &RpcRequestKey, now: u64) -> Result<RpcBegin, RpcLedgerError> {
         key.validate()?;
         let now = to_i64(now)?;
-        let mut connection = self
+        let mut state = self.state.lock().map_err(|_| RpcLedgerError::Poisoned)?;
+        let row_count = state.row_count;
+        let transaction = state
             .connection
-            .lock()
-            .map_err(|_| RpcLedgerError::Poisoned)?;
-        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let existing = transaction
-            .query_row(
+            .prepare_cached(
                 "SELECT method, request_digest, state, response
                  FROM rpc_idempotency
                  WHERE scope = ?1 AND request_id = ?2",
-                params![key.scope, key.request_id],
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, Option<String>>(3)?,
-                    ))
-                },
-            )
+            )?
+            .query_row(params![key.scope, key.request_id], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                ))
+            })
             .optional()?;
+        let mut inserted = false;
         let outcome = match existing {
             None => {
-                let count: i64 =
-                    transaction
-                        .query_row("SELECT COUNT(*) FROM rpc_idempotency", [], |row| row.get(0))?;
-                if count >= MAX_LEDGER_ROWS {
+                if row_count >= MAX_LEDGER_ROWS {
                     return Err(RpcLedgerError::LedgerFull);
                 }
-                transaction.execute(
-                    "INSERT INTO rpc_idempotency
-                        (scope, request_id, method, request_digest, state, created_at)
-                     VALUES (?1, ?2, ?3, ?4, 'pending', ?5)",
-                    params![
+                transaction
+                    .prepare_cached(
+                        "INSERT INTO rpc_idempotency
+                            (scope, request_id, method, request_digest, state, created_at)
+                         VALUES (?1, ?2, ?3, ?4, 'pending', ?5)",
+                    )?
+                    .execute(params![
                         key.scope,
                         key.request_id,
                         key.method,
                         key.request_digest,
                         now
-                    ],
-                )?;
+                    ])?;
+                inserted = true;
                 RpcBegin::Execute
             }
             Some((method, request_digest, state, response)) => {
@@ -256,6 +277,9 @@ impl DurableRpcLedger {
             }
         };
         transaction.commit()?;
+        if inserted {
+            state.row_count += 1;
+        }
         Ok(outcome)
     }
 
@@ -273,26 +297,24 @@ impl DurableRpcLedger {
         if serde_json::from_str::<Value>(response).is_err() {
             return Err(RpcLedgerError::InvalidResponse);
         }
-        let mut connection = self
+        let mut state = self.state.lock().map_err(|_| RpcLedgerError::Poisoned)?;
+        let transaction = state
             .connection
-            .lock()
-            .map_err(|_| RpcLedgerError::Poisoned)?;
-        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let existing = transaction
-            .query_row(
+            .prepare_cached(
                 "SELECT method, request_digest, state, response
                  FROM rpc_idempotency
                  WHERE scope = ?1 AND request_id = ?2",
-                params![key.scope, key.request_id],
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, Option<String>>(3)?,
-                    ))
-                },
-            )
+            )?
+            .query_row(params![key.scope, key.request_id], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                ))
+            })
             .optional()?;
         let Some((method, request_digest, state, stored_response)) = existing else {
             return Err(RpcLedgerError::NotPending);
@@ -302,12 +324,13 @@ impl DurableRpcLedger {
         }
         match (state.as_str(), stored_response) {
             ("pending", _) => {
-                transaction.execute(
-                    "UPDATE rpc_idempotency
-                     SET state = 'completed', response = ?3, completed_at = ?4
-                     WHERE scope = ?1 AND request_id = ?2 AND state = 'pending'",
-                    params![key.scope, key.request_id, response, completed_at],
-                )?;
+                transaction
+                    .prepare_cached(
+                        "UPDATE rpc_idempotency
+                         SET state = 'completed', response = ?3, completed_at = ?4
+                         WHERE scope = ?1 AND request_id = ?2 AND state = 'pending'",
+                    )?
+                    .execute(params![key.scope, key.request_id, response, completed_at])?;
             }
             ("completed", Some(stored)) if stored == response => {}
             ("completed", _) => return Err(RpcLedgerError::Conflict),

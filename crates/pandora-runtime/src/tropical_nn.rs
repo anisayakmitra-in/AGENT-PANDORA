@@ -113,6 +113,13 @@ impl TropicalLayer {
     ///
     /// Notice: ZERO multiplications are performed in this hot loop!
     pub fn forward(&self, input: &[f32]) -> Result<Vec<f32>, TropicalError> {
+        let mut output = Vec::with_capacity(self.out_features);
+        self.forward_into(input, &mut output)?;
+        Ok(output)
+    }
+
+    /// Evaluates the tropical max-plus forward pass into a caller-provided reusable buffer.
+    pub fn forward_into(&self, input: &[f32], output: &mut Vec<f32>) -> Result<(), TropicalError> {
         if input.len() != self.in_features {
             return Err(TropicalError::DimensionMismatch {
                 expected: self.in_features,
@@ -120,7 +127,8 @@ impl TropicalLayer {
             });
         }
 
-        let mut output = Vec::with_capacity(self.out_features);
+        output.clear();
+        output.reserve(self.out_features);
 
         for i in 0..self.out_features {
             let row_offset = i * self.in_features;
@@ -141,7 +149,7 @@ impl TropicalLayer {
             output.push(max_val);
         }
 
-        Ok(output)
+        Ok(())
     }
 
     /// Smooth LogSumExp relaxation for differentiable temperature annealing:
@@ -255,11 +263,21 @@ impl TropicalNetwork {
 
     /// Full sequential forward evaluation across all tropical layers with ZERO multiplications.
     pub fn forward(&self, input: &[f32]) -> Result<Vec<f32>, TropicalError> {
-        let mut current = input.to_vec();
-        for layer in &self.layers {
-            current = layer.forward(&current)?;
+        let Some((first, rest)) = self.layers.split_first() else {
+            return Ok(input.to_vec());
+        };
+        let mut cur = Vec::with_capacity(first.out_features);
+        first.forward_into(input, &mut cur)?;
+        if rest.is_empty() {
+            return Ok(cur);
         }
-        Ok(current)
+        let max_out = rest.iter().map(|l| l.out_features).max().unwrap_or(0);
+        let mut next = Vec::with_capacity(max_out);
+        for layer in rest {
+            layer.forward_into(&cur, &mut next)?;
+            std::mem::swap(&mut cur, &mut next);
+        }
+        Ok(cur)
     }
 
     /// Saves the network to a JSON/PNN file.
