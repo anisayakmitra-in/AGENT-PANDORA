@@ -20,6 +20,7 @@ pub(crate) mod audit;
 mod auth;
 mod backup;
 pub(crate) mod branch;
+pub(crate) mod browser;
 pub(crate) mod canary;
 mod chat;
 pub(crate) mod cockpit;
@@ -289,6 +290,7 @@ pub fn execute(raw_args: Vec<String>) -> Result<CommandResult, CliError> {
         "gepa" => gepa::execute(&args[1..]),
         "prp" => prp::execute(&args[1..]),
         "branch" => branch::execute(&args[1..]),
+        "browser" => browser::execute(&args[1..]),
         "pr" => pr::execute(&args[1..]),
         "privacy" => privacy::execute(&args[1..]),
         "zk" => zk::execute(&args[1..]),

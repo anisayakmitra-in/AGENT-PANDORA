@@ -72,8 +72,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "dp-functor-eval" => dp_functor_eval(&args[1..]),
         "renyi-privacy-audit" => renyi_privacy_audit(&args[1..]),
         "tensor-mps-audit" => tensor_mps_audit(&args[1..]),
+        "hybrid-sign" => hybrid_sign(&args[1..]),
+        "hybrid-verify" => hybrid_verify(&args[1..]),
         unknown => Err(CliError::usage(format!(
-            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit', 'ipfe-eval', 'multi-authority-audit', 'shuffle-prove', 'permutation-audit', 'functional-commit-eval', 'linear-opening-audit', 'sumcheck-prove', 'amortized-iop-audit', 'homomorphic-sign', 'signature-eval-audit', 'vdf-generate', 'vdf-timelock-audit', 'dp-functor-eval', 'renyi-privacy-audit', 'tensor-mps-audit'"
+            "unknown crypto subcommand '{unknown}'. Available: 'status', 'pq-sign', 'mpc-eval', 'zk-rollup', 'zk-verify', 'fed-aggregate', 'fed-verify', 'kzg-commit', 'kzg-verify', 'ckks-encrypt', 'ckks-rescale', 'tfhe-keygen', 'tfhe-partial-decrypt', 'fe-keygen', 'fe-decrypt', 'blind-ot', 'mpc-multiply', 'lattice-prove', 'lattice-verify', 'vdf-evaluate', 'vdf-verify', 'chsh-evaluate', 'mip-verify', 'dpss-redistribute', 'proactive-refresh', 'fe-inner-product', 'fe-security-audit', 'io-obfuscate', 'io-punctured-audit', 'linear-token-eval', 'non-interference-audit', 'vcg-auction-audit', 'shapley-core-eval', 'threshold-zk-prove', 'fiat-shamir-audit', 'ipfe-eval', 'multi-authority-audit', 'shuffle-prove', 'permutation-audit', 'functional-commit-eval', 'linear-opening-audit', 'sumcheck-prove', 'amortized-iop-audit', 'homomorphic-sign', 'signature-eval-audit', 'vdf-generate', 'vdf-timelock-audit', 'dp-functor-eval', 'renyi-privacy-audit', 'tensor-mps-audit', 'hybrid-sign', 'hybrid-verify'"
         ))),
     }
 }
@@ -2276,5 +2278,105 @@ fn tensor_mps_audit(args: &[String]) -> Result<CommandResult, CliError> {
         "crypto tensor-mps-audit",
         json!({ "audit": audit, "theorems": audit.theorems_enforced }),
         format!("Tensor Swarm MPS Audit: {:?}", audit.theorems_enforced),
+    ))
+}
+
+fn hybrid_sign(args: &[String]) -> Result<CommandResult, CliError> {
+    use pandora_runtime::hybrid_lattice_sig::HybridLatticeSigningKey;
+    use sha2::{Digest, Sha256};
+
+    let parsed = parse_options(
+        args,
+        &[
+            "config",
+            "data-dir",
+            "workspace",
+            "message",
+            "seed",
+            "context",
+            "json",
+        ],
+    )?;
+    let message = parsed
+        .value("message")
+        .ok_or_else(|| CliError::usage("crypto hybrid-sign requires --message <text>"))?;
+    let seed_str = parsed
+        .value("seed")
+        .unwrap_or("pandora-hybrid-default-seed");
+    let context = parsed
+        .value("context")
+        .unwrap_or("pandora-hybrid-ed25519-mlwe-v1");
+    let digest = Sha256::digest(seed_str.as_bytes());
+    let mut seed = [0u8; 32];
+    seed.copy_from_slice(&digest);
+
+    let sk = HybridLatticeSigningKey::from_seed(seed);
+    let pk = sk.verifying_key();
+    let sig = sk
+        .sign_with_context(context, message.as_bytes())
+        .map_err(|err| CliError::execution(err.to_string(), json!({})))?;
+    let verified = pk.verify_with_context(context, message.as_bytes(), &sig);
+
+    Ok(success(
+        "crypto hybrid-sign",
+        json!({
+            "context": context,
+            "message": message,
+            "verified": verified,
+            "verifying_key": pk,
+            "signature": sig,
+        }),
+        format!(
+            "Hybrid Ed25519 x MLWE/MSIS Signature generated (context='{}', verified={})",
+            context, verified
+        ),
+    ))
+}
+
+fn hybrid_verify(args: &[String]) -> Result<CommandResult, CliError> {
+    use pandora_runtime::hybrid_lattice_sig::{HybridLatticeSignature, HybridLatticeVerifyingKey};
+
+    let parsed = parse_options(
+        args,
+        &[
+            "config",
+            "data-dir",
+            "workspace",
+            "message",
+            "context",
+            "vk-json",
+            "sig-json",
+            "json",
+        ],
+    )?;
+    let message = parsed
+        .value("message")
+        .ok_or_else(|| CliError::usage("crypto hybrid-verify requires --message <text>"))?;
+    let context = parsed
+        .value("context")
+        .unwrap_or("pandora-hybrid-ed25519-mlwe-v1");
+    let vk_json = parsed
+        .value("vk-json")
+        .ok_or_else(|| CliError::usage("crypto hybrid-verify requires --vk-json <json>"))?;
+    let sig_json = parsed
+        .value("sig-json")
+        .ok_or_else(|| CliError::usage("crypto hybrid-verify requires --sig-json <json>"))?;
+
+    let pk: HybridLatticeVerifyingKey = serde_json::from_str(vk_json)
+        .map_err(|err| CliError::usage(format!("invalid --vk-json: {err}")))?;
+    let sig: HybridLatticeSignature = serde_json::from_str(sig_json)
+        .map_err(|err| CliError::usage(format!("invalid --sig-json: {err}")))?;
+    let verified = pk.verify_with_context(context, message.as_bytes(), &sig);
+
+    Ok(success(
+        "crypto hybrid-verify",
+        json!({
+            "context": context,
+            "verified": verified,
+        }),
+        format!(
+            "Hybrid Ed25519 x MLWE/MSIS Verification (context='{}'): verified={}",
+            context, verified
+        ),
     ))
 }
