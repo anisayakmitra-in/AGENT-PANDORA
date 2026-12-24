@@ -2554,6 +2554,23 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("GET", "/api/browser/status") => {
+            let gecko_bin =
+                crate::gecko_browser::detect_gecko_binary().map(|p| p.display().to_string());
+            let profile = crate::gecko_browser::GeckoHardenedProfile::default();
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({
+                    "gecko_binary": gecko_bin,
+                    "tor_socks_port": crate::gecko_browser::DEFAULT_TOR_SOCKS_PORT,
+                    "tor_browser_socks_port": crate::gecko_browser::DEFAULT_TOR_BROWSER_SOCKS_PORT,
+                    "profile": profile,
+                }),
+                local_port,
+            )?;
+        }
         _ => {
             write_json_response(
                 &mut stream,
