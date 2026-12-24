@@ -3,7 +3,7 @@ name: "Welcome Contributor Bot"
 on:
   issues:
     types: [opened]
-  pull_request_target:
+  pull_request:
     types: [opened]
 
 permissions:
@@ -13,6 +13,7 @@ permissions:
 jobs:
   welcome:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Welcome first-time issue contributor
         if: github.event_name == 'issues'
@@ -36,7 +37,7 @@ jobs:
             }
 
       - name: Welcome first-time PR contributor
-        if: github.event_name == 'pull_request_target'
+        if: github.event_name == 'pull_request'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         with:
           script: |
