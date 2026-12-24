@@ -350,6 +350,30 @@ impl Default for ShadowCouncil {
     }
 }
 
+fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn hex_decode_64(s: &str) -> Result<[u8; 64], ()> {
+    if s.len() != 128 {
+        return Err(());
+    }
+    let mut out = [0u8; 64];
+    let bytes = s.as_bytes();
+    for i in 0..64 {
+        let hi = (bytes[i * 2] as char).to_digit(16).ok_or(())? as u8;
+        let lo = (bytes[i * 2 + 1] as char).to_digit(16).ok_or(())? as u8;
+        out[i] = (hi << 4) | lo;
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use pandora_harnesses::HarnessCatalog;
@@ -603,28 +627,4 @@ mod tests {
             &tampered, &pk_a, &pk_b
         ));
     }
-}
-
-fn hex_encode(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for &b in bytes {
-        out.push(HEX[(b >> 4) as usize] as char);
-        out.push(HEX[(b & 0x0f) as usize] as char);
-    }
-    out
-}
-
-fn hex_decode_64(s: &str) -> Result<[u8; 64], ()> {
-    if s.len() != 128 {
-        return Err(());
-    }
-    let mut out = [0u8; 64];
-    let bytes = s.as_bytes();
-    for i in 0..64 {
-        let hi = (bytes[i * 2] as char).to_digit(16).ok_or(())? as u8;
-        let lo = (bytes[i * 2 + 1] as char).to_digit(16).ok_or(())? as u8;
-        out[i] = (hi << 4) | lo;
-    }
-    Ok(out)
 }

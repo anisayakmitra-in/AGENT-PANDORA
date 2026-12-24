@@ -1055,6 +1055,8 @@ pub struct LspDiagnosticsSnapshot {
     pub last_updated_ms: u128,
 }
 
+type CachedWorkspaceEntries = (Instant, Vec<(String, bool)>);
+
 struct App {
     args: ParsedArgs,
     input: Vec<char>,
@@ -1128,7 +1130,7 @@ struct App {
     last_area: Cell<Rect>,
     cached_cwd: PathBuf,
     cached_workspace_root: RefCell<Option<PathBuf>>,
-    cached_workspace_entries: RefCell<Option<(Instant, Vec<(String, bool)>)>>,
+    cached_workspace_entries: RefCell<Option<CachedWorkspaceEntries>>,
 }
 
 const MAX_STEER_TIMELINE: usize = 256;

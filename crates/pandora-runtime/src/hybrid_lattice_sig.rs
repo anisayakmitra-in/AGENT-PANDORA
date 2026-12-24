@@ -77,18 +77,22 @@ impl Poly {
     }
 
     pub fn add(&self, other: &Self) -> Self {
-        let mut coeffs = vec![0i64; N];
-        for i in 0..N {
-            coeffs[i] = mod_q(self.coeffs[i] + other.coeffs[i]);
-        }
+        let coeffs = self
+            .coeffs
+            .iter()
+            .zip(other.coeffs.iter())
+            .map(|(&a, &b)| mod_q(a + b))
+            .collect();
         Self { coeffs }
     }
 
     pub fn sub(&self, other: &Self) -> Self {
-        let mut coeffs = vec![0i64; N];
-        for i in 0..N {
-            coeffs[i] = mod_q(self.coeffs[i] - other.coeffs[i]);
-        }
+        let coeffs = self
+            .coeffs
+            .iter()
+            .zip(other.coeffs.iter())
+            .map(|(&a, &b)| mod_q(a - b))
+            .collect();
         Self { coeffs }
     }
 
@@ -338,9 +342,9 @@ impl HybridLatticeSigningKey {
             // z = y + c * s1 (abort if ||z||_inf >= GAMMA1 - BETA)
             let mut z = Vec::with_capacity(L);
             let mut rejected = false;
-            for j in 0..L {
-                let cs1 = c.mul_sparse_challenge(&self.s1[j]);
-                let zj = y[j].add(&cs1);
+            for (y_j, s1_j) in y.iter().zip(self.s1.iter()) {
+                let cs1 = c.mul_sparse_challenge(s1_j);
+                let zj = y_j.add(&cs1);
                 if zj.inf_norm() >= z_bound {
                     rejected = true;
                     break;
@@ -354,12 +358,12 @@ impl HybridLatticeSigningKey {
             }
 
             // Check r = w - c * s2: LowBits bound AND exact HighBits preservation
-            for i in 0..K {
-                let cs2 = c.mul_sparse_challenge(&self.s2[i]);
-                let r_i = w[i].sub(&cs2);
-                for idx in 0..N {
-                    let (h_r, l_r) = decompose(r_i.coeffs[idx]);
-                    let h_w = high_bits(w[i].coeffs[idx]);
+            for (w_i, s2_i) in w.iter().zip(self.s2.iter()) {
+                let cs2 = c.mul_sparse_challenge(s2_i);
+                let r_i = w_i.sub(&cs2);
+                for (&r_c, &w_c) in r_i.coeffs.iter().zip(w_i.coeffs.iter()) {
+                    let (h_r, l_r) = decompose(r_c);
+                    let h_w = high_bits(w_c);
                     if l_r.abs() >= r0_bound || h_r != h_w {
                         rejected = true;
                         break;
@@ -462,13 +466,13 @@ impl HybridLatticeVerifyingKey {
         };
         let a = expand_matrix_a(&rho);
         let mut w_prime = [Poly::zero(), Poly::zero()];
-        for i in 0..K {
+        for ((w_out, a_row), t_i) in w_prime.iter_mut().zip(a.iter()).zip(self.lattice_t.iter()) {
             let mut acc = Poly::zero();
-            for j in 0..L {
-                acc = acc.add(&a[i][j].mul_ring(&sig.response_z[j]));
+            for (a_ij, z_j) in a_row.iter().zip(sig.response_z.iter()) {
+                acc = acc.add(&a_ij.mul_ring(z_j));
             }
-            let ct = sig.challenge_c.mul_sparse_challenge(&self.lattice_t[i]);
-            w_prime[i] = acc.sub(&ct);
+            let ct = sig.challenge_c.mul_sparse_challenge(t_i);
+            *w_out = acc.sub(&ct);
         }
 
         let w1_hash = hash_high_bits(&w_prime);
@@ -717,7 +721,7 @@ mod tests {
     fn decompose_exact_reconstruction_and_bounds() {
         for sample in [0i64, 1, GAMMA2, GAMMA2 + 1, ALPHA, Q - 1, Q - 42, 123_456] {
             let (r1, r0) = decompose(sample);
-            assert!(r0 >= -GAMMA2 && r0 <= GAMMA2);
+            assert!((-GAMMA2..=GAMMA2).contains(&r0));
             assert_eq!(mod_q(r1 * ALPHA + r0), mod_q(sample));
         }
     }
