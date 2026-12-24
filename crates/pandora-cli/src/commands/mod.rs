@@ -35,6 +35,7 @@ pub(crate) mod curator;
 pub(crate) mod curriculum;
 pub(crate) mod decision;
 mod doctor;
+pub(crate) mod dot;
 pub(crate) mod dsrs;
 mod efficiency;
 mod evaluation;
@@ -61,6 +62,7 @@ mod operations;
 mod orchestration;
 mod package;
 pub(crate) mod peer;
+pub(crate) mod plugin;
 pub(crate) mod policy;
 pub(crate) mod pr;
 pub(crate) mod privacy;
@@ -276,6 +278,8 @@ pub fn execute(raw_args: Vec<String>) -> Result<CommandResult, CliError> {
         "kanban" => kanban::execute(&args[1..]),
         "peer" => peer::execute(&args[1..]),
         "connector" => connector::execute(&args[1..]),
+        "dot" | "dots" => dot::execute(&args[1..]),
+        "plugin" | "plugins" => plugin::execute(&args[1..]),
         "google" => google::execute(&args[1..]),
         "reasoning" => reasoning::execute(&args[1..]),
         "policy" => policy::execute(&args[1..]),

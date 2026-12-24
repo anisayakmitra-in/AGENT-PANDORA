@@ -9,6 +9,10 @@ pub enum ConnectorProvider {
     Notion,
     Asana,
     Google,
+    Slack,
+    Teams,
+    Discord,
+    Telegram,
     Custom,
 }
 
@@ -20,6 +24,10 @@ impl ConnectorProvider {
             Self::Notion => "notion",
             Self::Asana => "asana",
             Self::Google => "google",
+            Self::Slack => "slack",
+            Self::Teams => "teams",
+            Self::Discord => "discord",
+            Self::Telegram => "telegram",
             Self::Custom => "custom",
         }
     }
@@ -31,6 +39,10 @@ impl ConnectorProvider {
             Self::Notion => "https://api.notion.com/v1/oauth/authorize",
             Self::Asana => "https://app.asana.com/-/oauth_authorize",
             Self::Google => "https://accounts.google.com/o/oauth2/v2/auth",
+            Self::Slack => "https://slack.com/oauth/v2/authorize",
+            Self::Teams => "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+            Self::Discord => "https://discord.com/oauth2/authorize",
+            Self::Telegram => "https://oauth.telegram.org/auth",
             Self::Custom => "https://oauth.example.com/authorize",
         }
     }
@@ -38,6 +50,9 @@ impl ConnectorProvider {
     pub fn default_token_endpoint(&self) -> Option<&'static str> {
         match self {
             Self::Google => Some("https://oauth2.googleapis.com/token"),
+            Self::Slack => Some("https://slack.com/api/oauth.v2.access"),
+            Self::Teams => Some("https://login.microsoftonline.com/common/oauth2/v2.0/token"),
+            Self::Discord => Some("https://discord.com/api/oauth2/token"),
             _ => None,
         }
     }
@@ -63,6 +78,10 @@ impl std::str::FromStr for ConnectorProvider {
             "notion" => Ok(Self::Notion),
             "asana" => Ok(Self::Asana),
             "google" => Ok(Self::Google),
+            "slack" => Ok(Self::Slack),
+            "teams" => Ok(Self::Teams),
+            "discord" => Ok(Self::Discord),
+            "telegram" => Ok(Self::Telegram),
             "custom" => Ok(Self::Custom),
             _ => Err(()),
         }
