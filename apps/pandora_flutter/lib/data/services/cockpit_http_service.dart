@@ -198,5 +198,85 @@ class CockpitHttpService {
     return (map['message'] ?? 'Committed').toString();
   }
 
+  Future<List<Map<String, dynamic>>> fetchDots() async {
+    final uri = _loopbackUri('/api/dots');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) {
+      throw Exception('Dots HTTP ${response.statusCode}');
+    }
+    final map = jsonDecode(response.body) as Map<String, dynamic>;
+    final raw = map['dots'] as List<dynamic>? ?? const [];
+    return raw.whereType<Map<String, dynamic>>().toList(growable: false);
+  }
+
+  Future<Map<String, dynamic>> pauseDot(
+    String dotId, {
+    String reason = 'flutter-cockpit pause',
+  }) async {
+    final uri = _loopbackUri('/api/dots/pause');
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'dot_id': dotId, 'reason': reason}),
+      timeout: const Duration(seconds: 6),
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Dot pause HTTP ${response.statusCode}: ${response.body}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> redirectDot(
+    String dotId,
+    String instruction,
+  ) async {
+    final uri = _loopbackUri('/api/dots/redirect');
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'dot_id': dotId, 'instruction': instruction}),
+      timeout: const Duration(seconds: 6),
+    );
+    if (response.statusCode != 200) {
+      throw Exception(
+        'Dot redirect HTTP ${response.statusCode}: ${response.body}',
+      );
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> approveDotTakeover(String dotId) async {
+    final uri = _loopbackUri('/api/dots/approve');
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'dot_id': dotId}),
+      timeout: const Duration(seconds: 6),
+    );
+    if (response.statusCode != 200) {
+      throw Exception(
+        'Dot approve HTTP ${response.statusCode}: ${response.body}',
+      );
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchVerticalPlugins() async {
+    final uri = _loopbackUri('/api/plugins/verticals');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) {
+      throw Exception('Verticals HTTP ${response.statusCode}');
+    }
+    final map = jsonDecode(response.body) as Map<String, dynamic>;
+    final raw = map['packs'] as List<dynamic>? ?? const [];
+    return raw.whereType<Map<String, dynamic>>().toList(growable: false);
+  }
+
+  Future<Map<String, dynamic>> fetchBrowserStatus() async {
+    final uri = _loopbackUri('/api/browser/status');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) {
+      throw Exception('Browser HTTP ${response.statusCode}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   void dispose() => _client.close();
 }
