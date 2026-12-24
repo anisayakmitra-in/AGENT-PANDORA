@@ -73,4 +73,21 @@ class CockpitRepository {
   Future<String> commitGitChanges(String message) {
     return service.commitGitChanges(message);
   }
+
+  Future<List<Map<String, dynamic>>> loadDots() => service.fetchDots();
+
+  Future<Map<String, dynamic>> pauseDot(String dotId) =>
+      service.pauseDot(dotId);
+
+  Future<Map<String, dynamic>> redirectDot(String dotId, String instruction) =>
+      service.redirectDot(dotId, instruction);
+
+  Future<Map<String, dynamic>> approveDotTakeover(String dotId) =>
+      service.approveDotTakeover(dotId);
+
+  Future<List<Map<String, dynamic>>> loadVerticalPlugins() =>
+      service.fetchVerticalPlugins();
+
+  Future<Map<String, dynamic>> loadBrowserStatus() =>
+      service.fetchBrowserStatus();
 }

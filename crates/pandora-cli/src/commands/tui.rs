@@ -7520,6 +7520,56 @@ impl App {
             )));
         }
 
+        trust_lines.push(Line::from(""));
+        trust_lines.push(Line::from(Span::styled(
+            " Always-On Dots, Vertical Plugins & Gecko Tor:",
+            self.theme.title(),
+        )));
+        let (dots, packs) = super::load_config_storage(&self.args)
+            .ok()
+            .map(|cfg| {
+                let data_dir = cfg.data_dir();
+                let dots = pandora_runtime::dots::DotManager::from_data_dir(data_dir)
+                    .list_dots()
+                    .unwrap_or_default();
+                let packs =
+                    pandora_runtime::vertical_plugins::VerticalPluginRegistry::from_data_dir(
+                        data_dir,
+                    )
+                    .list_packs()
+                    .unwrap_or_default();
+                (dots, packs)
+            })
+            .unwrap_or_default();
+        let enabled_packs = packs.iter().filter(|p| p.enabled).count();
+        let gecko_status = if pandora_runtime::gecko_browser::detect_gecko_binary().is_some() {
+            "READY"
+        } else {
+            "SOCKS5 :9050"
+        };
+        trust_lines.push(Line::from(Span::styled(
+            format!(
+                "   • Dots: {}  |  Vertical Packs: {}/{} enabled  |  Gecko: {}",
+                dots.len(),
+                enabled_packs,
+                packs.len(),
+                gecko_status
+            ),
+            self.theme.prompt(),
+        )));
+        for dot in dots.iter().take(4) {
+            trust_lines.push(Line::from(Span::styled(
+                format!(
+                    "   • {} [{}] ({} steps) — {}",
+                    dot.name,
+                    dot.state.as_str(),
+                    dot.flight_log.len(),
+                    dot.goal
+                ),
+                self.theme.muted(),
+            )));
+        }
+
         let right_panel = Paragraph::new(trust_lines).block(
             Block::default()
                 .title(" Supply-Chain Trust & Approvals ")

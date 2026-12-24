@@ -310,7 +310,88 @@ class _OverviewTab extends StatelessWidget {
           )
         else
           _ResponsivePanelGrid(panels: panels),
+        const SizedBox(height: 16),
+        _DotsAndPluginsSection(viewModel: viewModel),
       ],
+    );
+  }
+}
+
+class _DotsAndPluginsSection extends StatelessWidget {
+  const _DotsAndPluginsSection({required this.viewModel});
+
+  final MissionControlViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dots = viewModel.dots;
+    final packs = viewModel.verticalPacks;
+    final browser = viewModel.browserStatus;
+    final torPort = browser?['tor_socks_port'] ?? 9050;
+    final geckoBin = browser?['gecko_binary'];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    'Always-On Dots & Vertical Plugins',
+                    style: theme.textTheme.titleMedium,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: viewModel.refreshDotsAndPlugins,
+                  icon: const Icon(Icons.sync, size: 18),
+                  label: const Text('Sync'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Dots: ${dots.length} · Vertical Packs: ${packs.length} · Gecko Tor: ${geckoBin != null ? 'READY' : 'SOCKS5 :$torPort'}',
+              style: theme.textTheme.bodySmall,
+            ),
+            if (dots.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              for (final d in dots.take(5))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${d['name'] ?? d['dot_id']} [${d['state'] ?? 'unknown'}] — ${d['goal'] ?? ''}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: () =>
+                            viewModel.pauseDot((d['dot_id'] ?? '').toString()),
+                        child: const Text('Pause'),
+                      ),
+                      const SizedBox(width: 6),
+                      FilledButton.tonal(
+                        onPressed: () => viewModel.approveDotTakeover(
+                          (d['dot_id'] ?? '').toString(),
+                        ),
+                        child: const Text('Approve'),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

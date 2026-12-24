@@ -36,6 +36,9 @@ class MissionControlViewModel extends ChangeNotifier {
   bool _localDataPurged = false;
   String _searchQuery = '';
   bool _onlyHealthy = false;
+  List<Map<String, dynamic>> _dots = const [];
+  List<Map<String, dynamic>> _verticalPacks = const [];
+  Map<String, dynamic>? _browserStatus;
   Locale? _locale;
   late final ValueNotifier<Locale?> localeNotifier = ValueNotifier<Locale?>(
     _locale,
@@ -59,6 +62,9 @@ class MissionControlViewModel extends ChangeNotifier {
   bool get localDataPurged => _localDataPurged;
   String get searchQuery => _searchQuery;
   bool get onlyHealthy => _onlyHealthy;
+  List<Map<String, dynamic>> get dots => _dots;
+  List<Map<String, dynamic>> get verticalPacks => _verticalPacks;
+  Map<String, dynamic>? get browserStatus => _browserStatus;
   Locale? get locale => _locale;
 
   @override
@@ -273,7 +279,59 @@ class MissionControlViewModel extends ChangeNotifier {
     _telemetry = null;
     _chatHistory = const [];
     _factoryRuns = const [];
+    _dots = const [];
+    _verticalPacks = const [];
+    _browserStatus = null;
     _localDataPurged = true;
     notifyListeners();
+  }
+
+  Future<void> refreshDotsAndPlugins() async {
+    try {
+      final results = await Future.wait<Object>([
+        repository.loadDots(),
+        repository.loadVerticalPlugins(),
+        repository.loadBrowserStatus(),
+      ]);
+      _dots = results[0] as List<Map<String, dynamic>>;
+      _verticalPacks = results[1] as List<Map<String, dynamic>>;
+      _browserStatus = results[2] as Map<String, dynamic>;
+      notifyListeners();
+    } catch (_) {
+      // Non-fatal: older bridges may not expose /api/dots yet.
+    }
+  }
+
+  Future<void> pauseDot(String dotId) async {
+    if (dotId.isEmpty) return;
+    try {
+      await repository.pauseDot(dotId);
+      await refreshDotsAndPlugins();
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+    }
+  }
+
+  Future<void> redirectDot(String dotId, String instruction) async {
+    if (dotId.isEmpty || instruction.trim().isEmpty) return;
+    try {
+      await repository.redirectDot(dotId, instruction);
+      await refreshDotsAndPlugins();
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+    }
+  }
+
+  Future<void> approveDotTakeover(String dotId) async {
+    if (dotId.isEmpty) return;
+    try {
+      await repository.approveDotTakeover(dotId);
+      await refreshDotsAndPlugins();
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+    }
   }
 }

@@ -552,7 +552,88 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
             activeSse = es;
         }
 
+        async function refreshDotsAndPlugins() {
+            try {
+                const [dotsRes, plugRes, brRes] = await Promise.all([
+                    fetch("/api/dots"),
+                    fetch("/api/plugins/verticals"),
+                    fetch("/api/browser/status")
+                ]);
+                if (dotsRes.ok) {
+                    const data = await dotsRes.json();
+                    const dots = Array.isArray(data.dots) ? data.dots : [];
+                    document.getElementById("dots-count").textContent = dots.length + " DOTS";
+                    const el = document.getElementById("dots-list");
+                    if (dots.length === 0) {
+                        el.innerHTML = `<div class="metric-row"><span>No active Dots yet</span><span>pandora dot spawn</span></div>`;
+                    } else {
+                        el.innerHTML = dots.map(d => {
+                            const pending = d.pending_takeover ? " [TAKEOVER]" : "";
+                            return `
+                            <div style="border-top:1px solid var(--border);padding:6px 0;">
+                                <div class="metric-row"><strong>${escapeHtml(d.name)} (${escapeHtml(d.dot_id)})</strong><span>${escapeHtml((d.state || "").toUpperCase())}${pending}</span></div>
+                                <div class="metric-row"><span>${escapeHtml(d.goal || "")}</span><span>${(d.flight_log || []).length} steps</span></div>
+                                <div style="display:flex;gap:6px;margin-top:4px;">
+                                    <button class="btn" style="min-height:32px;padding:4px 8px;font-size:10px;" onclick="dotPause('${escapeHtml(d.dot_id)}')">Pause</button>
+                                    <button class="btn" style="min-height:32px;padding:4px 8px;font-size:10px;" onclick="dotRedirect('${escapeHtml(d.dot_id)}')">Redirect</button>
+                                    <button class="btn" style="min-height:32px;padding:4px 8px;font-size:10px;" onclick="dotApprove('${escapeHtml(d.dot_id)}')">Approve</button>
+                                </div>
+                            </div>`;
+                        }).join("");
+                    }
+                }
+                if (plugRes.ok) {
+                    const pdata = await plugRes.json();
+                    const packs = Array.isArray(pdata.packs) ? pdata.packs : [];
+                    document.getElementById("plugins-list").innerHTML = packs.map(p => `
+                        <div class="metric-row">
+                            <span>${escapeHtml(p.display_name || p.pack_id)}</span>
+                            <span>${p.enabled ? "ENABLED" : "OFF"}</span>
+                        </div>
+                    `).join("");
+                }
+                if (brRes.ok) {
+                    const bdata = await brRes.json();
+                    const bin = bdata.gecko_binary ? "GECKO READY" : "SOCKS5 :" + (bdata.tor_socks_port || 9050);
+                    document.getElementById("browser-pill").textContent = bin;
+                }
+            } catch (_) {}
+        }
+
+        async function dotPause(dotId) {
+            triggerHaptic("tap");
+            await fetch("/api/dots/pause", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({dot_id: dotId, reason: "cockpit-web pause"})
+            });
+            refreshDotsAndPlugins();
+        }
+
+        async function dotRedirect(dotId) {
+            const instruction = prompt("Redirect Dot '" + dotId + "' to new instruction:");
+            if (!instruction) return;
+            triggerHaptic("tap");
+            await fetch("/api/dots/redirect", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({dot_id: dotId, instruction})
+            });
+            refreshDotsAndPlugins();
+        }
+
+        async function dotApprove(dotId) {
+            triggerHaptic("consensus");
+            await fetch("/api/dots/approve", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({dot_id: dotId})
+            });
+            refreshDotsAndPlugins();
+        }
+
         fetch("/api/snapshot").then(r => r.json()).then(renderSnapshot).catch(() => {});
+        refreshDotsAndPlugins();
         initWebSocket();
 
         if ("serviceWorker" in navigator) {
