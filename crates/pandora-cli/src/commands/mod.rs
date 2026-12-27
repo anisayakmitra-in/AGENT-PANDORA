@@ -90,6 +90,7 @@ pub(crate) mod swarm;
 mod tool;
 mod tui;
 pub(crate) mod tui_backdrop;
+mod tx;
 mod uninstall;
 mod update;
 pub(crate) mod welcome;
@@ -227,6 +228,7 @@ pub fn execute(raw_args: Vec<String>) -> Result<CommandResult, CliError> {
         "completions" => completions::execute(&args[1..]),
         "harness" => harness::execute(&args[1..]),
         "icm" => icm::execute(&args[1..]),
+        "tx" => tx::execute(&args[1..]),
         "job" => job::execute(&args[1..]),
         "migrate" => migration::execute(&args[1..]),
         "mcp" => mcp::execute(&args[1..]),

@@ -37,6 +37,7 @@ Authenticode- or codesign-signed and are not notarized.
 ## v4.4.0
 
 ### Always-On Dots, HITL Gecko/Tor, Hybrid Lattice Crypto & Studio UI Refinement
+- **Atomic Patch Transactions (`patch_tx.rs`)**: Added multi-file atomic create/modify/delete transactions with SHA-256 optimistic concurrency checks, unified diff preview, `.pandora/tx/` rollback journals, `pandora tx` CLI, and Desktop UI rollback panel.
 - **Dots, Plugins & Flight-Recorder**: Added Always-On Teammates (Dots), Vertical/App Plugins, and interactive Cockpit/Flutter/TUI controls.
 - **Gecko/Tor & Hybrid Crypto**: Integrated HITL Tor/Gecko browser controls and Hybrid Ed25519 x MLWE/MSIS signatures.
 - **Studio & Companion Parity**: Unified loopback IPC bridge, SSE events, multi-session chat, file editor, Git review/commit, ICM integration, and `oil-ui`/`oil-ux`/`oil-motion-effect` polish.

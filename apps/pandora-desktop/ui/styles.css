@@ -305,6 +305,10 @@ body {
 .diff-card { margin-top: 14px; }
 .commit-input { max-width: 280px; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 5px 10px; }
 .diff-pre { margin-top: 10px; max-height: 260px; }
+.tx-list-wrap { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.tx-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-hover); border: 1px solid var(--border); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tx-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tx-id { color: var(--muted); font-size: 11px; }
 
 .skeleton-msg {
   align-self: flex-start; width: 62%; padding: 14px; border-radius: var(--radius-md);

@@ -210,6 +210,17 @@
             </div>
             <pre id="git-diff-view" class="m3-terminal diff-pre">Click "Refresh Diff" to inspect workspace changes.</pre>
           </div>
+
+          <div class="m3-card diff-card">
+            <div class="preview-header">
+              <div>
+                <h3>Patch Transactions &amp; Atomic Rollback</h3>
+                <p class="m3-overline">SHA-256 checkpointed journals under <code>.pandora/tx/</code></p>
+              </div>
+              <button id="refresh-tx-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Refresh Tx</button>
+            </div>
+            <div id="tx-list" class="m3-stack tx-list-wrap"></div>
+          </div>
         </section>
 
         <!-- TAB 4: PROVIDER SETUP -->

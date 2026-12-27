@@ -3,6 +3,7 @@
 ## v4.4.0
 
 ### Always-On Dots, HITL Gecko/Tor, Hybrid Lattice Crypto & Studio UI Refinement
+- **Atomic Patch Transactions & Rollback Engine (crates/pandora-runtime/src/patch_tx.rs, crates/pandora-cli/src/commands/tx.rs)**: Added `PatchTxEngine` with SHA-256 pre-image conflict checks, path-containment enforcement, deterministic unified diff preview, `.pandora/tx/` checkpoint journals, auto-rollback on mid-apply failure, `pandora tx <list|inspect|rollback>` CLI, and Desktop Studio loopback routes (`GET /api/tx`, `POST /api/tx/rollback`) + UI rollback panel.
 - **Always-On Teammates & Plugins (crates/pandora-runtime/src/dots.rs, vertical_plugins.rs)**: Added Dots runtime, Vertical & App Plugins, and Cryptographic Flight-Recorder with interactive Cockpit Web, Flutter, and TUI controls.
 - **HITL Tor/Gecko Browser & Hybrid Post-Quantum Crypto (gecko_browser.rs, hybrid_lattice_sig.rs, formal_algebra.rs)**: Wired Gecko HITL Tor browser controls and Hybrid Ed25519 x MLWE/MSIS signature support into Dots, Cockpit, and CLI.
 - **Unified Desktop & Flutter Companion Studio (apps/pandora-desktop/, apps/pandora_flutter/)**: Added loopback IPC bridge (`127.0.0.1:47120`) with per-boot token auth, SSE live events, multi-session chat, workspace file editor, Git review/commit, and ICM integration (`crates/pandora-runtime/src/icm.rs`).

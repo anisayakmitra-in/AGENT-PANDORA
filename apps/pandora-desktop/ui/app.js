@@ -401,6 +401,7 @@ async function saveCurrentFile() {
     fileDirty = false;
     document.getElementById("preview-filename").textContent = selectedFileRel;
     showToast(`Saved ${selectedFileRel}`);
+    refreshPatchTx();
   } catch (err) {
     out.textContent = `Save error: ${err}`;
     showToast(`Save failed: ${err}`, true);
@@ -504,7 +505,63 @@ async function refreshGitDiff() {
   }
 }
 
-document.getElementById("refresh-git-btn").addEventListener("click", refreshGitDiff);
+async function refreshPatchTx() {
+  if (!invoke) return;
+  const listEl = document.getElementById("tx-list");
+  if (!listEl) return;
+  try {
+    const items = await invoke("list_patch_transactions");
+    listEl.innerHTML = "";
+    if (!items || !items.length) {
+      const empty = document.createElement("div");
+      empty.className = "hint";
+      empty.textContent = "No checkpointed patch transactions yet. Save a file in Workspace to create one.";
+      listEl.appendChild(empty);
+      return;
+    }
+    items.forEach((tx) => {
+      const row = document.createElement("div");
+      row.className = "tx-row";
+      const meta = document.createElement("div");
+      meta.className = "tx-meta";
+      const title = document.createElement("strong");
+      title.textContent = `${tx.description} (${tx.files_changed.length} file)`;
+      const sub = document.createElement("span");
+      sub.className = "tx-id";
+      sub.textContent = `${tx.tx_id} • ${tx.status}`;
+      meta.appendChild(title);
+      meta.appendChild(sub);
+      row.appendChild(meta);
+      if (tx.status === "applied") {
+        const rb = document.createElement("button");
+        rb.type = "button";
+        rb.className = "m3-btn m3-btn-outlined m3-btn-sm";
+        rb.textContent = "Rollback";
+        rb.onclick = async () => {
+          rb.disabled = true;
+          try {
+            await invoke("rollback_patch_transaction", { txId: tx.tx_id });
+            showToast(`Rolled back ${tx.tx_id}`);
+            await refreshPatchTx();
+          } catch (err) {
+            showToast(`Rollback failed: ${err}`, true);
+            rb.disabled = false;
+          }
+        };
+        row.appendChild(rb);
+      }
+      listEl.appendChild(row);
+    });
+  } catch (err) {
+    listEl.textContent = `Tx error: ${err}`;
+  }
+}
+
+document.getElementById("refresh-tx-btn")?.addEventListener("click", refreshPatchTx);
+document.getElementById("refresh-git-btn").addEventListener("click", () => {
+  refreshGitDiff();
+  refreshPatchTx();
+});
 
 document.getElementById("approve-commit-btn").addEventListener("click", async () => {
   if (!invoke) return;

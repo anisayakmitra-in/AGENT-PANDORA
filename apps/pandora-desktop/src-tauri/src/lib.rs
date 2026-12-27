@@ -4,6 +4,9 @@ use pandora_provider::{ChatMessage, HttpProvider, ProviderManifest, ProviderProt
 use pandora_runtime::cockpit::{CockpitController, CockpitLayout, CockpitSnapshot};
 use pandora_runtime::executors::WorkspaceRoot;
 use pandora_runtime::jepa_world_model::JepaWorldModel;
+use pandora_runtime::patch_tx::{
+    PatchOp, PatchTransaction, PatchTxEngine, PatchTxReceipt, PatchTxSummary,
+};
 use pandora_runtime::{AgentLoop, AgentRunRequest, ExecutionController};
 use pandora_types::{PrincipalId, Session, SessionId, TenantId, Timestamp, WorkspaceId};
 use serde::{Deserialize, Serialize};
@@ -249,22 +252,14 @@ fn persist_studio_state(state: &DesktopState) {
         .lock()
         .map(|g| g.clone())
         .unwrap_or_else(|_| "default".to_string());
-    let mut sessions = state
-        .sessions
-        .lock()
-        .map(|g| g.clone())
-        .unwrap_or_default();
+    let mut sessions = state.sessions.lock().map(|g| g.clone()).unwrap_or_default();
     sessions.insert(active_session.clone(), chat_history.clone());
     let feature_flags = state
         .feature_flags
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default();
-    let provider = state
-        .provider
-        .lock()
-        .map(|g| g.clone())
-        .unwrap_or_default();
+    let provider = state.provider.lock().map(|g| g.clone()).unwrap_or_default();
     let payload = PersistedStudioState {
         chat_history,
         sessions,
@@ -425,10 +420,7 @@ fn get_app_state(state: State<'_, Arc<DesktopState>>) -> Result<AppStateSnapshot
 }
 
 #[tauri::command]
-fn set_workspace_root(
-    path: String,
-    state: State<'_, Arc<DesktopState>>,
-) -> Result<String, String> {
+fn set_workspace_root(path: String, state: State<'_, Arc<DesktopState>>) -> Result<String, String> {
     let p = PathBuf::from(path.trim());
     let canonical = fs::canonicalize(&p).map_err(|e| format!("invalid workspace path: {e}"))?;
     if !canonical.is_dir() {
@@ -524,12 +516,55 @@ fn write_file_in(state: &DesktopState, rel_path: &str, content: &str) -> Result<
         .lock()
         .map_err(|_| "workspace lock poisoned")?
         .clone();
-    let target = resolve_contained_path(&root, rel_path)?;
-    if !target.is_file() {
-        return Err("target is not an existing file".to_string());
-    }
-    fs::write(&target, content.as_bytes()).map_err(|e| format!("failed to write file: {e}"))?;
-    Ok(format!("Saved {rel_path} ({} bytes)", content.len()))
+    let engine = PatchTxEngine::new(&root);
+    let tx = PatchTransaction {
+        tx_id: PatchTxEngine::next_tx_id("edit"),
+        description: format!("Save {rel_path}"),
+        ops: vec![PatchOp::Modify {
+            rel_path: rel_path.to_string(),
+            expected_pre_sha256: None,
+            content: content.to_string(),
+        }],
+    };
+    let receipt = engine.apply(&tx)?;
+    Ok(format!(
+        "Saved {rel_path} ({} bytes) [tx {}]",
+        content.len(),
+        receipt.tx_id
+    ))
+}
+
+fn list_tx_in(state: &DesktopState) -> Result<Vec<PatchTxSummary>, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    PatchTxEngine::new(&root).list()
+}
+
+fn rollback_tx_in(state: &DesktopState, tx_id: &str) -> Result<PatchTxReceipt, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    PatchTxEngine::new(&root).rollback(tx_id)
+}
+
+#[tauri::command]
+fn list_patch_transactions(
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<Vec<PatchTxSummary>, String> {
+    list_tx_in(&state)
+}
+
+#[tauri::command]
+fn rollback_patch_transaction(
+    tx_id: String,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<PatchTxReceipt, String> {
+    rollback_tx_in(&state, &tx_id)
 }
 
 #[tauri::command]
@@ -658,8 +693,7 @@ fn execute_agent_turn(state: &DesktopState, prompt: &str) -> Result<AppStateSnap
     let manifest = build_manifest(&setup)?;
     let provider = HttpProvider::new(manifest, setup.api_key)
         .map_err(|e| format!("provider init error: {e}"))?;
-    let ws_root =
-        WorkspaceRoot::new(ws).map_err(|e| format!("invalid workspace root: {e:?}"))?;
+    let ws_root = WorkspaceRoot::new(ws).map_err(|e| format!("invalid workspace root: {e:?}"))?;
     let controller = ExecutionController::new(ws_root);
     let mut history = Vec::new();
     for turn in prev_turns.iter().rev().take(12).rev() {
@@ -1056,6 +1090,11 @@ struct HttpWriteFilePayload {
 }
 
 #[derive(Deserialize)]
+struct HttpRollbackTxPayload {
+    tx_id: String,
+}
+
+#[derive(Deserialize)]
 struct HttpCommitPayload {
     message: String,
 }
@@ -1168,6 +1207,11 @@ pub fn handle_loopback_http_with_auth(
             }
         }
         ("GET", "/api/git/review") => json_res(git_review_in(state), 400),
+        ("GET", "/api/tx") => json_res(list_tx_in(state), 400),
+        ("POST", "/api/tx/rollback") => match serde_json::from_str::<HttpRollbackTxPayload>(body) {
+            Ok(p) => json_res(rollback_tx_in(state, &p.tx_id), 400),
+            Err(e) => json_err(400, format!("invalid rollback payload: {e}")),
+        },
         ("POST", "/api/git/commit") => match serde_json::from_str::<HttpCommitPayload>(body) {
             Ok(p) => json_res(
                 commit_changes_in(state, &p.message)
@@ -1304,6 +1348,8 @@ pub fn run() {
             run_factory_task,
             get_git_review,
             commit_reviewed_changes,
+            list_patch_transactions,
+            rollback_patch_transaction,
             purge_local_data,
         ])
         .run(tauri::generate_context!())
@@ -1452,8 +1498,12 @@ mod tests {
         let state = DesktopState::default();
         *state.workspace_root.lock().unwrap() = tmp.clone();
 
-        let (c_sess, b_sess) =
-            handle_loopback_http(&state, "POST", "/api/sessions", r#"{"session_id":"sprint-1"}"#);
+        let (c_sess, b_sess) = handle_loopback_http(
+            &state,
+            "POST",
+            "/api/sessions",
+            r#"{"session_id":"sprint-1"}"#,
+        );
         assert_eq!(c_sess, 200);
         assert!(b_sess.contains("sprint-1"));
 
@@ -1476,8 +1526,12 @@ mod tests {
         assert_eq!(c_wf, 200);
         assert_eq!(fs::read_to_string(&sample).unwrap(), "updated");
 
-        let (c_trav, _) =
-            handle_loopback_http(&state, "GET", "/api/workspace/file?relPath=../secret.txt", "");
+        let (c_trav, _) = handle_loopback_http(
+            &state,
+            "GET",
+            "/api/workspace/file?relPath=../secret.txt",
+            "",
+        );
         assert_eq!(c_trav, 400);
 
         let _ = fs::remove_dir_all(&tmp);

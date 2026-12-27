@@ -147,6 +147,7 @@ pub mod package_admission;
 pub mod package_distribution;
 pub mod package_store;
 pub mod parliament;
+pub mod patch_tx;
 pub mod path_integral_thermodynamics;
 pub mod permit_store;
 pub mod pexer_ipc;
