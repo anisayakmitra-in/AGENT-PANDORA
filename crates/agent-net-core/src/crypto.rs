@@ -12,12 +12,23 @@ pub trait Crypto {
     fn static_public(&self) -> [u8; PUBLIC_KEY_LEN];
     fn generate_ephemeral(&self) -> (Self::Ephemeral, [u8; PUBLIC_KEY_LEN]);
     fn dh_static(&self, peer: &[u8; PUBLIC_KEY_LEN]) -> Option<[u8; PUBLIC_KEY_LEN]>;
-    fn dh_ephemeral(&self, secret: &Self::Ephemeral, peer: &[u8; PUBLIC_KEY_LEN]) -> Option<[u8; PUBLIC_KEY_LEN]>;
+    fn dh_ephemeral(
+        &self,
+        secret: &Self::Ephemeral,
+        peer: &[u8; PUBLIC_KEY_LEN],
+    ) -> Option<[u8; PUBLIC_KEY_LEN]>;
     fn hash(&self, parts: &[&[u8]]) -> [u8; HASH_LEN];
     fn hmac(&self, key: &[u8; HASH_LEN], parts: &[&[u8]]) -> [u8; HASH_LEN];
     fn key(&self, bytes: &[u8; HASH_LEN]) -> Self::Key;
     fn seal(&self, key: &Self::Key, nonce: u64, ad: &[u8], buffer: &mut [u8]) -> [u8; TAG_LEN];
-    fn open(&self, key: &Self::Key, nonce: u64, ad: &[u8], buffer: &mut [u8], tag: &[u8; TAG_LEN]) -> bool;
+    fn open(
+        &self,
+        key: &Self::Key,
+        nonce: u64,
+        ad: &[u8],
+        buffer: &mut [u8],
+        tag: &[u8; TAG_LEN],
+    ) -> bool;
 }
 
 macro_rules! forward_crypto {

@@ -5,8 +5,8 @@ use crate::congestion::{Bbr, RECOVERY_TIMEOUTS, RateSample};
 use crate::parity::{self, MAX_UNKNOWNS};
 use crate::rtt::RttEstimator;
 use crate::stream::{
-    DEFAULT_STREAM, HEADED_LENGTH_BIT, PRIORITY_LEVELS, Priority, RecvStream, STREAM_HEADER_LEN, Scheduler, SendProgress, SendStream, StreamEvent,
-    StreamHeader, StreamProgress,
+    DEFAULT_STREAM, HEADED_LENGTH_BIT, PRIORITY_LEVELS, Priority, RecvStream, STREAM_HEADER_LEN,
+    Scheduler, SendProgress, SendStream, StreamEvent, StreamHeader, StreamProgress,
 };
 use crate::wire::{self, Frame};
 
@@ -146,7 +146,11 @@ impl Config {
     pub fn for_policy(recovery_policy: RecoveryPolicy) -> Self {
         Self {
             recovery_policy,
-            ack_every: if recovery_policy == RecoveryPolicy::Fast { 1 } else { 2 },
+            ack_every: if recovery_policy == RecoveryPolicy::Fast {
+                1
+            } else {
+                2
+            },
             ..Self::default()
         }
     }
@@ -376,14 +380,36 @@ impl Connection {
     }
 
     pub(crate) fn with_overhead(config: Config, now_us: u64, overhead: usize) -> Self {
-        assert!(config.send_limit() > overhead + wire::PACKET_HEADER_LEN + wire::PARITY_HEADER_LEN, "max_packet_size too small");
-        assert!(config.max_packet_size <= u16::MAX as usize, "max_packet_size too large");
-        assert!(config.send_window > 0 && config.recv_window > 0, "windows must be positive");
-        assert!(config.recv_window < 1 << (wire::PARITY_FIRST_BITS - 1), "recv_window exceeds the wire format");
-        assert!(config.reorder_threshold > 0, "reorder_threshold must be positive");
-        let max_segment = config.send_limit() - overhead - wire::PACKET_HEADER_LEN - wire::PARITY_HEADER_LEN;
-        let max_recv_segment = config.max_packet_size - overhead - wire::PACKET_HEADER_LEN - wire::PARITY_HEADER_LEN;
-        let rtt = RttEstimator::new(config.initial_rto_us, config.min_rto_us, config.max_rto_us, config.ack_delay_us);
+        assert!(
+            config.send_limit() > overhead + wire::PACKET_HEADER_LEN + wire::PARITY_HEADER_LEN,
+            "max_packet_size too small"
+        );
+        assert!(
+            config.max_packet_size <= u16::MAX as usize,
+            "max_packet_size too large"
+        );
+        assert!(
+            config.send_window > 0 && config.recv_window > 0,
+            "windows must be positive"
+        );
+        assert!(
+            config.recv_window < 1 << (wire::PARITY_FIRST_BITS - 1),
+            "recv_window exceeds the wire format"
+        );
+        assert!(
+            config.reorder_threshold > 0,
+            "reorder_threshold must be positive"
+        );
+        let max_segment =
+            config.send_limit() - overhead - wire::PACKET_HEADER_LEN - wire::PARITY_HEADER_LEN;
+        let max_recv_segment =
+            config.max_packet_size - overhead - wire::PACKET_HEADER_LEN - wire::PARITY_HEADER_LEN;
+        let rtt = RttEstimator::new(
+            config.initial_rto_us,
+            config.min_rto_us,
+            config.max_rto_us,
+            config.ack_delay_us,
+        );
         let packet_size = config.send_limit() as u64;
         let max_cwnd = config.send_window as u64 * packet_size;
         let fast = config.recovery_policy == RecoveryPolicy::Fast;
@@ -526,38 +552,123 @@ impl Connection {
     }
 
     pub fn check_invariants(&self) {
-        let flying = self.segments.iter().filter(|segment| segment.in_flight).count() as u32;
+        let flying = self
+            .segments
+            .iter()
+            .filter(|segment| segment.in_flight)
+            .count() as u32;
         assert_eq!(self.in_flight, flying, "in_flight counter");
         let buffered: usize = self.segments.iter().map(|segment| segment.data.len()).sum();
-        let pending: usize = self.send_streams.values().map(|stream| stream.pending.len()).sum();
-        assert_eq!(self.send_buffered, buffered + pending, "send buffer accounting");
+        let pending: usize = self
+            .send_streams
+            .values()
+            .map(|stream| stream.pending.len())
+            .sum();
+        assert_eq!(
+            self.send_buffered,
+            buffered + pending,
+            "send buffer accounting"
+        );
         for (&id, stream) in &self.send_streams {
-            let unacked: usize = self.segments.iter().filter(|segment| segment.stream == id).map(|segment| segment.data.len()).sum();
+            let unacked: usize = self
+                .segments
+                .iter()
+                .filter(|segment| segment.stream == id)
+                .map(|segment| segment.data.len())
+                .sum();
             assert_eq!(stream.unacked, unacked, "stream {id} send accounting");
-            let outstanding: usize = self.segments.iter().filter(|segment| segment.stream == id && !segment.acked).map(|segment| segment.data.len()).sum();
-            assert_eq!(stream.outstanding, outstanding, "stream {id} unacknowledged accounting");
+            let outstanding: usize = self
+                .segments
+                .iter()
+                .filter(|segment| segment.stream == id && !segment.acked)
+                .map(|segment| segment.data.len())
+                .sum();
+            assert_eq!(
+                stream.outstanding, outstanding,
+                "stream {id} unacknowledged accounting"
+            );
         }
-        assert_eq!(self.segments.len() as u64, self.snd_sent - self.snd_una, "segment queue length");
+        assert_eq!(
+            self.segments.len() as u64,
+            self.snd_sent - self.snd_una,
+            "segment queue length"
+        );
         assert!(self.snd_una <= self.snd_sent, "send sequence order");
-        assert_eq!(self.reorder_bytes, self.reorder.values().map(|entry| entry.body.len()).sum::<usize>(), "reorder accounting");
-        let ready: usize = self.recv_streams.values().flat_map(|stream| stream.ready.iter()).map(Vec::len).sum();
-        let offsets: usize = self.recv_streams.values().map(|stream| stream.ready_offset).sum();
+        assert_eq!(
+            self.reorder_bytes,
+            self.reorder
+                .values()
+                .map(|entry| entry.body.len())
+                .sum::<usize>(),
+            "reorder accounting"
+        );
+        let ready: usize = self
+            .recv_streams
+            .values()
+            .flat_map(|stream| stream.ready.iter())
+            .map(Vec::len)
+            .sum();
+        let offsets: usize = self
+            .recv_streams
+            .values()
+            .map(|stream| stream.ready_offset)
+            .sum();
         assert_eq!(self.ready_bytes, ready - offsets, "ready accounting");
-        assert_eq!(self.unread_segments, self.recv_streams.values().map(|stream| stream.ready.len()).sum::<usize>(), "unread accounting");
-        assert_eq!(self.history_bytes, self.history.iter().map(|entry| entry.body.len()).sum::<usize>(), "history accounting");
-        assert!(self.send_streams.len() <= self.config.max_streams as usize, "send stream bound");
-        assert!(self.recv_streams.len() <= self.config.max_streams as usize, "receive stream bound");
-        assert!(self.recv_streams.values().all(|stream| stream.waiting.len() <= self.config.recv_window as usize), "out of order stream bound");
+        assert_eq!(
+            self.unread_segments,
+            self.recv_streams
+                .values()
+                .map(|stream| stream.ready.len())
+                .sum::<usize>(),
+            "unread accounting"
+        );
+        assert_eq!(
+            self.history_bytes,
+            self.history
+                .iter()
+                .map(|entry| entry.body.len())
+                .sum::<usize>(),
+            "history accounting"
+        );
+        assert!(
+            self.send_streams.len() <= self.config.max_streams as usize,
+            "send stream bound"
+        );
+        assert!(
+            self.recv_streams.len() <= self.config.max_streams as usize,
+            "receive stream bound"
+        );
+        assert!(
+            self.recv_streams
+                .values()
+                .all(|stream| stream.waiting.len() <= self.config.recv_window as usize),
+            "out of order stream bound"
+        );
         assert!(self.history.len() <= MAX_HISTORY_SEGMENTS, "history bound");
-        assert!(self.pending_parity.len() <= MAX_PENDING_PARITY, "pending parity bound");
-        assert!(self.reorder.keys().all(|&sn| sn > self.rcv_next), "reorder holds delivered data");
+        assert!(
+            self.pending_parity.len() <= MAX_PENDING_PARITY,
+            "pending parity bound"
+        );
+        assert!(
+            self.reorder.keys().all(|&sn| sn > self.rcv_next),
+            "reorder holds delivered data"
+        );
         let bytes: u64 = self.sent.iter().map(|packet| packet.bytes as u64).sum();
         assert_eq!(self.bytes_in_flight, bytes, "bytes in flight");
         assert!(
-            self.sent.iter().zip(self.sent.iter().skip(1)).all(|(a, b)| a.number < b.number && a.sent_at <= b.sent_at),
+            self.sent
+                .iter()
+                .zip(self.sent.iter().skip(1))
+                .all(|(a, b)| a.number < b.number && a.sent_at <= b.sent_at),
             "sent order"
         );
-        assert!(self.lost.iter().zip(self.lost.iter().skip(1)).all(|(a, b)| a.packet.number < b.packet.number), "lost packet order");
+        assert!(
+            self.lost
+                .iter()
+                .zip(self.lost.iter().skip(1))
+                .all(|(a, b)| a.packet.number < b.packet.number),
+            "lost packet order"
+        );
     }
 
     pub fn has_unacked_data(&self) -> bool {
@@ -565,7 +676,9 @@ impl Connection {
     }
 
     fn take_buffer(&mut self) -> Vec<u8> {
-        self.spare_buffers.pop().unwrap_or_else(|| Vec::with_capacity(self.max_segment))
+        self.spare_buffers
+            .pop()
+            .unwrap_or_else(|| Vec::with_capacity(self.max_segment))
     }
 
     fn recycle_buffer(&mut self, mut buffer: Vec<u8>) {
@@ -580,33 +693,47 @@ impl Connection {
     }
 
     pub fn open_stream(&mut self, priority: Priority) -> Option<u32> {
-        if self.send_streams.len() >= self.config.max_streams as usize || self.max_segment <= STREAM_HEADER_LEN {
+        if self.send_streams.len() >= self.config.max_streams as usize
+            || self.max_segment <= STREAM_HEADER_LEN
+        {
             return None;
         }
         let id = self.next_stream_id;
         self.next_stream_id = id.checked_add(1)?;
-        self.send_streams.insert(id, SendStream::new(priority, Self::initial_window(&self.config) as u64));
+        self.send_streams.insert(
+            id,
+            SendStream::new(priority, Self::initial_window(&self.config) as u64),
+        );
         Some(id)
     }
 
     pub fn set_priority(&mut self, stream: u32, priority: Priority) -> bool {
-        self.send_streams.get_mut(&stream).map(|state| state.priority = priority).is_some()
+        self.send_streams
+            .get_mut(&stream)
+            .map(|state| state.priority = priority)
+            .is_some()
     }
 
     fn stream_send_buffer(&self) -> usize {
         let cap = self.config.send_buffer_bytes;
-        (self.congestion.cwnd() as usize).saturating_mul(SEND_BUFFER_CWNDS).clamp(cap.min(SEND_BUFFER_FLOOR), cap)
+        (self.congestion.cwnd() as usize)
+            .saturating_mul(SEND_BUFFER_CWNDS)
+            .clamp(cap.min(SEND_BUFFER_FLOOR), cap)
     }
 
     fn shared_buffer_used(&self, priority: Priority, per_stream: usize) -> usize {
         if priority.is_lowest() {
             return self.send_buffered;
         }
-        let lower: usize = self.send_streams.values()
+        let lower: usize = self
+            .send_streams
+            .values()
             .filter(|state| state.priority.is_lower_than(priority))
             .map(|state| state.pending.len() + state.unacked)
             .sum();
-        let lower_limit = per_stream.saturating_mul(MAX_SEND_BUFFERS).saturating_sub(per_stream / PRIORITY_BUFFER_RESERVE_DIVISOR);
+        let lower_limit = per_stream
+            .saturating_mul(MAX_SEND_BUFFERS)
+            .saturating_sub(per_stream / PRIORITY_BUFFER_RESERVE_DIVISOR);
         self.send_buffered.saturating_sub(lower) + lower.min(lower_limit)
     }
 
@@ -621,12 +748,27 @@ impl Connection {
             self.progress_at = now_us;
         }
         let per_stream = self.stream_send_buffer();
-        let Some(priority) = self.send_streams.get(&stream).filter(|state| !state.finishing).map(|state| state.priority) else { return 0 };
-        let total_room = per_stream.saturating_mul(MAX_SEND_BUFFERS).saturating_sub(self.shared_buffer_used(priority, per_stream));
+        let Some(priority) = self
+            .send_streams
+            .get(&stream)
+            .filter(|state| !state.finishing)
+            .map(|state| state.priority)
+        else {
+            return 0;
+        };
+        let total_room = per_stream
+            .saturating_mul(MAX_SEND_BUFFERS)
+            .saturating_sub(self.shared_buffer_used(priority, per_stream));
         let max_segment = self.max_segment;
-        let Some(state) = self.send_streams.get_mut(&stream) else { return 0 };
+        let Some(state) = self.send_streams.get_mut(&stream) else {
+            return 0;
+        };
         let own = state.pending.len() + state.unacked;
-        let total_room = if own == 0 { total_room.max(max_segment) } else { total_room };
+        let total_room = if own == 0 {
+            total_room.max(max_segment)
+        } else {
+            total_room
+        };
         let room = per_stream.saturating_sub(own).min(total_room);
         let accepted = data.len().min(room);
         if !state.waiting() && accepted > 0 {
@@ -638,13 +780,23 @@ impl Connection {
     }
 
     pub fn stream_buffered(&self, stream: u32) -> usize {
-        self.send_streams.get(&stream).map_or(0, |state| state.pending.len() + state.unacked)
+        self.send_streams
+            .get(&stream)
+            .map_or(0, |state| state.pending.len() + state.unacked)
     }
 
     pub fn stream_progress(&self, now_us: u64, stream: u32) -> Option<StreamProgress> {
         let state = self.send_streams.get(&stream)?;
         let buffered = state.pending.len() + state.unacked;
-        Some(StreamProgress { acked_bytes: state.acked, buffered, stalled_us: if state.waiting() { now_us.saturating_sub(state.progress_at) } else { 0 } })
+        Some(StreamProgress {
+            acked_bytes: state.acked,
+            buffered,
+            stalled_us: if state.waiting() {
+                now_us.saturating_sub(state.progress_at)
+            } else {
+                0
+            },
+        })
     }
 
     fn bytes_waiting(&self) -> bool {
@@ -656,7 +808,11 @@ impl Connection {
         for state in self.send_streams.values() {
             queued[state.priority.value() as usize] += state.pending.len() + state.unacked;
         }
-        let stalled_us = if self.bytes_waiting() { now_us.saturating_sub(self.progress_at) } else { 0 };
+        let stalled_us = if self.bytes_waiting() {
+            now_us.saturating_sub(self.progress_at)
+        } else {
+            0
+        };
         SendProgress { queued, stalled_us }
     }
 
@@ -664,7 +820,10 @@ impl Connection {
         if stream == DEFAULT_STREAM {
             return None;
         }
-        let state = self.send_streams.get_mut(&stream).filter(|state| !state.fin_sent)?;
+        let state = self
+            .send_streams
+            .get_mut(&stream)
+            .filter(|state| !state.fin_sent)?;
         let dropped = state.pending.len();
         state.pending.clear();
         state.finishing = true;
@@ -676,7 +835,10 @@ impl Connection {
         if stream == DEFAULT_STREAM {
             return false;
         }
-        self.send_streams.get_mut(&stream).map(|state| state.finishing = true).is_some()
+        self.send_streams
+            .get_mut(&stream)
+            .map(|state| state.finishing = true)
+            .is_some()
     }
 
     pub fn has_unread(&self) -> bool {
@@ -699,11 +861,21 @@ impl Connection {
 
     pub fn recv_stream(&mut self, now_us: u64, stream: u32, out: &mut [u8]) -> usize {
         let window_before = self.advertised_window();
-        let Self { recv_streams, spare_buffers, ready_bytes, unread_segments, .. } = self;
-        let Some(state) = recv_streams.get_mut(&stream) else { return 0 };
+        let Self {
+            recv_streams,
+            spare_buffers,
+            ready_bytes,
+            unread_segments,
+            ..
+        } = self;
+        let Some(state) = recv_streams.get_mut(&stream) else {
+            return 0;
+        };
         let mut written = 0;
         while written < out.len() {
-            let Some(front) = state.ready.front() else { break };
+            let Some(front) = state.ready.front() else {
+                break;
+            };
             let available = &front[state.ready_offset..];
             let take = available.len().min(out.len() - written);
             out[written..written + take].copy_from_slice(&available[..take]);
@@ -725,7 +897,9 @@ impl Connection {
         if stream == DEFAULT_STREAM {
             let half = self.config.recv_window / 2;
             let window_after = self.advertised_window();
-            if (window_before == 0 && window_after > 0) || (window_before < half && window_after >= half) {
+            if (window_before == 0 && window_after > 0)
+                || (window_before < half && window_after >= half)
+            {
                 self.request_ack(now_us);
             }
         } else {
@@ -737,8 +911,12 @@ impl Connection {
 
     fn grant_credit(&mut self, now_us: u64, stream: u32) {
         let window = self.config.recv_window as u64;
-        let Some(state) = self.recv_streams.get_mut(&stream) else { return };
-        if state.fin_seq.is_none() && state.consumed + window >= state.granted_end + (window / GRANT_FRACTION).max(1) {
+        let Some(state) = self.recv_streams.get_mut(&stream) else {
+            return;
+        };
+        if state.fin_seq.is_none()
+            && state.consumed + window >= state.granted_end + (window / GRANT_FRACTION).max(1)
+        {
             state.granted_end = state.consumed + window;
             state.grant_repeats = GRANT_REPEATS;
             self.request_ack(now_us);
@@ -746,14 +924,22 @@ impl Connection {
     }
 
     fn close_if_drained(&mut self, stream: u32) {
-        if stream != DEFAULT_STREAM && self.recv_streams.get(&stream).is_some_and(RecvStream::is_drained) {
+        if stream != DEFAULT_STREAM
+            && self
+                .recv_streams
+                .get(&stream)
+                .is_some_and(RecvStream::is_drained)
+        {
             self.recv_streams.remove(&stream);
             self.push_event(StreamEvent::Finished(stream));
         }
     }
 
     fn retire_received(&mut self, entry: Received) {
-        if self.parity_seen_at.is_none_or(|at| at + PARITY_HISTORY_US < self.last_heard) {
+        if self
+            .parity_seen_at
+            .is_none_or(|at| at + PARITY_HISTORY_US < self.last_heard)
+        {
             while let Some(old) = self.history.pop_front() {
                 self.history_bytes -= old.body.len();
                 self.recycle_buffer(old.body);
@@ -790,7 +976,10 @@ impl Connection {
         let mut hole_count = 0;
         let mut index = 0;
         while index < self.pending_parity.len() {
-            let (first, end) = (self.pending_parity[index].first, self.pending_parity[index].end());
+            let (first, end) = (
+                self.pending_parity[index].first,
+                self.pending_parity[index].end(),
+            );
             let mut useful = first >= self.rcv_next || self.received_segment(first).is_some();
             let mut missing = false;
             for sn in first.max(self.rcv_next)..end {
@@ -863,7 +1052,10 @@ impl Connection {
             let headed = length & HEADED_LENGTH_BIT != 0;
             let length = (length & !HEADED_LENGTH_BIT) as usize;
             let sn = holes[column];
-            let sized = length > 0 && length <= restored.len() && length <= self.max_recv_segment && (!headed || length >= STREAM_HEADER_LEN);
+            let sized = length > 0
+                && length <= restored.len()
+                && length <= self.max_recv_segment
+                && (!headed || length >= STREAM_HEADER_LEN);
             if complete && sized && self.accept_segment(sn, &restored[..length], headed) {
                 self.stats.recovered_segments += 1;
             }
@@ -895,9 +1087,22 @@ impl Connection {
         Some((data, length))
     }
 
-    fn on_parity(&mut self, now_us: u64, first: u64, count: u8, symbol: u8, length: u16, payload: &[u8]) {
+    fn on_parity(
+        &mut self,
+        now_us: u64,
+        first: u64,
+        count: u8,
+        symbol: u8,
+        length: u16,
+        payload: &[u8],
+    ) {
         self.parity_seen_at = Some(now_us);
-        if first + count as u64 <= self.rcv_next || self.pending_parity.iter().any(|parity| parity.first == first && parity.symbol == symbol) {
+        if first + count as u64 <= self.rcv_next
+            || self
+                .pending_parity
+                .iter()
+                .any(|parity| parity.first == first && parity.symbol == symbol)
+        {
             return;
         }
         if self.pending_parity.len() == MAX_PENDING_PARITY
@@ -907,7 +1112,13 @@ impl Connection {
         }
         let mut data = self.take_buffer();
         data.extend_from_slice(payload);
-        self.pending_parity.push_back(PendingParity { first, count, symbol, length, data });
+        self.pending_parity.push_back(PendingParity {
+            first,
+            count,
+            symbol,
+            length,
+            data,
+        });
         self.parity_dirty = true;
     }
 
@@ -920,7 +1131,10 @@ impl Connection {
     }
 
     fn advertised_window(&self) -> u32 {
-        let unread = self.recv_streams.get(&DEFAULT_STREAM).map_or(0, |stream| stream.ready.len());
+        let unread = self
+            .recv_streams
+            .get(&DEFAULT_STREAM)
+            .map_or(0, |stream| stream.ready.len());
         self.config.recv_window.saturating_sub(unread as u32)
     }
 
@@ -930,7 +1144,11 @@ impl Connection {
     }
 
     fn schedule_ack(&mut self, deadline: u64) {
-        self.ack_deadline = if self.ack_pending { self.ack_deadline.min(deadline) } else { deadline };
+        self.ack_deadline = if self.ack_pending {
+            self.ack_deadline.min(deadline)
+        } else {
+            deadline
+        };
         self.ack_pending = true;
     }
 
@@ -938,7 +1156,12 @@ impl Connection {
         self.on_packet_numbered(now_us, None, packet)
     }
 
-    pub(crate) fn on_packet_numbered(&mut self, now_us: u64, number: Option<u64>, packet: &[u8]) -> Result<(), PacketError> {
+    pub(crate) fn on_packet_numbered(
+        &mut self,
+        now_us: u64,
+        number: Option<u64>,
+        packet: &[u8],
+    ) -> Result<(), PacketError> {
         if self.dead {
             return Err(PacketError::Dead);
         }
@@ -960,7 +1183,8 @@ impl Connection {
     }
 
     pub(crate) fn expected_packet_number(&self) -> u64 {
-        self.largest_received.map_or(self.config.initial_packet_number, |value| value + 1)
+        self.largest_received
+            .map_or(self.config.initial_packet_number, |value| value + 1)
     }
 
     pub(crate) fn last_packet_number(&self) -> u64 {
@@ -1003,7 +1227,12 @@ impl Connection {
     pub(crate) fn on_path_change(&mut self, now_us: u64) {
         self.requeue_in_flight();
         self.lost.clear();
-        self.rtt = RttEstimator::new(self.config.initial_rto_us, self.config.min_rto_us, self.config.max_rto_us, self.config.ack_delay_us);
+        self.rtt = RttEstimator::new(
+            self.config.initial_rto_us,
+            self.config.min_rto_us,
+            self.config.max_rto_us,
+            self.config.ack_delay_us,
+        );
         self.congestion.restart();
         self.packet_threshold = self.config.reorder_threshold;
         self.reorder_delay_us = 0;
@@ -1039,7 +1268,9 @@ impl Connection {
         while let Some(packet) = self.sent.pop_front() {
             self.bytes_in_flight -= packet.bytes as u64;
             for &sn in &packet.segments[..packet.segment_count as usize] {
-                let Some(segment) = self.segment_mut(sn) else { continue };
+                let Some(segment) = self.segment_mut(sn) else {
+                    continue;
+                };
                 if segment.acked {
                     continue;
                 }
@@ -1066,7 +1297,12 @@ impl Connection {
         self.largest_acked_sent_at = now_us;
     }
 
-    fn process_packet(&mut self, now_us: u64, known_number: Option<u64>, packet: &[u8]) -> Result<(), PacketError> {
+    fn process_packet(
+        &mut self,
+        now_us: u64,
+        known_number: Option<u64>,
+        packet: &[u8],
+    ) -> Result<(), PacketError> {
         let (truncated, eager_ack) = wire::parse_header(packet).ok_or(PacketError::Malformed)?;
 
         let mut pos = wire::PACKET_HEADER_LEN;
@@ -1076,14 +1312,22 @@ impl Connection {
         while pos < packet.len() {
             match wire::parse_frame(packet, &mut pos).ok_or(PacketError::Malformed)? {
                 Frame::Ack(ack) => self.validate_ack(&ack)?,
-                Frame::Data { payload, .. } | Frame::Parity { payload, .. } if payload.len() > self.max_recv_segment => {
+                Frame::Data { payload, .. } | Frame::Parity { payload, .. }
+                    if payload.len() > self.max_recv_segment =>
+                {
                     return Err(PacketError::Malformed);
                 }
                 _ => {}
             }
         }
 
-        let number = known_number.unwrap_or_else(|| wire::expand(truncated, self.expected_packet_number(), wire::PACKET_NUMBER_BITS));
+        let number = known_number.unwrap_or_else(|| {
+            wire::expand(
+                truncated,
+                self.expected_packet_number(),
+                wire::PACKET_NUMBER_BITS,
+            )
+        });
         self.stats.packets_received += 1;
         self.stats.wire_bytes_received += (packet.len() + self.overhead) as u64;
         self.last_heard = now_us;
@@ -1102,10 +1346,18 @@ impl Connection {
         let mut pos = wire::PACKET_HEADER_LEN;
         while pos < packet.len() {
             match wire::parse_frame(packet, &mut pos).ok_or(PacketError::Malformed)? {
-                Frame::Data { sn, payload, headed } => {
+                Frame::Data {
+                    sn,
+                    payload,
+                    headed,
+                } => {
                     ack_eliciting = true;
                     carries_data = true;
-                    accepted &= self.accept_segment(wire::expand(sn, self.rcv_next, wire::SEQUENCE_BITS), payload, headed);
+                    accepted &= self.accept_segment(
+                        wire::expand(sn, self.rcv_next, wire::SEQUENCE_BITS),
+                        payload,
+                        headed,
+                    );
                 }
                 Frame::Ack(ack) => self.apply_ack(now_us, &ack),
                 Frame::Ping => {
@@ -1118,13 +1370,30 @@ impl Connection {
                 }
                 Frame::Credit { stream, end } => {
                     if let Some(state) = self.send_streams.get_mut(&stream) {
-                        state.credit_end = state.credit_end.max(wire::expand(end, state.credit_end, wire::SEQUENCE_BITS));
+                        state.credit_end = state.credit_end.max(wire::expand(
+                            end,
+                            state.credit_end,
+                            wire::SEQUENCE_BITS,
+                        ));
                     }
                 }
-                Frame::Parity { first, count, index, length, payload } => {
+                Frame::Parity {
+                    first,
+                    count,
+                    index,
+                    length,
+                    payload,
+                } => {
                     ack_eliciting = true;
                     carries_data = true;
-                    self.on_parity(now_us, wire::expand(first, self.rcv_next, wire::PARITY_FIRST_BITS), count, index, length, payload);
+                    self.on_parity(
+                        now_us,
+                        wire::expand(first, self.rcv_next, wire::PARITY_FIRST_BITS),
+                        count,
+                        index,
+                        length,
+                        payload,
+                    );
                 }
             }
         }
@@ -1140,17 +1409,25 @@ impl Connection {
         }
 
         urgent |= self.rcv_next > rcv_next_before + 1;
-        let in_order = self.largest_received.is_none_or(|value| number == value + 1);
+        let in_order = self
+            .largest_received
+            .is_none_or(|value| number == value + 1);
         let arrived_late = self.largest_received.is_some_and(|value| number < value);
         if arrived_late {
-            let first_after = self.recent_arrivals.iter().filter(|&&(n, at)| n > number && at > 0).map(|&(_, at)| at).min();
+            let first_after = self
+                .recent_arrivals
+                .iter()
+                .filter(|&&(n, at)| n > number && at > 0)
+                .map(|&(_, at)| at)
+                .min();
             let lateness = first_after.map_or(0, |at| now_us.saturating_sub(at));
             self.late_arrival_us = (self.late_arrival_us * 7 + lateness) / 8;
         }
         self.recent_arrivals[self.recent_cursor] = (number, now_us);
         self.recent_cursor = (self.recent_cursor + 1) % RECENT_ARRIVALS;
         let sample = if arrived_late { 1_000_000 } else { 0 };
-        self.late_arrival_ppm = self.late_arrival_ppm - self.late_arrival_ppm / LOSS_SMOOTHING + sample / LOSS_SMOOTHING;
+        self.late_arrival_ppm = self.late_arrival_ppm - self.late_arrival_ppm / LOSS_SMOOTHING
+            + sample / LOSS_SMOOTHING;
         if arrived_late && self.late_packet_count < MAX_LATE_PACKETS {
             self.late_packets[self.late_packet_count] = number;
             self.late_packet_count += 1;
@@ -1162,11 +1439,20 @@ impl Connection {
         }
         if ack_eliciting {
             let gap = now_us.saturating_sub(self.last_arrival_at);
-            self.arrival_gap_us = if self.last_arrival_at == 0 || self.arrival_gap_us == u64::MAX { gap } else { (self.arrival_gap_us * 7 + gap) / 8 };
+            self.arrival_gap_us = if self.last_arrival_at == 0 || self.arrival_gap_us == u64::MAX {
+                gap
+            } else {
+                (self.arrival_gap_us * 7 + gap) / 8
+            };
             self.last_arrival_at = now_us;
             self.unacked_packets += 1;
-            let jittery = self.late_arrival_ppm >= JITTERY_LATE_PPM && self.late_arrival_us >= JITTERY_LATE_US;
-            let every = if self.arrival_gap_us < FAST_ARRIVAL_GAP_US || jittery || eager_ack { 1 } else { self.config.ack_every };
+            let jittery = self.late_arrival_ppm >= JITTERY_LATE_PPM
+                && self.late_arrival_us >= JITTERY_LATE_US;
+            let every = if self.arrival_gap_us < FAST_ARRIVAL_GAP_US || jittery || eager_ack {
+                1
+            } else {
+                self.config.ack_every
+            };
             if urgent || self.unacked_packets >= every {
                 self.request_ack(now_us);
             } else if !in_order {
@@ -1211,8 +1497,14 @@ impl Connection {
         if target == self.send_packet_size {
             return true;
         }
-        let new_max_segment = target - self.overhead - wire::PACKET_HEADER_LEN - wire::PARITY_HEADER_LEN;
-        if target < self.send_packet_size && self.segments.iter().any(|segment| segment.data.len() > new_max_segment) {
+        let new_max_segment =
+            target - self.overhead - wire::PACKET_HEADER_LEN - wire::PARITY_HEADER_LEN;
+        if target < self.send_packet_size
+            && self
+                .segments
+                .iter()
+                .any(|segment| segment.data.len() > new_max_segment)
+        {
             return false;
         }
         if target < self.send_packet_size && self.parity_pending > 0 {
@@ -1221,7 +1513,8 @@ impl Connection {
         }
         self.send_packet_size = target;
         self.max_segment = new_max_segment;
-        self.congestion.set_max_cwnd(self.send_window_now() as u64 * target as u64);
+        self.congestion
+            .set_max_cwnd(self.send_window_now() as u64 * target as u64);
         if self.config.bandwidth_share == BandwidthShare::Fair {
             self.congestion.set_fair_share(target as u64);
         }
@@ -1232,11 +1525,20 @@ impl Connection {
         if !self.peer_window_known || ack.window > self.peer_window_max {
             self.peer_window_known = true;
             self.peer_window_max = self.peer_window_max.max(ack.window);
-            self.congestion.set_max_cwnd(self.send_window_now() as u64 * self.send_packet_size as u64);
+            self.congestion
+                .set_max_cwnd(self.send_window_now() as u64 * self.send_packet_size as u64);
         }
-        let largest = wire::expand(ack.largest, self.next_packet.saturating_sub(1), wire::ACK_NUMBER_BITS);
+        let largest = wire::expand(
+            ack.largest,
+            self.next_packet.saturating_sub(1),
+            wire::ACK_NUMBER_BITS,
+        );
         let late_sample = (self.rtt.srtt_us() > 0)
-            .then(|| self.lost.binary_search_by_key(&largest, |lost| lost.packet.number).ok())
+            .then(|| {
+                self.lost
+                    .binary_search_by_key(&largest, |lost| lost.packet.number)
+                    .ok()
+            })
             .flatten()
             .map(|index| self.lost[index].packet.sent_at)
             .filter(|_| self.largest_acked.is_none_or(|value| largest > value));
@@ -1274,11 +1576,13 @@ impl Connection {
                 send_span_us: send_elapsed,
                 train: packet.train,
             };
-            self.congestion.on_ack(now_us, &sample, self.delivered, self.bytes_in_flight);
+            self.congestion
+                .on_ack(now_us, &sample, self.delivered, self.bytes_in_flight);
             self.adjust_jitter_parity();
         } else if let Some(sent_at) = late_sample {
             let elapsed = now_us.saturating_sub(sent_at);
-            self.rtt.observe(elapsed.saturating_sub(ack.delay_us.min(elapsed / 2)));
+            self.rtt
+                .observe(elapsed.saturating_sub(ack.delay_us.min(elapsed / 2)));
         }
         if self.largest_acked.is_none_or(|value| largest > value) {
             self.largest_acked = Some(largest);
@@ -1308,9 +1612,17 @@ impl Connection {
             if now_us.saturating_sub(packet.sent_at) < self.rtt.loss_delay_us() {
                 break;
             }
-            let repaired = packet.app_idle && packet.segment_count > 0 && packet.segments[..packet.segment_count as usize].iter().all(|&sn| {
-                sn < self.snd_una || self.segments.get((sn - self.snd_una) as usize).is_some_and(|segment| segment.acked)
-            });
+            let repaired = packet.app_idle
+                && packet.segment_count > 0
+                && packet.segments[..packet.segment_count as usize]
+                    .iter()
+                    .all(|&sn| {
+                        sn < self.snd_una
+                            || self
+                                .segments
+                                .get((sn - self.snd_una) as usize)
+                                .is_some_and(|segment| segment.acked)
+                    });
             if repaired {
                 self.sent.remove(index);
                 self.declare_lost(now_us, &packet);
@@ -1329,12 +1641,19 @@ impl Connection {
             self.delivered += packet.bytes as u64;
             self.delivered_at = now_us;
             self.observe_outcome(&packet, false);
-            let late = self.is_slow(now_us, &packet) && self.largest_acked.is_some_and(|largest| packet.number + LATE_PACKET_DISTANCE <= largest);
+            let late = self.is_slow(now_us, &packet)
+                && self
+                    .largest_acked
+                    .is_some_and(|largest| packet.number + LATE_PACKET_DISTANCE <= largest);
             self.observe_lateness(late);
-            let reordered = self.largest_acked.is_some_and(|largest| packet.number < largest);
-            let delayed = now_us.saturating_sub(packet.sent_at) > self.congestion.min_rtt_us() + self.rtt.srtt_us() / 16;
+            let reordered = self
+                .largest_acked
+                .is_some_and(|largest| packet.number < largest);
+            let delayed = now_us.saturating_sub(packet.sent_at)
+                > self.congestion.min_rtt_us() + self.rtt.srtt_us() / 16;
             let sample = if reordered && delayed { 1_000_000 } else { 0 };
-            self.jitter_late_ppm = self.jitter_late_ppm - self.jitter_late_ppm / LOSS_SMOOTHING + sample / LOSS_SMOOTHING;
+            self.jitter_late_ppm = self.jitter_late_ppm - self.jitter_late_ppm / LOSS_SMOOTHING
+                + sample / LOSS_SMOOTHING;
             if newest.is_none_or(|value: SentPacket| packet.number > value.number) {
                 *newest = Some(packet);
             }
@@ -1356,7 +1675,9 @@ impl Connection {
             self.delivered += lost.packet.bytes as u64;
             self.delivered_at = now_us;
             self.consecutive_timeouts = 0;
-            self.loss_ppm = self.loss_ppm.saturating_sub(1_000_000 / self.loss_samples.max(1));
+            self.loss_ppm = self
+                .loss_ppm
+                .saturating_sub(1_000_000 / self.loss_samples.max(1));
             self.observe_lateness(self.is_slow(now_us, &lost.packet));
             if lost.packet.below_capacity && lost.packet.calm_trusted {
                 self.congestion.undo_calm_loss();
@@ -1365,7 +1686,10 @@ impl Connection {
                 self.congestion.undo_phase_loss(lost.packet.cycle, calm);
             }
             let late = now_us.saturating_sub(lost.declared_at);
-            self.reorder_delay_us = self.reorder_delay_us.max(late + late / 4).min(self.rtt.srtt_us());
+            self.reorder_delay_us = self
+                .reorder_delay_us
+                .max(late + late / 4)
+                .min(self.rtt.srtt_us());
             let limit = (self.send_window_now() as u64 / 2).max(self.config.reorder_threshold);
             self.packet_threshold = self.packet_threshold.max(lost.distance + 1).min(limit);
             self.reorder_decay_at = now_us + REORDER_DECAY_RTTS * self.rtt.srtt_us();
@@ -1386,10 +1710,13 @@ impl Connection {
     fn observe_outcome(&mut self, packet: &SentPacket, lost: bool) {
         let sample = if lost { 1_000_000 } else { 0 };
         self.loss_samples = (self.loss_samples + 1).min(LOSS_SMOOTHING);
-        self.loss_ppm = (self.loss_ppm as u64 * (self.loss_samples - 1) as u64 / self.loss_samples as u64) as u32 + sample / self.loss_samples;
+        self.loss_ppm = (self.loss_ppm as u64 * (self.loss_samples - 1) as u64
+            / self.loss_samples as u64) as u32
+            + sample / self.loss_samples;
         self.lost_run_ppm -= self.lost_run_ppm / LOST_RUN_DECAY_PACKETS;
         if packet.below_capacity {
-            self.congestion.on_calm_outcome(lost, packet.calm_trusted, packet.calm_foreign);
+            self.congestion
+                .on_calm_outcome(lost, packet.calm_trusted, packet.calm_foreign);
         }
         if let Some(calm) = packet.compared_phase() {
             self.congestion.on_phase_outcome(packet.cycle, calm, lost);
@@ -1433,7 +1760,9 @@ impl Connection {
     }
 
     fn mark_segment_acked(&mut self, sn: u64) {
-        let Some(segment) = self.segment_mut(sn) else { return };
+        let Some(segment) = self.segment_mut(sn) else {
+            return;
+        };
         if segment.acked {
             return;
         }
@@ -1476,21 +1805,32 @@ impl Connection {
     }
 
     fn detect_losses(&mut self, now_us: u64) {
-        let Some(largest) = self.largest_acked else { return };
+        let Some(largest) = self.largest_acked else {
+            return;
+        };
         self.relax_reorder_tolerance(now_us);
         let expiry = 2 * self.rtt.srtt_us();
-        while self.lost.front().is_some_and(|lost| lost.declared_at + expiry < now_us) {
+        while self
+            .lost
+            .front()
+            .is_some_and(|lost| lost.declared_at + expiry < now_us)
+        {
             self.lost.pop_front();
             self.parity_floor_until = now_us + PARITY_FLOOR_HOLD_US;
         }
         let delay = self.loss_delay_us();
         let window = self.jitter_reorder_us();
         while let Some(&packet) = self.sent.front() {
-            if self.parity_hold_until(&packet).is_some_and(|at| at > now_us) {
+            if self
+                .parity_hold_until(&packet)
+                .is_some_and(|at| at > now_us)
+            {
                 break;
             }
             let lost = packet.number < largest
-                && ((packet.number + self.packet_threshold <= largest && packet.sent_at + window <= self.largest_acked_sent_at) || packet.sent_at + delay <= now_us);
+                && ((packet.number + self.packet_threshold <= largest
+                    && packet.sent_at + window <= self.largest_acked_sent_at)
+                    || packet.sent_at + delay <= now_us);
             if !lost {
                 break;
             }
@@ -1503,21 +1843,45 @@ impl Connection {
 
     fn declare_lost(&mut self, now_us: u64, packet: &SentPacket) {
         let srtt = self.rtt.srtt_us();
-        self.bundle_until = now_us + if srtt == 0 { BUNDLE_HOLD_US } else { (srtt * BUNDLE_HOLD_RTTS).min(BUNDLE_HOLD_US) };
-        let run = if packet.number == self.last_lost_packet + 1 { 1_000_000 } else { 0 };
-        self.lost_run_ppm = self.lost_run_ppm - self.lost_run_ppm / LOST_RUN_SMOOTHING + run / LOST_RUN_SMOOTHING;
+        self.bundle_until = now_us
+            + if srtt == 0 {
+                BUNDLE_HOLD_US
+            } else {
+                (srtt * BUNDLE_HOLD_RTTS).min(BUNDLE_HOLD_US)
+            };
+        let run = if packet.number == self.last_lost_packet + 1 {
+            1_000_000
+        } else {
+            0
+        };
+        self.lost_run_ppm =
+            self.lost_run_ppm - self.lost_run_ppm / LOST_RUN_SMOOTHING + run / LOST_RUN_SMOOTHING;
         self.last_lost_packet = packet.number;
         self.bytes_in_flight -= packet.bytes as u64;
         self.observe_outcome(packet, true);
         self.congestion.on_lost(packet.bytes as u64);
-        let distance = self.largest_acked.unwrap_or(0).saturating_sub(packet.number);
-        let index = self.lost.partition_point(|lost| lost.packet.number < packet.number);
-        self.lost.insert(index, LostPacket { packet: *packet, declared_at: now_us, distance });
+        let distance = self
+            .largest_acked
+            .unwrap_or(0)
+            .saturating_sub(packet.number);
+        let index = self
+            .lost
+            .partition_point(|lost| lost.packet.number < packet.number);
+        self.lost.insert(
+            index,
+            LostPacket {
+                packet: *packet,
+                declared_at: now_us,
+                distance,
+            },
+        );
         if self.lost.len() > self.config.send_window as usize {
             self.lost.pop_front();
         }
         for &sn in &packet.segments[..packet.segment_count as usize] {
-            let Some(segment) = self.segment_mut(sn) else { continue };
+            let Some(segment) = self.segment_mut(sn) else {
+                continue;
+            };
             if segment.acked {
                 continue;
             }
@@ -1529,13 +1893,19 @@ impl Connection {
     }
 
     fn is_duplicate(&self, number: u64) -> bool {
-        self.received.iter().rev().any(|&(low, high, _)| low <= number && number <= high)
+        self.received
+            .iter()
+            .rev()
+            .any(|&(low, high, _)| low <= number && number <= high)
     }
 
     fn record_received(&mut self, number: u64) {
         let index = self.received.partition_point(|&(_, high, _)| high < number);
         let joins_previous = index > 0 && self.received[index - 1].1 + 1 == number;
-        let joins_next = self.received.get(index).is_some_and(|&(low, _, _)| low == number + 1);
+        let joins_next = self
+            .received
+            .get(index)
+            .is_some_and(|&(low, _, _)| low == number + 1);
         let acks = self.acks_sent;
         match (joins_previous, joins_next) {
             (true, true) => {
@@ -1564,7 +1934,9 @@ impl Connection {
             return true;
         }
         let window = self.config.recv_window as usize;
-        if sn - self.rcv_next >= window as u64 || self.unread_segments >= window * MAX_UNREAD_WINDOWS {
+        if sn - self.rcv_next >= window as u64
+            || self.unread_segments >= window * MAX_UNREAD_WINDOWS
+        {
             return false;
         }
         if headed && !self.admits_header(payload) {
@@ -1574,10 +1946,24 @@ impl Connection {
         self.reorder_bytes += payload.len();
         let mut body = self.take_buffer();
         body.extend_from_slice(payload);
-        self.reorder.insert(sn, Received { body, headed, place: None, delivered: false });
+        self.reorder.insert(
+            sn,
+            Received {
+                body,
+                headed,
+                place: None,
+                delivered: false,
+            },
+        );
         self.resolve_places(sn);
-        while self.reorder.get(&self.rcv_next).is_some_and(|entry| entry.place.is_some()) {
-            let Some(entry) = self.reorder.remove(&self.rcv_next) else { break };
+        while self
+            .reorder
+            .get(&self.rcv_next)
+            .is_some_and(|entry| entry.place.is_some())
+        {
+            let Some(entry) = self.reorder.remove(&self.rcv_next) else {
+                break;
+            };
             self.reorder_bytes -= entry.body.len();
             self.rcv_next += 1;
             if let Some((stream, seq)) = entry.place {
@@ -1594,8 +1980,11 @@ impl Connection {
     }
 
     fn admits_header(&self, body: &[u8]) -> bool {
-        let Some(header) = StreamHeader::parse(body) else { return false };
-        self.recv_streams.contains_key(&header.stream) || self.recv_streams.len() < self.config.max_streams as usize
+        let Some(header) = StreamHeader::parse(body) else {
+            return false;
+        };
+        self.recv_streams.contains_key(&header.stream)
+            || self.recv_streams.len() < self.config.max_streams as usize
     }
 
     fn resolve_places(&mut self, mut sn: u64) {
@@ -1603,11 +1992,18 @@ impl Connection {
             let previous = if sn == self.rcv_next {
                 Some(self.rcv_tail)
             } else {
-                sn.checked_sub(1).and_then(|before| self.reorder.get(&before)).and_then(|entry| entry.place).map(|(stream, seq)| (stream, seq + 1))
+                sn.checked_sub(1)
+                    .and_then(|before| self.reorder.get(&before))
+                    .and_then(|entry| entry.place)
+                    .map(|(stream, seq)| (stream, seq + 1))
             };
-            let Some(entry) = self.reorder.get(&sn).filter(|entry| entry.place.is_none()) else { return };
+            let Some(entry) = self.reorder.get(&sn).filter(|entry| entry.place.is_none()) else {
+                return;
+            };
             let (stream, seq, fin) = if entry.headed {
-                let Some(header) = StreamHeader::parse(&entry.body) else { return };
+                let Some(header) = StreamHeader::parse(&entry.body) else {
+                    return;
+                };
                 if !self.recv_streams.contains_key(&header.stream) {
                     let mut state = RecvStream::new(Self::initial_window(&self.config) as u64);
                     if self.config.recv_window as u64 > state.granted_end {
@@ -1617,10 +2013,19 @@ impl Connection {
                     self.recv_streams.insert(header.stream, state);
                     self.push_event(StreamEvent::Opened(header.stream));
                 }
-                let next = self.recv_streams.get(&header.stream).map_or(0, |state| state.next_seq);
-                (header.stream, wire::expand(header.seq, next, wire::SEQUENCE_BITS), header.fin)
+                let next = self
+                    .recv_streams
+                    .get(&header.stream)
+                    .map_or(0, |state| state.next_seq);
+                (
+                    header.stream,
+                    wire::expand(header.seq, next, wire::SEQUENCE_BITS),
+                    header.fin,
+                )
             } else {
-                let Some((stream, seq)) = previous else { return };
+                let Some((stream, seq)) = previous else {
+                    return;
+                };
                 (stream, seq, false)
             };
             if let Some(entry) = self.reorder.get_mut(&sn) {
@@ -1640,10 +2045,22 @@ impl Connection {
     }
 
     fn deliver(&mut self, stream: u32) {
-        let Self { recv_streams, reorder, spare_buffers, ready_bytes, unread_segments, max_segment, .. } = self;
-        let Some(state) = recv_streams.get_mut(&stream) else { return };
+        let Self {
+            recv_streams,
+            reorder,
+            spare_buffers,
+            ready_bytes,
+            unread_segments,
+            max_segment,
+            ..
+        } = self;
+        let Some(state) = recv_streams.get_mut(&stream) else {
+            return;
+        };
         while let Some(sn) = state.waiting.remove(&state.next_seq) {
-            let Some(entry) = reorder.get_mut(&sn) else { break };
+            let Some(entry) = reorder.get_mut(&sn) else {
+                break;
+            };
             entry.delivered = true;
             state.next_seq += 1;
             let payload = &entry.body[if entry.headed { STREAM_HEADER_LEN } else { 0 }..];
@@ -1651,7 +2068,9 @@ impl Connection {
                 state.consumed += 1;
                 continue;
             }
-            let mut buffer = spare_buffers.pop().unwrap_or_else(|| Vec::with_capacity(*max_segment));
+            let mut buffer = spare_buffers
+                .pop()
+                .unwrap_or_else(|| Vec::with_capacity(*max_segment));
             buffer.extend_from_slice(payload);
             *ready_bytes += buffer.len();
             *unread_segments += 1;
@@ -1661,25 +2080,40 @@ impl Connection {
     }
 
     fn peer_allows(&self, id: u32, stream: &SendStream) -> bool {
-        if id == DEFAULT_STREAM { self.snd_sent < self.peer_una + self.peer_window as u64 } else { stream.next_seq < stream.credit_end }
+        if id == DEFAULT_STREAM {
+            self.snd_sent < self.peer_una + self.peer_window as u64
+        } else {
+            stream.next_seq < stream.credit_end
+        }
     }
 
     fn window_blocked(&self) -> bool {
-        self.send_streams.iter().any(|(&id, stream)| stream.has_data() && !self.peer_allows(id, stream))
+        self.send_streams
+            .iter()
+            .any(|(&id, stream)| stream.has_data() && !self.peer_allows(id, stream))
     }
 
     fn next_stream(&self) -> Option<u32> {
         let window = self.send_window_now() as u64;
         let room = (self.snd_una + window).saturating_sub(self.snd_sent);
-        let reserve = if self.mixed_traffic { (window / INTERACTIVE_WINDOW_RESERVE).max(1) } else { 0 };
+        let reserve = if self.mixed_traffic {
+            (window / INTERACTIVE_WINDOW_RESERVE).max(1)
+        } else {
+            0
+        };
         self.scheduler.pick(&self.send_streams, |id, stream| {
-            let allowed = if stream.priority.is_urgent() { room > 0 } else { room > reserve };
+            let allowed = if stream.priority.is_urgent() {
+                room > 0
+            } else {
+                room > reserve
+            };
             allowed && stream.has_data() && self.peer_allows(id, stream)
         })
     }
 
     fn update_mixed_traffic(&mut self, now_us: u64) {
-        let active = |at: Option<u64>| at.is_some_and(|at| now_us.saturating_sub(at) < STREAM_ACTIVE_US);
+        let active =
+            |at: Option<u64>| at.is_some_and(|at| now_us.saturating_sub(at) < STREAM_ACTIVE_US);
         self.mixed_traffic = active(self.last_interactive_at) && active(self.last_other_at);
         self.congestion.set_low_queue(self.mixed_traffic);
     }
@@ -1689,7 +2123,11 @@ impl Connection {
         let tail_stream = self.tail_stream;
         let state = self.send_streams.get(&id)?;
         let continuing = tail_stream == (id, state.next_seq);
-        let capacity = if continuing && !state.finishing { max_segment } else { max_segment - STREAM_HEADER_LEN };
+        let capacity = if continuing && !state.finishing {
+            max_segment
+        } else {
+            max_segment - STREAM_HEADER_LEN
+        };
         let count = state.pending.len().min(capacity);
         let fin = state.finishing && count == state.pending.len();
         let headed = !continuing || fin;
@@ -1703,7 +2141,12 @@ impl Connection {
         let mut data = self.take_buffer();
         let state = self.send_streams.get_mut(&id)?;
         if headed {
-            StreamHeader { stream: id, seq: state.next_seq as u32, fin }.write(&mut data);
+            StreamHeader {
+                stream: id,
+                seq: state.next_seq as u32,
+                fin,
+            }
+            .write(&mut data);
         }
         if count == 0 && !state.waiting() {
             state.progress_at = now_us;
@@ -1718,21 +2161,44 @@ impl Connection {
         self.tail_stream = (id, next_seq);
         self.scheduler.record(id, priority, &self.send_streams);
         let urgent = priority.is_urgent();
-        *(if urgent { &mut self.last_interactive_at } else { &mut self.last_other_at }) = Some(now_us);
+        *(if urgent {
+            &mut self.last_interactive_at
+        } else {
+            &mut self.last_other_at
+        }) = Some(now_us);
         self.update_mixed_traffic(now_us);
-        self.segments.push_back(Segment { data, stream: id, headed, urgent, acked: false, in_flight: false, sent_before: false });
+        self.segments.push_back(Segment {
+            data,
+            stream: id,
+            headed,
+            urgent,
+            acked: false,
+            in_flight: false,
+            sent_before: false,
+        });
         Some(self.snd_sent)
     }
 
     fn timeout_deadline(&self) -> Option<u64> {
         let front = self.sent.front()?;
-        let aged = (front.sent_at + self.timeout_age_us()).max(self.parity_hold_until(front).unwrap_or(0)).max(self.timeouts_held_until);
+        let aged = (front.sent_at + self.timeout_age_us())
+            .max(self.parity_hold_until(front).unwrap_or(0))
+            .max(self.timeouts_held_until);
         if self.consecutive_timeouts == 0 {
             return Some(aged);
         }
-        let pending: usize = self.send_streams.values().map(|stream| stream.pending.len()).sum();
-        let sparse = self.snd_sent - self.snd_una + pending.div_ceil(self.max_segment) as u64 <= SPARSE_BACKLOG_SEGMENTS;
-        let backoff = self.rtt.timeout_us(self.consecutive_timeouts, self.long_outage(self.last_timeout_at), sparse);
+        let pending: usize = self
+            .send_streams
+            .values()
+            .map(|stream| stream.pending.len())
+            .sum();
+        let sparse = self.snd_sent - self.snd_una + pending.div_ceil(self.max_segment) as u64
+            <= SPARSE_BACKLOG_SEGMENTS;
+        let backoff = self.rtt.timeout_us(
+            self.consecutive_timeouts,
+            self.long_outage(self.last_timeout_at),
+            sparse,
+        );
         Some(aged.max(self.last_timeout_at + backoff + self.reorder_delay_us))
     }
 
@@ -1751,7 +2217,8 @@ impl Connection {
     fn loss_deadline(&self) -> Option<u64> {
         let front = self.sent.front()?;
         let aged = front.sent_at + self.loss_delay_us();
-        (front.number < self.largest_acked?).then(|| aged.max(self.parity_hold_until(front).unwrap_or(0)))
+        (front.number < self.largest_acked?)
+            .then(|| aged.max(self.parity_hold_until(front).unwrap_or(0)))
     }
 
     fn parity_hold_until(&self, packet: &SentPacket) -> Option<u64> {
@@ -1773,18 +2240,26 @@ impl Connection {
         if self.dead {
             return;
         }
-        if self.has_unacked_data() && now_us.saturating_sub(self.last_heard) >= self.config.dead_after_us {
+        if self.has_unacked_data()
+            && now_us.saturating_sub(self.last_heard) >= self.config.dead_after_us
+        {
             self.dead = true;
             return;
         }
         self.detect_losses(now_us);
         if self.timeout_deadline().is_some_and(|at| at <= now_us) {
             let age = self.timeout_age_us();
-            let bulk_probe = self.send_streams.values().any(SendStream::has_data) && self.consecutive_timeouts + 1 < RECOVERY_TIMEOUTS;
-            let initial_probe = self.rtt.srtt_us() == 0 && (self.consecutive_timeouts == 0 || bulk_probe);
+            let bulk_probe = self.send_streams.values().any(SendStream::has_data)
+                && self.consecutive_timeouts + 1 < RECOVERY_TIMEOUTS;
+            let initial_probe =
+                self.rtt.srtt_us() == 0 && (self.consecutive_timeouts == 0 || bulk_probe);
             let mut lost_data = false;
             while let Some(&packet) = self.sent.front() {
-                if packet.sent_at + age > now_us || self.parity_hold_until(&packet).is_some_and(|at| at > now_us) {
+                if packet.sent_at + age > now_us
+                    || self
+                        .parity_hold_until(&packet)
+                        .is_some_and(|at| at > now_us)
+                {
                     break;
                 }
                 self.sent.pop_front();
@@ -1798,7 +2273,11 @@ impl Connection {
             if lost_data {
                 self.consecutive_timeouts += 1;
                 self.last_timeout_at = now_us;
-                self.congestion.on_timeout(now_us, self.consecutive_timeouts, self.long_outage(now_us));
+                self.congestion.on_timeout(
+                    now_us,
+                    self.consecutive_timeouts,
+                    self.long_outage(now_us),
+                );
             }
         }
         if self.window_blocked() && self.in_flight == 0 {
@@ -1806,8 +2285,8 @@ impl Connection {
                 None => self.probe_at = Some(now_us + self.probe_interval_us),
                 Some(at) if at <= now_us => {
                     self.probe_due = true;
-                    self.probe_interval_us =
-                        (self.probe_interval_us + self.probe_interval_us / 2).min(self.config.probe_max_us);
+                    self.probe_interval_us = (self.probe_interval_us + self.probe_interval_us / 2)
+                        .min(self.config.probe_max_us);
                     self.probe_at = Some(now_us + self.probe_interval_us);
                 }
                 Some(_) => {}
@@ -1847,7 +2326,12 @@ impl Connection {
     pub fn needs_fine_timer(&self, granularity_us: u64) -> bool {
         !self.dead
             && self.has_data_to_send()
-            && self.congestion.pacing_rate_estimate().saturating_mul(granularity_us) / 1_000_000 >= FINE_TIMER_BURST_BYTES
+            && self
+                .congestion
+                .pacing_rate_estimate()
+                .saturating_mul(granularity_us)
+                / 1_000_000
+                >= FINE_TIMER_BURST_BYTES
     }
 
     fn has_data_to_send(&self) -> bool {
@@ -1874,7 +2358,8 @@ impl Connection {
             return None;
         }
         let fast = self.config.recovery_policy == RecoveryPolicy::Fast;
-        let coverable = self.send_window_now() as u64 <= parity::MAX_COVERED * HEAVY_PARITY_COVERAGE_FACTOR;
+        let coverable =
+            self.send_window_now() as u64 <= parity::MAX_COVERED * HEAVY_PARITY_COVERAGE_FACTOR;
         let early = !fast
             && coverable
             && self.congestion.is_starting()
@@ -1882,12 +2367,29 @@ impl Connection {
             && self.congestion.window_bound_path()
             && !self.limiter_suspected();
         let warmup = (fast && self.loss_samples < BUNDLE_WARMUP_PACKETS) || early;
-        let floor = if self.last_heard < self.parity_floor_until { PARITY_MIN_LOSS_PPM } else { 0 };
-        let holes = if early { (self.loss_ppm + self.late_ppm).max(EARLY_PARITY_LOSS_PPM) } else if warmup { 50_000 } else { (self.loss_ppm + self.late_ppm).max(floor) };
+        let floor = if self.last_heard < self.parity_floor_until {
+            PARITY_MIN_LOSS_PPM
+        } else {
+            0
+        };
+        let holes = if early {
+            (self.loss_ppm + self.late_ppm).max(EARLY_PARITY_LOSS_PPM)
+        } else if warmup {
+            50_000
+        } else {
+            (self.loss_ppm + self.late_ppm).max(floor)
+        };
         let useful = (PARITY_MIN_LOSS_PPM..=PARITY_MAX_LOSS_PPM).contains(&holes);
         let limiter_losses = self.congestion.rate_cap() > 0
-            && self.loss_ppm as u64 > (self.congestion.random_loss_ppm() as u64).saturating_mul(2).saturating_add(LIMITER_EXCESS_LOSS_PPM);
-        if (!warmup && !self.congestion.window_bound_path()) || !useful || self.congestion.is_rate_limited() || limiter_losses {
+            && self.loss_ppm as u64
+                > (self.congestion.random_loss_ppm() as u64)
+                    .saturating_mul(2)
+                    .saturating_add(LIMITER_EXCESS_LOSS_PPM);
+        if (!warmup && !self.congestion.window_bound_path())
+            || !useful
+            || self.congestion.is_rate_limited()
+            || limiter_losses
+        {
             return None;
         }
         if self.lost_run_ppm >= PARITY_LOST_RUN_PPM {
@@ -1895,9 +2397,15 @@ impl Connection {
         }
         let spare = warmup || self.congestion.window_is_the_limit();
         let heavy = fast || early || (spare && coverable && self.congestion.window_has_room());
-        let interval = if heavy { parity::fast_repair_interval(holes, spare) } else { parity::repair_interval(holes, spare) };
+        let interval = if heavy {
+            parity::fast_repair_interval(holes, spare)
+        } else {
+            parity::repair_interval(holes, spare)
+        };
         let share = self.jitter_parity_ppm.min(500_000) as u64;
-        let jitter_interval = if share > 0 { ((1_000_000 - share) / share).max(1) as u32 } else { u32::MAX };
+        let jitter_interval = (1_000_000 - share)
+            .checked_div(share)
+            .map_or(u32::MAX, |v| v.max(1) as u32);
         Some(interval.min(jitter_interval))
     }
 
@@ -1916,19 +2424,36 @@ impl Connection {
             && self.congestion.window_binds()
             && self.congestion.min_rtt_us() >= JITTER_PARITY_MIN_RTT_US
         {
-            self.jitter_parity_ceiling = (self.jitter_parity_ceiling + JITTER_CEILING_RELAX_PPM).min(1_000_000);
-            let wanted = self.jitter_late_ppm.max((self.loss_ppm + self.late_ppm).saturating_mul(LOSS_PARITY_FACTOR).min(LOSS_PARITY_MAX_PPM));
-            self.jitter_parity_ppm = (self.jitter_parity_ppm + JITTER_PARITY_STEP_PPM).min(wanted).min(self.jitter_parity_ceiling);
+            self.jitter_parity_ceiling =
+                (self.jitter_parity_ceiling + JITTER_CEILING_RELAX_PPM).min(1_000_000);
+            let wanted = self.jitter_late_ppm.max(
+                (self.loss_ppm + self.late_ppm)
+                    .saturating_mul(LOSS_PARITY_FACTOR)
+                    .min(LOSS_PARITY_MAX_PPM),
+            );
+            self.jitter_parity_ppm = (self.jitter_parity_ppm + JITTER_PARITY_STEP_PPM)
+                .min(wanted)
+                .min(self.jitter_parity_ceiling);
         }
     }
 
     fn parity_range(&self) -> (u64, u64) {
-        (self.snd_una.max(self.snd_sent.saturating_sub(parity::MAX_COVERED)), self.snd_sent)
+        (
+            self.snd_una
+                .max(self.snd_sent.saturating_sub(parity::MAX_COVERED)),
+            self.snd_sent,
+        )
     }
 
     fn parity_frame_len(&self) -> usize {
         let (first, end) = self.parity_range();
-        let largest = self.segments.iter().skip((first - self.snd_una) as usize).take((end - first) as usize).map(|segment| segment.data.len()).max();
+        let largest = self
+            .segments
+            .iter()
+            .skip((first - self.snd_una) as usize)
+            .take((end - first) as usize)
+            .map(|segment| segment.data.len())
+            .max();
         wire::PARITY_HEADER_LEN + largest.unwrap_or(0)
     }
 
@@ -1941,7 +2466,8 @@ impl Connection {
         for sn in first..end {
             let segment = &self.segments[(sn - self.snd_una) as usize];
             let factor = parity::coefficient(symbol, sn);
-            length ^= parity::scale_length(coded_length(segment.data.len(), segment.headed), factor);
+            length ^=
+                parity::scale_length(coded_length(segment.data.len(), segment.headed), factor);
             parity::add_scaled(&mut data, &segment.data, factor);
         }
         let used = wire::write_parity(out, used, first, (end - first) as u8, symbol, length, &data);
@@ -1957,7 +2483,11 @@ impl Connection {
     }
 
     fn wants_eager_acks(&self) -> bool {
-        let floor = if self.last_heard < self.parity_floor_until { PARITY_MIN_LOSS_PPM } else { 0 };
+        let floor = if self.last_heard < self.parity_floor_until {
+            PARITY_MIN_LOSS_PPM
+        } else {
+            0
+        };
         self.config.recovery_policy != RecoveryPolicy::Lean
             && self.congestion.window_bound_path()
             && !self.limiter_suspected()
@@ -1968,9 +2498,19 @@ impl Connection {
         if self.config.recovery_policy == RecoveryPolicy::Lean {
             return false;
         }
-        let threshold = if self.parity_interval().is_some() { DUPLICATE_WITH_PARITY_LOSS_PPM } else { DUPLICATE_LOSS_PPM };
-        let unmeasured = self.congestion.is_starting() && self.congestion.window_bound_path() && !self.limiter_suspected();
-        let loss = if unmeasured { self.loss_ppm } else { self.congestion.random_loss_ppm() };
+        let threshold = if self.parity_interval().is_some() {
+            DUPLICATE_WITH_PARITY_LOSS_PPM
+        } else {
+            DUPLICATE_LOSS_PPM
+        };
+        let unmeasured = self.congestion.is_starting()
+            && self.congestion.window_bound_path()
+            && !self.limiter_suspected();
+        let loss = if unmeasured {
+            self.loss_ppm
+        } else {
+            self.congestion.random_loss_ppm()
+        };
         loss >= threshold
             && !self.congestion.is_rate_limited()
             && self.duplicates.len() < MAX_DUPLICATES_QUEUED
@@ -1979,7 +2519,9 @@ impl Connection {
 
     fn within_flight_limits(&self) -> bool {
         let cwnd = self.congestion.cwnd();
-        let parity_room = self.parity_interval().map_or(0, |interval| cwnd / interval as u64);
+        let parity_room = self
+            .parity_interval()
+            .map_or(0, |interval| cwnd / interval as u64);
         self.in_flight < self.send_window_now() && self.bytes_in_flight < cwnd + parity_room
     }
 
@@ -2010,7 +2552,11 @@ impl Connection {
 
     fn next_retransmit(&mut self) -> Option<(bool, u64)> {
         while let Some(&(routine, sn)) = self.retransmit.first() {
-            if sn >= self.snd_una && self.segment_mut(sn).is_some_and(|segment| !segment.acked && !segment.in_flight) {
+            if sn >= self.snd_una
+                && self
+                    .segment_mut(sn)
+                    .is_some_and(|segment| !segment.acked && !segment.in_flight)
+            {
                 return Some((routine, sn));
             }
             self.retransmit.pop_first();
@@ -2019,11 +2565,16 @@ impl Connection {
     }
 
     fn next_interactive_stream(&self) -> Option<u32> {
-        self.next_stream().filter(|id| self.send_streams.get(id).is_some_and(|stream| stream.priority.is_urgent()))
+        self.next_stream().filter(|id| {
+            self.send_streams
+                .get(id)
+                .is_some_and(|stream| stream.priority.is_urgent())
+        })
     }
 
     fn next_is_urgent(&mut self) -> bool {
-        matches!(self.next_retransmit(), Some((false, _))) || self.next_interactive_stream().is_some()
+        matches!(self.next_retransmit(), Some((false, _)))
+            || self.next_interactive_stream().is_some()
     }
 
     fn next_segment_to_send(&mut self, now_us: u64, room: usize) -> Option<u64> {
@@ -2042,14 +2593,22 @@ impl Connection {
     }
 
     pub fn poll_transmit(&mut self, now_us: u64, out: &mut [u8]) -> Option<usize> {
-        self.poll_transmit_with_probe(now_us, out, false).map(|(size, _)| size)
+        self.poll_transmit_with_probe(now_us, out, false)
+            .map(|(size, _)| size)
     }
 
-    pub(crate) fn poll_transmit_with_probe(&mut self, now_us: u64, out: &mut [u8], request_probe: bool) -> Option<(usize, bool)> {
+    pub(crate) fn poll_transmit_with_probe(
+        &mut self,
+        now_us: u64,
+        out: &mut [u8],
+        request_probe: bool,
+    ) -> Option<(usize, bool)> {
         if self.dead {
             return None;
         }
-        if self.loss_deadline().is_some_and(|at| at <= now_us) || self.timeout_deadline().is_some_and(|at| at <= now_us) {
+        if self.loss_deadline().is_some_and(|at| at <= now_us)
+            || self.timeout_deadline().is_some_and(|at| at <= now_us)
+        {
             self.tick(now_us);
             if self.dead {
                 return None;
@@ -2062,8 +2621,11 @@ impl Connection {
         let out = &mut out[..self.send_packet_size - self.overhead];
         let mut bundled = [0u64; MAX_BUNDLED_SEGMENTS];
         let mut bundled_count = 0;
-        let can_send_data =
-            self.may_send(now_us) && (self.parity_due(now_us) || self.next_duplicate().is_some() || self.next_retransmit().is_some() || self.next_stream().is_some());
+        let can_send_data = self.may_send(now_us)
+            && (self.parity_due(now_us)
+                || self.next_duplicate().is_some()
+                || self.next_retransmit().is_some()
+                || self.next_stream().is_some());
         let ack_due = self.ack_pending && self.ack_deadline <= now_us;
         if !ack_due && !can_send_data && !self.probe_due && !request_probe {
             return None;
@@ -2077,8 +2639,22 @@ impl Connection {
             let window = self.advertised_window();
             let late_packets = &self.late_packets[..self.late_packet_count];
             let acks = self.acks_sent;
-            let ranges = self.received.iter().map(|&(low, high, changed)| (low, high, acks.wrapping_sub(changed) < wire::RANGE_REPORT_ACKS));
-            used = wire::write_ack(out, used, ranges, late_packets, delay, self.rcv_next, window);
+            let ranges = self.received.iter().map(|&(low, high, changed)| {
+                (
+                    low,
+                    high,
+                    acks.wrapping_sub(changed) < wire::RANGE_REPORT_ACKS,
+                )
+            });
+            used = wire::write_ack(
+                out,
+                used,
+                ranges,
+                late_packets,
+                delay,
+                self.rcv_next,
+                window,
+            );
             self.acks_sent = self.acks_sent.wrapping_add(1);
             self.late_packet_count = 0;
             self.ack_pending = false;
@@ -2087,17 +2663,24 @@ impl Connection {
         }
 
         let mut parity_sent = false;
-        if self.parity_due(now_us) && self.may_send(now_us) && used + self.parity_frame_len() <= out.len() {
+        if self.parity_due(now_us)
+            && self.may_send(now_us)
+            && used + self.parity_frame_len() <= out.len()
+        {
             used = self.write_parity(out, used, now_us);
             parity_sent = true;
         }
 
         while !parity_sent && bundled_count < MAX_BUNDLED_SEGMENTS && self.may_send(now_us) {
-            let Some(sn) = self.next_duplicate() else { break };
+            let Some(sn) = self.next_duplicate() else {
+                break;
+            };
             if bundled[..bundled_count].contains(&sn) {
                 break;
             }
-            let Some(segment) = self.segment_mut(sn) else { break };
+            let Some(segment) = self.segment_mut(sn) else {
+                break;
+            };
             if used + wire::DATA_HEADER_LEN + segment.data.len() > out.len() {
                 break;
             }
@@ -2112,9 +2695,20 @@ impl Connection {
         let mut count = 0usize;
         let mut small_copied = false;
         let mut protected_by = 0;
-        while !parity_sent && !self.parity_due(now_us) && count < MAX_SEGMENTS_PER_PACKET && self.may_send(now_us) {
-            let Some(sn) = self.next_segment_to_send(now_us, (out.len() - used).saturating_sub(wire::DATA_HEADER_LEN)) else { break };
-            let Some(segment) = self.segment_mut(sn) else { break };
+        while !parity_sent
+            && !self.parity_due(now_us)
+            && count < MAX_SEGMENTS_PER_PACKET
+            && self.may_send(now_us)
+        {
+            let Some(sn) = self.next_segment_to_send(
+                now_us,
+                (out.len() - used).saturating_sub(wire::DATA_HEADER_LEN),
+            ) else {
+                break;
+            };
+            let Some(segment) = self.segment_mut(sn) else {
+                break;
+            };
             used = wire::write_data(out, used, sn, &segment.data, segment.headed);
             let retransmission = core::mem::replace(&mut segment.sent_before, true);
             let urgent = segment.urgent;
@@ -2131,7 +2725,8 @@ impl Connection {
                 match self.parity_interval() {
                     Some(interval) => {
                         if self.parity_pending == 0 {
-                            self.parity_flush_at = now_us + self.rtt.srtt_us() / PARITY_FLUSH_RTT_DIVISOR;
+                            self.parity_flush_at =
+                                now_us + self.rtt.srtt_us() / PARITY_FLUSH_RTT_DIVISOR;
                         }
                         self.parity_target = interval;
                         self.parity_pending += 1;
@@ -2159,12 +2754,21 @@ impl Connection {
             segments[count] = sn;
             count += 1;
         }
-        let warmup_packets = if self.config.recovery_policy == RecoveryPolicy::Fast { BUNDLE_WARMUP_PACKETS } else { AUTO_BUNDLE_WARMUP_PACKETS };
+        let warmup_packets = if self.config.recovery_policy == RecoveryPolicy::Fast {
+            BUNDLE_WARMUP_PACKETS
+        } else {
+            AUTO_BUNDLE_WARMUP_PACKETS
+        };
         let warmup = self.loss_samples < warmup_packets;
         let bundling = self.loss_ppm >= BUNDLE_LOSS_PPM || now_us < self.bundle_until || warmup;
         let burst_losses = self.lost_run_ppm >= PARITY_LOST_RUN_PPM;
-        if self.config.recovery_policy != RecoveryPolicy::Lean && count > 0 && bundling && (!small_copied || burst_losses) {
-            (used, bundled_count) = self.bundle_unacked(out, used, &segments[..count], &mut bundled, bundled_count);
+        if self.config.recovery_policy != RecoveryPolicy::Lean
+            && count > 0
+            && bundling
+            && (!small_copied || burst_losses)
+        {
+            (used, bundled_count) =
+                self.bundle_unacked(out, used, &segments[..count], &mut bundled, bundled_count);
         }
 
         let mut ack_eliciting = count > 0 || bundled_count > 0 || parity_sent;
@@ -2188,7 +2792,8 @@ impl Connection {
                 self.delivered_at = now_us;
             }
             let app_limited = self.retransmit.is_empty() && self.next_stream().is_none();
-            let app_idle = self.retransmit.is_empty() && !self.send_streams.values().any(SendStream::has_data);
+            let app_idle =
+                self.retransmit.is_empty() && !self.send_streams.values().any(SendStream::has_data);
             let below_capacity = app_idle || self.congestion.sends_below_capacity();
             let tail = app_idle && self.bytes_in_flight > self.congestion.initial_window_bytes();
             self.sent.push_back(SentPacket {
@@ -2215,7 +2820,14 @@ impl Connection {
                 train: false,
             });
             self.bytes_in_flight += wire_bytes as u64;
-            let backlog = if app_limited { 0 } else { self.send_streams.values().map(|stream| stream.pending.len() as u64).sum() };
+            let backlog = if app_limited {
+                0
+            } else {
+                self.send_streams
+                    .values()
+                    .map(|stream| stream.pending.len() as u64)
+                    .sum()
+            };
             let train = self.congestion.on_sent(now_us, wire_bytes as u64, backlog);
             if let Some(packet) = self.sent.back_mut() {
                 packet.train = train;
@@ -2225,7 +2837,11 @@ impl Connection {
     }
 
     fn write_grants(&mut self, out: &mut [u8], mut used: usize) -> usize {
-        let limit = if core::mem::take(&mut self.grant_all) { usize::MAX } else { MAX_GRANTS_PER_PACKET };
+        let limit = if core::mem::take(&mut self.grant_all) {
+            usize::MAX
+        } else {
+            MAX_GRANTS_PER_PACKET
+        };
         let mut written = 0;
         for (&id, state) in self.recv_streams.iter_mut() {
             if written == limit || used + wire::CREDIT_FRAME_LEN > out.len() {
@@ -2250,7 +2866,10 @@ impl Connection {
         {
             return false;
         }
-        let mut copies = BUNDLE_COPIES.iter().find(|&&(loss, _)| self.loss_ppm >= loss).map_or(1, |&(_, copies)| copies);
+        let mut copies = BUNDLE_COPIES
+            .iter()
+            .find(|&&(loss, _)| self.loss_ppm >= loss)
+            .map_or(1, |&(_, copies)| copies);
         if self.config.recovery_policy == RecoveryPolicy::Fast {
             copies = copies.max(3);
         }
@@ -2269,7 +2888,10 @@ impl Connection {
         bundled: &mut [u64; MAX_BUNDLED_SEGMENTS],
         mut added: usize,
     ) -> (usize, usize) {
-        let copies = BUNDLE_COPIES.iter().find(|&&(loss, _)| self.loss_ppm >= loss).map_or(1, |&(_, copies)| copies);
+        let copies = BUNDLE_COPIES
+            .iter()
+            .find(|&&(loss, _)| self.loss_ppm >= loss)
+            .map_or(1, |&(_, copies)| copies);
         let limit = (added + copies).min(MAX_BUNDLED_SEGMENTS);
         let sent = (self.snd_sent - self.snd_una) as usize;
         let scan = sent.min(BUNDLE_SCAN_SEGMENTS);

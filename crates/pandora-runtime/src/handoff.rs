@@ -135,7 +135,7 @@ impl HandoffStore {
                 items.push(packet);
             }
         }
-        items.sort_by(|a, b| b.created_at_ms.cmp(&a.created_at_ms));
+        items.sort_by_key(|b| std::cmp::Reverse(b.created_at_ms));
         Ok(items)
     }
 

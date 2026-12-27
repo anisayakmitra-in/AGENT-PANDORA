@@ -43,18 +43,34 @@ pub(crate) struct AckFrame<'a> {
 
 impl AckFrame<'_> {
     pub(crate) fn ranges(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
-        self.ranges
-            .chunks_exact(ACK_RANGE_LEN)
-            .map(|item| (u16::from_be_bytes([item[0], item[1]]) as u32, u16::from_be_bytes([item[2], item[3]]) as u32))
+        self.ranges.chunks_exact(ACK_RANGE_LEN).map(|item| {
+            (
+                u16::from_be_bytes([item[0], item[1]]) as u32,
+                u16::from_be_bytes([item[2], item[3]]) as u32,
+            )
+        })
     }
 }
 
 pub(crate) enum Frame<'a> {
-    Data { sn: u32, payload: &'a [u8], headed: bool },
+    Data {
+        sn: u32,
+        payload: &'a [u8],
+        headed: bool,
+    },
     Ack(AckFrame<'a>),
     Ping,
-    Parity { first: u32, count: u8, index: u8, length: u16, payload: &'a [u8] },
-    Credit { stream: u32, end: u32 },
+    Parity {
+        first: u32,
+        count: u8,
+        index: u8,
+        length: u16,
+        payload: &'a [u8],
+    },
+    Credit {
+        stream: u32,
+        end: u32,
+    },
 }
 
 fn take<'a>(packet: &'a [u8], pos: &mut usize, len: usize) -> Option<&'a [u8]> {
@@ -80,7 +96,10 @@ pub(crate) fn parse_header(packet: &[u8]) -> Option<(u32, bool)> {
     if packet.len() < PACKET_HEADER_LEN || packet[0] & VERSION_MASK != VERSION_BITS {
         return None;
     }
-    Some((u32::from_be_bytes([0, packet[0] & 0x0F, packet[1], packet[2]]), packet[0] & EAGER_ACK_FLAG != 0))
+    Some((
+        u32::from_be_bytes([0, packet[0] & 0x0F, packet[1], packet[2]]),
+        packet[0] & EAGER_ACK_FLAG != 0,
+    ))
 }
 
 pub(crate) fn parse_frame<'a>(packet: &'a [u8], pos: &mut usize) -> Option<Frame<'a>> {
@@ -93,7 +112,11 @@ pub(crate) fn parse_frame<'a>(packet: &'a [u8], pos: &mut usize) -> Option<Frame
             if len == 0 || (headed && len < STREAM_HEADER_LEN) {
                 return None;
             }
-            Some(Frame::Data { sn, payload: take(packet, pos, len)?, headed })
+            Some(Frame::Data {
+                sn,
+                payload: take(packet, pos, len)?,
+                headed,
+            })
         }
         FRAME_ACK => {
             let largest = take_u24(packet, pos)?;
@@ -106,7 +129,14 @@ pub(crate) fn parse_frame<'a>(packet: &'a [u8], pos: &mut usize) -> Option<Frame
                 return None;
             }
             let ranges = take(packet, pos, count * ACK_RANGE_LEN)?;
-            Some(Frame::Ack(AckFrame { largest, delay_us, una, window, first_run, ranges }))
+            Some(Frame::Ack(AckFrame {
+                largest,
+                delay_us,
+                una,
+                window,
+                first_run,
+                ranges,
+            }))
         }
         FRAME_PING => Some(Frame::Ping),
         FRAME_PARITY => {
@@ -118,9 +148,18 @@ pub(crate) fn parse_frame<'a>(packet: &'a [u8], pos: &mut usize) -> Option<Frame
                 return None;
             }
             let payload = take(packet, pos, packet.len() - *pos)?;
-            Some(Frame::Parity { first, count, index, length, payload })
+            Some(Frame::Parity {
+                first,
+                count,
+                index,
+                length,
+                payload,
+            })
         }
-        FRAME_CREDIT => Some(Frame::Credit { stream: take_u32(packet, pos)?, end: take_u32(packet, pos)? }),
+        FRAME_CREDIT => Some(Frame::Credit {
+            stream: take_u32(packet, pos)?,
+            end: take_u32(packet, pos)?,
+        }),
         _ => None,
     }
 }
@@ -133,7 +172,13 @@ pub(crate) fn write_header(out: &mut [u8], packet_number: u64, eager_ack: bool) 
     PACKET_HEADER_LEN
 }
 
-pub(crate) fn write_data(out: &mut [u8], used: usize, sn: u64, payload: &[u8], headed: bool) -> usize {
+pub(crate) fn write_data(
+    out: &mut [u8],
+    used: usize,
+    sn: u64,
+    payload: &[u8],
+    headed: bool,
+) -> usize {
     let end = used + DATA_HEADER_LEN;
     out[used] = FRAME_DATA;
     out[used + 1..used + 5].copy_from_slice(&(sn as u32).to_be_bytes());
@@ -143,7 +188,15 @@ pub(crate) fn write_data(out: &mut [u8], used: usize, sn: u64, payload: &[u8], h
     end + payload.len()
 }
 
-pub(crate) fn write_parity(out: &mut [u8], used: usize, first: u64, count: u8, index: u8, length: u16, payload: &[u8]) -> usize {
+pub(crate) fn write_parity(
+    out: &mut [u8],
+    used: usize,
+    first: u64,
+    count: u8,
+    index: u8,
+    length: u16,
+    payload: &[u8],
+) -> usize {
     let end = used + PARITY_HEADER_LEN;
     out[used] = FRAME_PARITY;
     out[used + 1..used + 3].copy_from_slice(&(first as u16).to_be_bytes());
@@ -185,7 +238,10 @@ pub(crate) fn is_close_frame(frames: &[u8]) -> bool {
 }
 
 pub(crate) fn is_path_frame(frames: &[u8]) -> bool {
-    matches!(frames.first(), Some(&FRAME_PATH_CHALLENGE | &FRAME_PATH_RESPONSE | &FRAME_PATH_CHALLENGE_SAME_ROUTE))
+    matches!(
+        frames.first(),
+        Some(&FRAME_PATH_CHALLENGE | &FRAME_PATH_RESPONSE | &FRAME_PATH_CHALLENGE_SAME_ROUTE)
+    )
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -227,9 +283,12 @@ pub(crate) fn write_ack(
     let header = used;
     out[header] = FRAME_ACK;
     out[header + 1..header + 4].copy_from_slice(&(first_high as u32).to_be_bytes()[1..]);
-    out[header + 4..header + 6].copy_from_slice(&((delay_us / ACK_DELAY_UNIT_US).min(u16::MAX as u64) as u16).to_be_bytes());
+    out[header + 4..header + 6].copy_from_slice(
+        &((delay_us / ACK_DELAY_UNIT_US).min(u16::MAX as u64) as u16).to_be_bytes(),
+    );
     out[header + 6..header + 9].copy_from_slice(&(una as u32).to_be_bytes()[1..]);
-    out[header + 9..header + 11].copy_from_slice(&(window.min(u16::MAX as u32) as u16).to_be_bytes());
+    out[header + 9..header + 11]
+        .copy_from_slice(&(window.min(u16::MAX as u32) as u16).to_be_bytes());
     out[header + 11..header + 13].copy_from_slice(&(first_run as u16).to_be_bytes());
 
     let mut cursor = header + ACK_FIXED_LEN;
@@ -240,7 +299,11 @@ pub(crate) fn write_ack(
             break;
         }
         let stale = count >= MAX_SENT_ACK_RANGES || !fresh;
-        if stale && !late_packets.iter().any(|&number| low <= number && number <= high) {
+        if stale
+            && !late_packets
+                .iter()
+                .any(|&number| low <= number && number <= high)
+        {
             continue;
         }
         let gap = previous_low - high - 1;

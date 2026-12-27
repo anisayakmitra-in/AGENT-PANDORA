@@ -7,7 +7,9 @@ use crate::admission::{self, COOKIE_LEN, COOKIE_REPLY, COOKIE_USABLE_US, MAC_LEN
 use crate::connection::{Config, Connection, PacketError, Stats};
 use crate::crypto::{Crypto, HASH_LEN, PUBLIC_KEY_LEN, TAG_LEN};
 use crate::ids::ConnectionIds;
-use crate::noise::{FIRST_MESSAGE_FIXED_LEN, Handshake, HandshakeError, SECOND_MESSAGE_FIXED_LEN, TransportKeys};
+use crate::noise::{
+    FIRST_MESSAGE_FIXED_LEN, Handshake, HandshakeError, SECOND_MESSAGE_FIXED_LEN, TransportKeys,
+};
 use crate::stream::{Priority, SendProgress, StreamEvent, StreamProgress};
 use crate::wire;
 
@@ -83,7 +85,10 @@ fn padded(id: u32, payload: &[u8], total: usize) -> Vec<u8> {
 
 fn unpadded(plain: &[u8]) -> Option<(u32, &[u8])> {
     let id = read_id(plain, 0)?;
-    let length = u16::from_be_bytes([*plain.get(CONNECTION_ID_LEN)?, *plain.get(CONNECTION_ID_LEN + 1)?]) as usize;
+    let length = u16::from_be_bytes([
+        *plain.get(CONNECTION_ID_LEN)?,
+        *plain.get(CONNECTION_ID_LEN + 1)?,
+    ]) as usize;
     Some((id, plain.get(PAYLOAD_PREFIX..PAYLOAD_PREFIX + length)?))
 }
 
@@ -184,7 +189,10 @@ struct ReplayWindow {
 
 impl ReplayWindow {
     fn new() -> Self {
-        Self { largest: None, seen: [0; REPLAY_WORDS] }
+        Self {
+            largest: None,
+            seen: [0; REPLAY_WORDS],
+        }
     }
 
     fn expected(&self, initial: u64) -> u64 {
@@ -268,15 +276,26 @@ impl<C: Crypto> Incoming<C> {
         if !is_initiation(packet) || packet.len() < 1 + MACS_LEN {
             return Err(PacketError::Malformed);
         }
-        if !admission::check_mac1(crypto, &admission::mac1_key(crypto, &crypto.static_public()), packet) {
+        if !admission::check_mac1(
+            crypto,
+            &admission::mac1_key(crypto, &crypto.static_public()),
+            packet,
+        ) {
             return Err(PacketError::Unauthenticated);
         }
         let mut handshake = Handshake::responder(crypto, prologue);
         let mut plain = Vec::new();
-        handshake.read_first(crypto, &packet[1..packet.len() - MACS_LEN], &mut plain).map_err(packet_error)?;
+        handshake
+            .read_first(crypto, &packet[1..packet.len() - MACS_LEN], &mut plain)
+            .map_err(packet_error)?;
         let (remote_id, payload) = unpadded(&plain).ok_or(PacketError::Malformed)?;
         let payload = payload.to_vec();
-        Ok(Self { handshake, payload, initiation: packet.to_vec(), remote_id })
+        Ok(Self {
+            handshake,
+            payload,
+            initiation: packet.to_vec(),
+            remote_id,
+        })
     }
 
     pub fn remote_static(&self) -> &[u8; PUBLIC_KEY_LEN] {
@@ -287,10 +306,18 @@ impl<C: Crypto> Incoming<C> {
         &self.payload
     }
 
-    pub fn accept(self, crypto: C, config: Config, payload: &[u8], now_us: u64) -> Result<SecureConnection<C>, HandshakeError> {
-        let known_ephemeral = ephemeral_of(&self.initiation).and_then(|bytes| bytes.try_into().ok());
+    pub fn accept(
+        self,
+        crypto: C,
+        config: Config,
+        payload: &[u8],
+        now_us: u64,
+    ) -> Result<SecureConnection<C>, HandshakeError> {
+        let known_ephemeral =
+            ephemeral_of(&self.initiation).and_then(|bytes| bytes.try_into().ok());
         let (phase, accepted) = respond(&crypto, &config, self, payload, now_us)?;
-        let mut connection = SecureConnection::new(crypto, config, phase, accepted.remote_static, now_us);
+        let mut connection =
+            SecureConnection::new(crypto, config, phase, accepted.remote_static, now_us);
         connection.adopt(accepted);
         connection.known_ephemeral = known_ephemeral;
         Ok(connection)
@@ -304,15 +331,34 @@ struct Accepted {
     remote_id: u32,
 }
 
-fn respond<C: Crypto>(crypto: &C, config: &Config, incoming: Incoming<C>, payload: &[u8], now_us: u64) -> Result<(Phase<C>, Accepted), HandshakeError> {
-    let Incoming { mut handshake, payload: remote_payload, initiation, remote_id } = incoming;
+fn respond<C: Crypto>(
+    crypto: &C,
+    config: &Config,
+    incoming: Incoming<C>,
+    payload: &[u8],
+    now_us: u64,
+) -> Result<(Phase<C>, Accepted), HandshakeError> {
+    let Incoming {
+        mut handshake,
+        payload: remote_payload,
+        initiation,
+        remote_id,
+    } = incoming;
     let total = config.send_limit().min(initiation.len());
     if total < RESPONSE_OVERHEAD || payload.len() > total - RESPONSE_OVERHEAD {
         return Err(HandshakeError::PayloadTooLarge);
     }
     let mut message = vec![RESPONSE];
     message.extend_from_slice(&remote_id.to_be_bytes());
-    handshake.write_second(crypto, &padded(config.connection_id, payload, total - RESPONSE_PREFIX - SECOND_MESSAGE_FIXED_LEN), &mut message)?;
+    handshake.write_second(
+        crypto,
+        &padded(
+            config.connection_id,
+            payload,
+            total - RESPONSE_PREFIX - SECOND_MESSAGE_FIXED_LEN,
+        ),
+        &mut message,
+    )?;
     let remote_static = *handshake.remote_static();
     let keys = handshake.finish(crypto).ok_or(HandshakeError::Malformed)?;
     let handshake_hash = keys.handshake_hash;
@@ -320,9 +366,21 @@ fn respond<C: Crypto>(crypto: &C, config: &Config, incoming: Incoming<C>, payloa
         keys: Keys::new(keys, config),
         confirmed: false,
         established_at: now_us,
-        response: Some(Response { message, initiation, due: true }),
+        response: Some(Response {
+            message,
+            initiation,
+            due: true,
+        }),
     };
-    Ok((phase, Accepted { remote_static, remote_payload, handshake_hash, remote_id }))
+    Ok((
+        phase,
+        Accepted {
+            remote_static,
+            remote_payload,
+            handshake_hash,
+            remote_id,
+        },
+    ))
 }
 
 struct Keys<C: Crypto> {
@@ -334,8 +392,16 @@ impl<C: Crypto> Keys<C> {
     fn new(keys: TransportKeys<C>, config: &Config) -> Self {
         let epoch = epoch_of(config.initial_packet_number);
         Self {
-            send: SendKey { epoch, key: keys.send },
-            recv: RecvKeys { epoch, current: keys.recv, previous: None, next: None },
+            send: SendKey {
+                epoch,
+                key: keys.send,
+            },
+            recv: RecvKeys {
+                epoch,
+                current: keys.recv,
+                previous: None,
+                next: None,
+            },
         }
     }
 }
@@ -358,7 +424,10 @@ impl<C: Crypto> Initiation<C> {
     }
 
     fn usable_cookie(&self, now_us: u64) -> Option<&[u8; COOKIE_LEN]> {
-        self.cookie.as_ref().filter(|(_, at)| now_us.saturating_sub(*at) < COOKIE_USABLE_US).map(|(cookie, _)| cookie)
+        self.cookie
+            .as_ref()
+            .filter(|(_, at)| now_us.saturating_sub(*at) < COOKIE_USABLE_US)
+            .map(|(cookie, _)| cookie)
     }
 }
 
@@ -441,11 +510,16 @@ impl Paths {
     }
 
     fn candidate(&self, path: u64) -> Option<&Candidate> {
-        self.candidates.iter().find(|candidate| candidate.path == path)
+        self.candidates
+            .iter()
+            .find(|candidate| candidate.path == path)
     }
 
     fn cost(&self, path: u64) -> u8 {
-        self.costs.iter().find(|(known, _)| *known == path).map_or(0, |(_, cost)| *cost)
+        self.costs
+            .iter()
+            .find(|(known, _)| *known == path)
+            .map_or(0, |(_, cost)| *cost)
     }
 
     fn set_cost(&mut self, path: u64, cost: u8) {
@@ -454,7 +528,11 @@ impl Paths {
             return;
         }
         if self.costs.len() >= MAX_PATH_COSTS {
-            let busy = |known: u64| known == self.active || self.candidate(known).is_some() || self.alternates.contains(&known);
+            let busy = |known: u64| {
+                known == self.active
+                    || self.candidate(known).is_some()
+                    || self.alternates.contains(&known)
+            };
             if let Some(index) = self.costs.iter().position(|(known, _)| !busy(*known)) {
                 self.costs.remove(index);
             } else {
@@ -463,19 +541,35 @@ impl Paths {
         }
         self.costs.push((path, cost));
         let costs = &self.costs;
-        let cost_of = |known: &u64| costs.iter().find(|(path, _)| path == known).map_or(0, |(_, cost)| *cost);
+        let cost_of = |known: &u64| {
+            costs
+                .iter()
+                .find(|(path, _)| path == known)
+                .map_or(0, |(_, cost)| *cost)
+        };
         self.alternates.sort_by_key(cost_of);
     }
 
     fn room(&self, path: u64) -> Option<usize> {
-        let candidate = self.candidate(path).filter(|candidate| !candidate.proactive)?;
-        let room = candidate.received.saturating_mul(AMPLIFICATION_FACTOR).saturating_sub(candidate.sent);
+        let candidate = self
+            .candidate(path)
+            .filter(|candidate| !candidate.proactive)?;
+        let room = candidate
+            .received
+            .saturating_mul(AMPLIFICATION_FACTOR)
+            .saturating_sub(candidate.sent);
         Some(usize::try_from(room).unwrap_or(usize::MAX))
     }
 
     fn can_challenge(&self, candidate: &Candidate) -> bool {
-        candidate.idle_check.is_none_or(|check| check.validated_limit.is_none())
-            && candidate.challenges < MAX_CHALLENGES && (candidate.proactive || self.room(candidate.path).is_some_and(|room| room >= MIN_PROBE_LEN))
+        candidate
+            .idle_check
+            .is_none_or(|check| check.validated_limit.is_none())
+            && candidate.challenges < MAX_CHALLENGES
+            && (candidate.proactive
+                || self
+                    .room(candidate.path)
+                    .is_some_and(|room| room >= MIN_PROBE_LEN))
     }
 
     fn on_received(&mut self, now_us: u64, path: u64, bytes: usize) {
@@ -483,20 +577,40 @@ impl Paths {
             self.active_heard = now_us;
             self.active_heard_since_switch = true;
         }
-        if let Some(candidate) = self.candidates.iter_mut().find(|candidate| candidate.path == path) {
+        if let Some(candidate) = self
+            .candidates
+            .iter_mut()
+            .find(|candidate| candidate.path == path)
+        {
             candidate.received += bytes as u64;
         }
     }
 
     fn on_sent(&mut self, path: u64, bytes: usize) {
-        if let Some(candidate) = self.candidates.iter_mut().find(|candidate| candidate.path == path) {
+        if let Some(candidate) = self
+            .candidates
+            .iter_mut()
+            .find(|candidate| candidate.path == path)
+        {
             candidate.sent += bytes as u64;
         }
     }
 
-    fn push_candidate(&mut self, now_us: u64, path: u64, interval_us: u64, same_route: bool, proactive: bool, switch_on_pass: bool) -> &mut Candidate {
+    fn push_candidate(
+        &mut self,
+        now_us: u64,
+        path: u64,
+        interval_us: u64,
+        same_route: bool,
+        proactive: bool,
+        switch_on_pass: bool,
+    ) -> &mut Candidate {
         if self.candidates.len() == MAX_CANDIDATES {
-            let index = self.candidates.iter().position(|candidate| !candidate.proactive).unwrap_or(0);
+            let index = self
+                .candidates
+                .iter()
+                .position(|candidate| !candidate.proactive)
+                .unwrap_or(0);
             self.candidates.remove(index);
         }
         let deadline = now_us + interval_us * VALIDATION_RTOS;
@@ -525,7 +639,11 @@ impl Paths {
         if path == self.active {
             return false;
         }
-        if let Some(index) = self.candidates.iter().position(|candidate| candidate.path == path) {
+        if let Some(index) = self
+            .candidates
+            .iter()
+            .position(|candidate| candidate.path == path)
+        {
             let candidate = &mut self.candidates[index];
             candidate.proactive = true;
             if switch_on_pass && !candidate.switch_on_pass {
@@ -535,7 +653,9 @@ impl Paths {
                 } else {
                     candidate.switch_on_pass = true;
                     candidate.due_at = now_us;
-                    candidate.deadline = candidate.deadline.max(now_us + interval_us * VALIDATION_RTOS);
+                    candidate.deadline = candidate
+                        .deadline
+                        .max(now_us + interval_us * VALIDATION_RTOS);
                 }
                 return true;
             }
@@ -549,14 +669,28 @@ impl Paths {
         let active = self.cost(self.active);
         self.alternates.iter().copied().find(|&path| {
             self.cost(path) > active
-                && self.candidate(path).is_none_or(|candidate| !candidate.switch_on_pass)
+                && self
+                    .candidate(path)
+                    .is_none_or(|candidate| !candidate.switch_on_pass)
         })
     }
 
-    fn next_challenge(&mut self, now_us: u64, max_packet_size: usize) -> Option<(u64, u64, usize, bool)> {
-        let index = self.candidates.iter().position(|candidate| candidate.due_at <= now_us && self.can_challenge(candidate))?;
-        let step_down = self.candidates[index].challenges >= 2 && max_packet_size > SMALL_MTU_PROBE_LEN;
-        let budget = if step_down { SMALL_MTU_PROBE_LEN } else { max_packet_size };
+    fn next_challenge(
+        &mut self,
+        now_us: u64,
+        max_packet_size: usize,
+    ) -> Option<(u64, u64, usize, bool)> {
+        let index = self
+            .candidates
+            .iter()
+            .position(|candidate| candidate.due_at <= now_us && self.can_challenge(candidate))?;
+        let step_down =
+            self.candidates[index].challenges >= 2 && max_packet_size > SMALL_MTU_PROBE_LEN;
+        let budget = if step_down {
+            SMALL_MTU_PROBE_LEN
+        } else {
+            max_packet_size
+        };
         let size = match self.room(self.candidates[index].path) {
             Some(room) => (room / 2).clamp(MIN_PROBE_LEN, budget),
             None => budget,
@@ -574,14 +708,32 @@ impl Paths {
         Some((candidate.path, value, size, candidate.same_route))
     }
 
-    fn on_response(&mut self, now_us: u64, value: u64, response_size: usize, full_limit: usize) -> Option<(u64, usize)> {
-        let candidate = self.candidates.iter().find(|candidate| (candidate.first..candidate.first + candidate.challenges as u64).contains(&value))?;
+    fn on_response(
+        &mut self,
+        now_us: u64,
+        value: u64,
+        response_size: usize,
+        full_limit: usize,
+    ) -> Option<(u64, usize)> {
+        let candidate = self.candidates.iter().find(|candidate| {
+            (candidate.first..candidate.first + candidate.challenges as u64).contains(&value)
+        })?;
         let offset = (value - candidate.first) as usize;
-        let rtt_us = candidate.sent_at.get(offset).copied().map(|sent| now_us.saturating_sub(sent)).unwrap_or(0);
+        let rtt_us = candidate
+            .sent_at
+            .get(offset)
+            .copied()
+            .map(|sent| now_us.saturating_sub(sent))
+            .unwrap_or(0);
         let stepped_down = candidate.stepped_down.get(offset).copied().unwrap_or(false);
         let sent_size = candidate.sent_size.get(offset).copied().unwrap_or(0);
-        let full_proven = !stepped_down && (sent_size >= full_limit || (!candidate.proactive && response_size >= full_limit));
-        let limit = if full_proven { full_limit } else { full_limit.min(SMALL_MTU_PROBE_LEN) };
+        let full_proven = !stepped_down
+            && (sent_size >= full_limit || (!candidate.proactive && response_size >= full_limit));
+        let limit = if full_proven {
+            full_limit
+        } else {
+            full_limit.min(SMALL_MTU_PROBE_LEN)
+        };
         if self.probe_rtts.len() == MAX_PROBE_RTTS {
             self.probe_rtts.pop_front();
         }
@@ -613,7 +765,12 @@ impl Paths {
             self.alternates.push(path);
         }
         let costs = &self.costs;
-        let cost_of = |known: &u64| costs.iter().find(|(path, _)| path == known).map_or(0, |(_, cost)| *cost);
+        let cost_of = |known: &u64| {
+            costs
+                .iter()
+                .find(|(path, _)| path == known)
+                .map_or(0, |(_, cost)| *cost)
+        };
         self.alternates.sort_by_key(cost_of);
         self.alternates.truncate(MAX_ALTERNATES);
     }
@@ -629,21 +786,38 @@ impl Paths {
         if path == self.active {
             return;
         }
-        if let Some(entry) = self.recent_responses.iter_mut().find(|(known, _)| *known == path) {
+        if let Some(entry) = self
+            .recent_responses
+            .iter_mut()
+            .find(|(known, _)| *known == path)
+        {
             entry.1 = entry.1.max(until);
             return;
         }
         if self.recent_responses.len() == MAX_PENDING_RESPONSES
-            && let Some((index, _)) = self.recent_responses.iter().enumerate().min_by_key(|(_, (_, at))| *at)
+            && let Some((index, _)) = self
+                .recent_responses
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, (_, at))| *at)
         {
             self.recent_responses.remove(index);
         }
         self.recent_responses.push((path, until));
     }
 
-    fn next_response(&mut self, now_us: u64, max_packet_size: usize, hold_us: u64) -> Option<(u64, u64, usize)> {
+    fn next_response(
+        &mut self,
+        now_us: u64,
+        max_packet_size: usize,
+        hold_us: u64,
+    ) -> Option<(u64, u64, usize)> {
         while let Some((path, value, size)) = self.responses.pop_front() {
-            let size = if path == self.active { max_packet_size } else { self.room(path).map_or(size, |room| room.min(size)) };
+            let size = if path == self.active {
+                max_packet_size
+            } else {
+                self.room(path).map_or(size, |room| room.min(size))
+            };
             if size >= MIN_PROBE_LEN {
                 self.record_response(path, now_us.saturating_add(hold_us));
                 return Some((path, value, size));
@@ -654,7 +828,8 @@ impl Paths {
 
     fn expire(&mut self, now_us: u64) -> u64 {
         let before = self.candidates.len();
-        self.candidates.retain(|candidate| candidate.deadline > now_us);
+        self.candidates
+            .retain(|candidate| candidate.deadline > now_us);
         if !self.recent_responses.is_empty() {
             self.recent_responses.retain(|&(_, until)| until > now_us);
         }
@@ -708,9 +883,16 @@ pub struct SecureConnection<C: Crypto> {
 }
 
 impl<C: Crypto> SecureConnection<C> {
-    fn new(crypto: C, config: Config, phase: Phase<C>, remote_static: [u8; PUBLIC_KEY_LEN], now_us: u64) -> Self {
+    fn new(
+        crypto: C,
+        config: Config,
+        phase: Phase<C>,
+        remote_static: [u8; PUBLIC_KEY_LEN],
+        now_us: u64,
+    ) -> Self {
         let local_static = crypto.static_public();
-        let connection = Connection::with_overhead(config.clone(), now_us, CONNECTION_ID_LEN + TAG_LEN);
+        let connection =
+            Connection::with_overhead(config.clone(), now_us, CONNECTION_ID_LEN + TAG_LEN);
         let scratch = vec![0; config.max_packet_size];
         let ids = ConnectionIds::new(config.connection_id);
         Self {
@@ -749,13 +931,27 @@ impl<C: Crypto> SecureConnection<C> {
         payload: &[u8],
         now_us: u64,
     ) -> Result<Self, HandshakeError> {
-        if config.send_limit() < INITIATION_OVERHEAD || payload.len() > max_handshake_payload(&config) {
+        if config.send_limit() < INITIATION_OVERHEAD
+            || payload.len() > max_handshake_payload(&config)
+        {
             return Err(HandshakeError::PayloadTooLarge);
         }
         let mut handshake = Handshake::initiator(&crypto, prologue, remote_static);
         let mut message = vec![INITIATION];
-        handshake.write_first(&crypto, &padded(config.connection_id, payload, config.send_limit() - 1 - FIRST_MESSAGE_FIXED_LEN - MACS_LEN), &mut message)?;
-        let mac1 = admission::mac(&crypto, &admission::mac1_key(&crypto, remote_static), &message);
+        handshake.write_first(
+            &crypto,
+            &padded(
+                config.connection_id,
+                payload,
+                config.send_limit() - 1 - FIRST_MESSAGE_FIXED_LEN - MACS_LEN,
+            ),
+            &mut message,
+        )?;
+        let mac1 = admission::mac(
+            &crypto,
+            &admission::mac1_key(&crypto, remote_static),
+            &message,
+        );
         message.extend_from_slice(&mac1);
         message.extend_from_slice(&[0; MAC_LEN]);
         let phase = Phase::Initiating(Box::new(Initiation {
@@ -779,7 +975,14 @@ impl<C: Crypto> SecureConnection<C> {
     }
 
     pub fn is_established(&self) -> bool {
-        !self.is_dead() && matches!(self.phase, Phase::Established { confirmed: true, .. })
+        !self.is_dead()
+            && matches!(
+                self.phase,
+                Phase::Established {
+                    confirmed: true,
+                    ..
+                }
+            )
     }
 
     pub fn remote_static(&self) -> &[u8; PUBLIC_KEY_LEN] {
@@ -822,7 +1025,13 @@ impl<C: Crypto> SecureConnection<C> {
         if self.is_dead() || self.closing > 0 {
             return;
         }
-        if matches!(self.phase, Phase::Established { confirmed: true, .. }) {
+        if matches!(
+            self.phase,
+            Phase::Established {
+                confirmed: true,
+                ..
+            }
+        ) {
             self.closing = CLOSE_COPIES;
         } else {
             self.dead = true;
@@ -874,7 +1083,9 @@ impl<C: Crypto> SecureConnection<C> {
         if !self.is_established() {
             return false;
         }
-        let started = self.paths.probe(now_us, path, self.config.initial_rto_us, true);
+        let started = self
+            .paths
+            .probe(now_us, path, self.config.initial_rto_us, true);
         if started {
             self.stats.path_probes += 1;
         }
@@ -885,7 +1096,9 @@ impl<C: Crypto> SecureConnection<C> {
         if !self.is_established() {
             return false;
         }
-        let started = self.paths.probe(now_us, path, self.config.initial_rto_us, false);
+        let started = self
+            .paths
+            .probe(now_us, path, self.config.initial_rto_us, false);
         if started {
             self.stats.path_probes += 1;
         }
@@ -901,13 +1114,19 @@ impl<C: Crypto> SecureConnection<C> {
     }
 
     fn active_quiet(connection: &Connection, paths: &Paths, now_us: u64, floor_us: u64) -> bool {
-        let quiet = floor_us.max(ACTIVE_QUIET_RTTS * connection.srtt_us().max(paths.previous_srtt_us));
+        let quiet =
+            floor_us.max(ACTIVE_QUIET_RTTS * connection.srtt_us().max(paths.previous_srtt_us));
         now_us.saturating_sub(paths.active_heard) >= quiet
     }
 
     fn active_dead(connection: &Connection, paths: &Paths, now_us: u64) -> bool {
-        let threshold = if paths.active_heard_since_switch { FAILING_TIMEOUTS } else { FAILING_TIMEOUTS_AFTER_SWITCH };
-        connection.timeouts_in_a_row() >= threshold && Self::active_quiet(connection, paths, now_us, DEAD_QUIET_US)
+        let threshold = if paths.active_heard_since_switch {
+            FAILING_TIMEOUTS
+        } else {
+            FAILING_TIMEOUTS_AFTER_SWITCH
+        };
+        connection.timeouts_in_a_row() >= threshold
+            && Self::active_quiet(connection, paths, now_us, DEAD_QUIET_US)
     }
 
     fn observe_peer_path(&mut self, now_us: u64, path: u64, same_route: bool) {
@@ -917,7 +1136,11 @@ impl<C: Crypto> SecureConnection<C> {
             return;
         }
         let idle_check = if paths.cost(path) > paths.cost(paths.active) {
-            let current_check = |candidate: &Candidate| candidate.idle_check.filter(|check| check.active_heard == paths.active_heard);
+            let current_check = |candidate: &Candidate| {
+                candidate
+                    .idle_check
+                    .filter(|check| check.active_heard == paths.active_heard)
+            };
             if paths.candidate(path).and_then(current_check).is_some() {
                 return;
             }
@@ -926,22 +1149,41 @@ impl<C: Crypto> SecureConnection<C> {
             } else if let Some(check) = paths.candidates.iter().find_map(current_check) {
                 check.until
             } else {
-                if self.connection.bytes_in_flight() != 0 || !Self::active_quiet(&self.connection, paths, now_us, ACTIVE_QUIET_US) {
+                if self.connection.bytes_in_flight() != 0
+                    || !Self::active_quiet(&self.connection, paths, now_us, ACTIVE_QUIET_US)
+                {
                     return;
                 }
                 None
             };
-            Some(IdlePathCheck { active_heard: paths.active_heard, until, validated_limit: None })
+            Some(IdlePathCheck {
+                active_heard: paths.active_heard,
+                until,
+                validated_limit: None,
+            })
         } else {
             None
         };
-        if let Some(candidate) = paths.candidates.iter_mut().find(|candidate| candidate.path == path) {
+        if let Some(candidate) = paths
+            .candidates
+            .iter_mut()
+            .find(|candidate| candidate.path == path)
+        {
             if idle_check.is_some() {
                 candidate.idle_check = idle_check;
             }
             return;
         }
-        paths.push_candidate(now_us, path, self.config.initial_rto_us, same_route, false, true).idle_check = idle_check;
+        paths
+            .push_candidate(
+                now_us,
+                path,
+                self.config.initial_rto_us,
+                same_route,
+                false,
+                true,
+            )
+            .idle_check = idle_check;
         self.stats.path_challenges += 1;
     }
 
@@ -1013,11 +1255,22 @@ impl<C: Crypto> SecureConnection<C> {
         self.on_packet_via(now_us, self.paths.active, packet)
     }
 
-    pub fn on_packet_via(&mut self, now_us: u64, path: u64, packet: &[u8]) -> Result<(), PacketError> {
+    pub fn on_packet_via(
+        &mut self,
+        now_us: u64,
+        path: u64,
+        packet: &[u8],
+    ) -> Result<(), PacketError> {
         self.on_packet_via_route(now_us, path, false, packet)
     }
 
-    pub fn on_packet_via_route(&mut self, now_us: u64, path: u64, same_route: bool, packet: &[u8]) -> Result<(), PacketError> {
+    pub fn on_packet_via_route(
+        &mut self,
+        now_us: u64,
+        path: u64,
+        same_route: bool,
+        packet: &[u8],
+    ) -> Result<(), PacketError> {
         if self.is_dead() {
             return Err(PacketError::Dead);
         }
@@ -1035,8 +1288,20 @@ impl<C: Crypto> SecureConnection<C> {
         result
     }
 
-    fn on_transport(&mut self, now_us: u64, path: u64, same_route: bool, packet: &[u8]) -> Result<(), PacketError> {
-        let Phase::Established { keys, confirmed, response, .. } = &mut self.phase else {
+    fn on_transport(
+        &mut self,
+        now_us: u64,
+        path: u64,
+        same_route: bool,
+        packet: &[u8],
+    ) -> Result<(), PacketError> {
+        let Phase::Established {
+            keys,
+            confirmed,
+            response,
+            ..
+        } = &mut self.phase
+        else {
             return Err(PacketError::Unauthenticated);
         };
         if packet.len() < DATA_PREFIX + 1 + TAG_LEN || packet.len() > self.config.max_packet_size {
@@ -1047,7 +1312,11 @@ impl<C: Crypto> SecureConnection<C> {
         if !self.ids.accepts(destination) {
             return Err(PacketError::Unauthenticated);
         }
-        let number = wire::expand(truncated, self.replay.expected(self.config.initial_packet_number), wire::PACKET_NUMBER_BITS);
+        let number = wire::expand(
+            truncated,
+            self.replay.expected(self.config.initial_packet_number),
+            wire::PACKET_NUMBER_BITS,
+        );
         let duplicate = !self.replay.is_fresh(number);
         if duplicate && (self.replay.largest != Some(number) || path == self.paths.active) {
             return Err(PacketError::Replayed);
@@ -1056,11 +1325,16 @@ impl<C: Crypto> SecureConnection<C> {
             return Err(Self::forgery(&mut self.dead, &self.stats));
         };
         let body_end = packet.len() - TAG_LEN;
-        let tag: [u8; TAG_LEN] = packet[body_end..].try_into().map_err(|_| PacketError::Malformed)?;
+        let tag: [u8; TAG_LEN] = packet[body_end..]
+            .try_into()
+            .map_err(|_| PacketError::Malformed)?;
         let plain = &mut self.scratch[..body_end];
         plain.copy_from_slice(&packet[..body_end]);
         let (header, body) = plain.split_at_mut(DATA_PREFIX);
-        if !self.crypto.open(keys.recv.key(slot), number, header, body, &tag) {
+        if !self
+            .crypto
+            .open(keys.recv.key(slot), number, header, body, &tag)
+        {
             return Err(Self::forgery(&mut self.dead, &self.stats));
         }
         if duplicate {
@@ -1100,8 +1374,13 @@ impl<C: Crypto> SecureConnection<C> {
             self.paths.on_received(now_us, path, packet.len());
             return Ok(());
         }
-        self.scratch.copy_within(..wire::PACKET_HEADER_LEN, CONNECTION_ID_LEN);
-        let result = self.connection.on_packet_numbered(now_us, Some(number), &self.scratch[CONNECTION_ID_LEN..body_end]);
+        self.scratch
+            .copy_within(..wire::PACKET_HEADER_LEN, CONNECTION_ID_LEN);
+        let result = self.connection.on_packet_numbered(
+            now_us,
+            Some(number),
+            &self.scratch[CONNECTION_ID_LEN..body_end],
+        );
         if result.is_ok() && newest {
             self.observe_peer_path(now_us, path, same_route);
         }
@@ -1109,17 +1388,29 @@ impl<C: Crypto> SecureConnection<C> {
         result
     }
 
-    fn on_probe(&mut self, now_us: u64, path: u64, size: usize, destination: u32, frame: wire::PathFrame, value: u64) {
+    fn on_probe(
+        &mut self,
+        now_us: u64,
+        path: u64,
+        size: usize,
+        destination: u32,
+        frame: wire::PathFrame,
+        value: u64,
+    ) {
         self.connection.on_probe_received(size);
         self.paths.on_received(now_us, path, size);
         if path == self.paths.active {
-            self.paths.candidates.retain(|candidate| candidate.proactive || candidate.idle_check.is_none());
+            self.paths
+                .candidates
+                .retain(|candidate| candidate.proactive || candidate.idle_check.is_none());
         }
         match frame {
             wire::PathFrame::Challenge { same_route } => {
                 self.paths.queue_response(path, value, size);
                 let window = self.config.initial_rto_us * VALIDATION_RTOS;
-                let recently_switched = self.switched_at.is_some_and(|at| now_us.saturating_sub(at) < window);
+                let recently_switched = self
+                    .switched_at
+                    .is_some_and(|at| now_us.saturating_sub(at) < window);
                 if path == self.paths.active && self.last_id_challenge != Some(destination) {
                     self.paths.recent_responses.clear();
                     self.retain_connection_id_paths(now_us);
@@ -1127,14 +1418,23 @@ impl<C: Crypto> SecureConnection<C> {
                     self.last_id_challenge = Some(destination);
                 }
                 if same_route && path == self.paths.active {
-                    self.connection.hold_timeouts(now_us + 2 * self.connection.srtt_us());
-                } else if path == self.paths.active && !recently_switched && self.moved_at.is_none_or(|at| now_us.saturating_sub(at) >= window) {
+                    self.connection
+                        .hold_timeouts(now_us + 2 * self.connection.srtt_us());
+                } else if path == self.paths.active
+                    && !recently_switched
+                    && self
+                        .moved_at
+                        .is_none_or(|at| now_us.saturating_sub(at) >= window)
+                {
                     self.moved_at = Some(now_us);
                     self.connection.on_path_change(now_us);
                 }
             }
             wire::PathFrame::Response => {
-                if let Some((path, limit)) = self.paths.on_response(now_us, value, size, self.config.send_limit()) {
+                if let Some((path, limit)) =
+                    self.paths
+                        .on_response(now_us, value, size, self.config.send_limit())
+                {
                     self.finish_validation(now_us, path, limit);
                 }
             }
@@ -1144,7 +1444,14 @@ impl<C: Crypto> SecureConnection<C> {
     fn finish_validation(&mut self, now_us: u64, path: u64, limit: usize) {
         let costlier = self.paths.cost(path) > self.paths.cost(self.paths.active);
         let dead = costlier && Self::active_dead(&self.connection, &self.paths, now_us);
-        let Some(candidate) = self.paths.candidates.iter_mut().find(|candidate| candidate.path == path) else { return };
+        let Some(candidate) = self
+            .paths
+            .candidates
+            .iter_mut()
+            .find(|candidate| candidate.path == path)
+        else {
+            return;
+        };
         let same_route = candidate.same_route;
         let mut switch = candidate.switch_on_pass && (!costlier || dead);
         if let Some(check) = &mut candidate.idle_check
@@ -1161,7 +1468,8 @@ impl<C: Crypto> SecureConnection<C> {
             self.stats.alternates_kept += 1;
             return;
         }
-        self.paths.switch_to(now_us, path, self.connection.srtt_us());
+        self.paths
+            .switch_to(now_us, path, self.connection.srtt_us());
         self.switched_at = Some(now_us);
         if same_route {
             self.connection.on_port_change();
@@ -1189,7 +1497,9 @@ impl<C: Crypto> SecureConnection<C> {
         let Phase::Initiating(initiation) = &mut self.phase else {
             return Err(PacketError::Replayed);
         };
-        let cookie = admission::open_cookie(&self.crypto, &self.remote_static, initiation.mac1(), packet).ok_or(PacketError::Unauthenticated)?;
+        let cookie =
+            admission::open_cookie(&self.crypto, &self.remote_static, initiation.mac1(), packet)
+                .ok_or(PacketError::Unauthenticated)?;
         if initiation.usable_cookie(now_us).is_none() {
             initiation.next_send_at = now_us;
         }
@@ -1199,7 +1509,10 @@ impl<C: Crypto> SecureConnection<C> {
     }
 
     fn on_initiation(&mut self, now_us: u64, path: u64, packet: &[u8]) -> Result<(), PacketError> {
-        if let Phase::Established { response: Some(response), .. } = &mut self.phase
+        if let Phase::Established {
+            response: Some(response),
+            ..
+        } = &mut self.phase
             && same_request(&response.initiation, packet)
         {
             response.due = true;
@@ -1207,7 +1520,10 @@ impl<C: Crypto> SecureConnection<C> {
             self.ids.handshake_path(path);
             return Ok(());
         }
-        if self.known_ephemeral.is_some_and(|known| ephemeral_of(packet) == Some(&known[..])) {
+        if self
+            .known_ephemeral
+            .is_some_and(|known| ephemeral_of(packet) == Some(&known[..]))
+        {
             return Err(PacketError::Replayed);
         }
         let Phase::Initiating(initiation) = &self.phase else {
@@ -1223,7 +1539,8 @@ impl<C: Crypto> SecureConnection<C> {
             return Ok(());
         }
         let payload = initiation.payload.clone();
-        let (phase, accepted) = respond(&self.crypto, &self.config, incoming, &payload, now_us).map_err(packet_error)?;
+        let (phase, accepted) = respond(&self.crypto, &self.config, incoming, &payload, now_us)
+            .map_err(packet_error)?;
         self.phase = phase;
         self.known_ephemeral = ephemeral;
         self.adopt(accepted);
@@ -1236,21 +1553,43 @@ impl<C: Crypto> SecureConnection<C> {
         let Phase::Initiating(initiation) = &mut self.phase else {
             return Err(PacketError::Replayed);
         };
-        let handshake = initiation.handshake.as_mut().ok_or(PacketError::Malformed)?;
+        let handshake = initiation
+            .handshake
+            .as_mut()
+            .ok_or(PacketError::Malformed)?;
         let mut plain = Vec::new();
-        handshake.read_second(&self.crypto, packet.get(RESPONSE_PREFIX..).unwrap_or(&[]), &mut plain).map_err(packet_error)?;
-        let Some((remote_id, remote_payload)) = unpadded(&plain).map(|(id, payload)| (id, payload.to_vec())) else {
+        handshake
+            .read_second(
+                &self.crypto,
+                packet.get(RESPONSE_PREFIX..).unwrap_or(&[]),
+                &mut plain,
+            )
+            .map_err(packet_error)?;
+        let Some((remote_id, remote_payload)) =
+            unpadded(&plain).map(|(id, payload)| (id, payload.to_vec()))
+        else {
             self.dead = true;
             return Err(PacketError::Malformed);
         };
         if self.stats.handshake_retransmissions == 0 {
-            self.stats.handshake_rtt_us = initiation.first_sent_at.map_or(0, |sent| now_us.saturating_sub(sent));
+            self.stats.handshake_rtt_us = initiation
+                .first_sent_at
+                .map_or(0, |sent| now_us.saturating_sub(sent));
         }
-        let keys = initiation.handshake.take().and_then(|handshake| handshake.finish(&self.crypto)).ok_or(PacketError::Malformed)?;
+        let keys = initiation
+            .handshake
+            .take()
+            .and_then(|handshake| handshake.finish(&self.crypto))
+            .ok_or(PacketError::Malformed)?;
         self.handshake_hash = Some(keys.handshake_hash);
         self.remote_payload = Some(remote_payload);
         self.ids.set_remote(remote_id);
-        self.phase = Phase::Established { keys: Keys::new(keys, &self.config), confirmed: true, established_at: now_us, response: None };
+        self.phase = Phase::Established {
+            keys: Keys::new(keys, &self.config),
+            confirmed: true,
+            established_at: now_us,
+            response: None,
+        };
         self.connection.reset_clock(now_us);
         self.connection.ping();
         Ok(())
@@ -1289,7 +1628,11 @@ impl<C: Crypto> SecureConnection<C> {
                 self.stats.handshake_packets_sent += 1;
                 Some((size, current))
             }
-            Phase::Established { confirmed, response, .. } => {
+            Phase::Established {
+                confirmed,
+                response,
+                ..
+            } => {
                 if let Some(response) = response.as_mut().filter(|response| response.due) {
                     response.due = false;
                     let size = response.message.len();
@@ -1319,19 +1662,36 @@ impl<C: Crypto> SecureConnection<C> {
                     return Some((size, path));
                 }
                 let active_heard = self.paths.active_heard;
-                let probe = self.paths.candidates.iter().any(|candidate| candidate.idle_check.is_some_and(|check| check.needs_probe(active_heard)));
-                let (size, ping_sent) = self.connection.poll_transmit_with_probe(now_us, &mut out[CONNECTION_ID_LEN..], probe)?;
+                let probe = self.paths.candidates.iter().any(|candidate| {
+                    candidate
+                        .idle_check
+                        .is_some_and(|check| check.needs_probe(active_heard))
+                });
+                let (size, ping_sent) = self.connection.poll_transmit_with_probe(
+                    now_us,
+                    &mut out[CONNECTION_ID_LEN..],
+                    probe,
+                )?;
                 sent_idle_probe = probe && ping_sent;
                 out.copy_within(CONNECTION_ID_LEN..DATA_PREFIX, 0);
                 self.address(out, self.paths.active);
-                (size + CONNECTION_ID_LEN, self.connection.last_packet_number(), self.paths.active)
+                (
+                    size + CONNECTION_ID_LEN,
+                    self.connection.last_packet_number(),
+                    self.paths.active,
+                )
             }
         };
         let sealed = self.seal_into(out, size, number)?;
         if sent_idle_probe {
             let until = now_us + self.config.initial_rto_us.min(ACTIVE_QUIET_US);
             let active_heard = self.paths.active_heard;
-            for check in self.paths.candidates.iter_mut().filter_map(|candidate| candidate.idle_check.as_mut()) {
+            for check in self
+                .paths
+                .candidates
+                .iter_mut()
+                .filter_map(|candidate| candidate.idle_check.as_mut())
+            {
                 if check.needs_probe(active_heard) {
                     check.until = Some(until);
                 }
@@ -1369,19 +1729,28 @@ impl<C: Crypto> SecureConnection<C> {
 
     fn retain_connection_id_paths(&mut self, now_us: u64) {
         if !self.paths.recent_responses.is_empty() {
-            self.paths.recent_responses.retain(|&(_, until)| until > now_us);
+            self.paths
+                .recent_responses
+                .retain(|&(_, until)| until > now_us);
         }
         let paths = &self.paths;
         self.ids.retain_paths(|path| {
             path == paths.active
                 || paths.candidate(path).is_some()
                 || paths.responses.iter().any(|(reply, _, _)| *reply == path)
-                || paths.recent_responses.iter().any(|&(reply, _)| reply == path)
+                || paths
+                    .recent_responses
+                    .iter()
+                    .any(|&(reply, _)| reply == path)
         });
     }
 
     fn write_connection_ids(&mut self, now_us: u64, out: &mut [u8]) -> Option<(usize, u64, u64)> {
-        let retry = self.config.initial_rto_us.max(2 * self.connection.srtt_us()).min(self.config.max_rto_us);
+        let retry = self
+            .config
+            .initial_rto_us
+            .max(2 * self.connection.srtt_us())
+            .min(self.config.max_rto_us);
         let (length, retransmission) = self.ids.write(now_us, retry, &mut out[DATA_PREFIX..])?;
         let plain = DATA_PREFIX + length;
         let number = self.connection.take_packet_number(plain + TAG_LEN);
@@ -1393,13 +1762,19 @@ impl<C: Crypto> SecureConnection<C> {
 
     fn write_probe(&mut self, now_us: u64, out: &mut [u8]) -> Option<(usize, u64, u64)> {
         let hold_us = (self.config.initial_rto_us * VALIDATION_RTOS).max(1);
-        let (frame, path, value, size) = match self.paths.next_response(now_us, self.connection.effective_send_limit(), hold_us) {
-            Some((path, value, size)) => (wire::PathFrame::Response, path, value, size),
-            None => {
-                let (path, value, size, same_route) = self.paths.next_challenge(now_us, self.config.send_limit())?;
-                (wire::PathFrame::Challenge { same_route }, path, value, size)
-            }
-        };
+        let (frame, path, value, size) =
+            match self
+                .paths
+                .next_response(now_us, self.connection.effective_send_limit(), hold_us)
+            {
+                Some((path, value, size)) => (wire::PathFrame::Response, path, value, size),
+                None => {
+                    let (path, value, size, same_route) = self
+                        .paths
+                        .next_challenge(now_us, self.config.send_limit())?;
+                    (wire::PathFrame::Challenge { same_route }, path, value, size)
+                }
+            };
         let number = self.connection.take_packet_number(size);
         let plain = size - TAG_LEN;
         wire::write_header(out, number, false);
@@ -1413,7 +1788,9 @@ impl<C: Crypto> SecureConnection<C> {
             return None;
         }
         let heard = self.connection.last_heard();
-        let answered = self.silence_sent_at.is_some_and(|sent| heard > sent && self.connection.last_data_at() <= sent);
+        let answered = self
+            .silence_sent_at
+            .is_some_and(|sent| heard > sent && self.connection.last_data_at() <= sent);
         if answered {
             return Some(heard + self.config.dead_after_us / 2);
         }
@@ -1423,7 +1800,9 @@ impl<C: Crypto> SecureConnection<C> {
             _ => heard,
         };
         let at = last + base;
-        (at - heard < self.config.dead_after_us || at < self.silence_started_at + SILENCE_PROBE_INTERVALS * base).then_some(at)
+        (at - heard < self.config.dead_after_us
+            || at < self.silence_started_at + SILENCE_PROBE_INTERVALS * base)
+            .then_some(at)
     }
 
     fn silence_interval(&self) -> u64 {
@@ -1438,7 +1817,8 @@ impl<C: Crypto> SecureConnection<C> {
     }
 
     fn silence_deadline(&self, heard: u64) -> u64 {
-        (heard + self.config.dead_after_us).max(self.silence_started_at + SILENCE_PROBE_INTERVALS * self.silence_interval())
+        (heard + self.config.dead_after_us)
+            .max(self.silence_started_at + SILENCE_PROBE_INTERVALS * self.silence_interval())
     }
 
     pub fn tick(&mut self, now_us: u64) {
@@ -1447,11 +1827,17 @@ impl<C: Crypto> SecureConnection<C> {
         }
         let pending_since = match &self.phase {
             Phase::Initiating(initiation) => Some(initiation.started_at),
-            Phase::Established { confirmed: false, established_at, .. } => Some(*established_at),
+            Phase::Established {
+                confirmed: false,
+                established_at,
+                ..
+            } => Some(*established_at),
             Phase::Established { .. } => None,
         };
         match pending_since {
-            Some(since) if now_us.saturating_sub(since) >= self.config.dead_after_us => self.dead = true,
+            Some(since) if now_us.saturating_sub(since) >= self.config.dead_after_us => {
+                self.dead = true
+            }
             Some(_) => {}
             None => self.tick_established(now_us),
         }
@@ -1459,16 +1845,30 @@ impl<C: Crypto> SecureConnection<C> {
 
     fn tick_established(&mut self, now_us: u64) {
         self.stats.path_failures += self.paths.expire(now_us);
-        while let Some((path, limit)) = self.paths.candidates.iter().filter_map(|candidate| {
-            let check = candidate.idle_check.filter(|check| check.until.map_or(check.active_heard != self.paths.active_heard, |at| at <= now_us))?;
-            Some((candidate.path, check.validated_limit?))
-        }).min_by_key(|(path, _)| self.paths.cost(*path)) {
+        while let Some((path, limit)) = self
+            .paths
+            .candidates
+            .iter()
+            .filter_map(|candidate| {
+                let check = candidate.idle_check.filter(|check| {
+                    check
+                        .until
+                        .map_or(check.active_heard != self.paths.active_heard, |at| {
+                            at <= now_us
+                        })
+                })?;
+                Some((candidate.path, check.validated_limit?))
+            })
+            .min_by_key(|(path, _)| self.paths.cost(*path))
+        {
             self.finish_validation(now_us, path, limit);
         }
         self.retain_connection_id_paths(now_us);
         self.connection.tick(now_us);
         if now_us.saturating_sub(self.ticked_at) > 2 * self.silence_interval()
-            && self.silence_sent_at.is_some_and(|sent| sent >= self.connection.last_heard())
+            && self
+                .silence_sent_at
+                .is_some_and(|sent| sent >= self.connection.last_heard())
         {
             self.silence_sent_at = None;
         }
@@ -1479,7 +1879,9 @@ impl<C: Crypto> SecureConnection<C> {
         }
         if Self::active_dead(&self.connection, &self.paths, now_us)
             && let Some(path) = self.paths.fallback()
-            && self.paths.probe(now_us, path, self.config.initial_rto_us, true)
+            && self
+                .paths
+                .probe(now_us, path, self.config.initial_rto_us, true)
         {
             self.stats.path_probes += 1;
             self.stats.fallback_probes += 1;
@@ -1487,7 +1889,9 @@ impl<C: Crypto> SecureConnection<C> {
         if self.silence_ping_at().is_some_and(|at| at <= now_us) {
             let heard = self.connection.last_heard();
             let continues = self.silence_heard == heard
-                && self.silence_sent_at.is_some_and(|sent| now_us.saturating_sub(sent) <= 2 * self.silence_interval());
+                && self
+                    .silence_sent_at
+                    .is_some_and(|sent| now_us.saturating_sub(sent) <= 2 * self.silence_interval());
             if !continues {
                 self.silence_started_at = now_us;
             }
@@ -1499,7 +1903,13 @@ impl<C: Crypto> SecureConnection<C> {
     }
 
     pub fn needs_fine_timer(&self, granularity_us: u64) -> bool {
-        matches!(self.phase, Phase::Established { confirmed: true, .. }) && self.connection.needs_fine_timer(granularity_us)
+        matches!(
+            self.phase,
+            Phase::Established {
+                confirmed: true,
+                ..
+            }
+        ) && self.connection.needs_fine_timer(granularity_us)
     }
 
     pub fn next_wake(&self) -> Option<u64> {
@@ -1510,8 +1920,17 @@ impl<C: Crypto> SecureConnection<C> {
             return Some(0);
         }
         match &self.phase {
-            Phase::Initiating(initiation) => Some(initiation.next_send_at.min(initiation.started_at + self.config.dead_after_us)),
-            Phase::Established { confirmed: false, established_at, response, .. } => {
+            Phase::Initiating(initiation) => Some(
+                initiation
+                    .next_send_at
+                    .min(initiation.started_at + self.config.dead_after_us),
+            ),
+            Phase::Established {
+                confirmed: false,
+                established_at,
+                response,
+                ..
+            } => {
                 if response.as_ref().is_some_and(|response| response.due) {
                     Some(*established_at)
                 } else {
@@ -1520,7 +1939,8 @@ impl<C: Crypto> SecureConnection<C> {
             }
             Phase::Established { established_at, .. } => {
                 let mut wake = self.paths.wake_at();
-                let mut consider = |at: u64| wake = Some(wake.map_or(at, |value: u64| value.min(at)));
+                let mut consider =
+                    |at: u64| wake = Some(wake.map_or(at, |value: u64| value.min(at)));
                 if !self.paths.responses.is_empty() || self.connection.ping_pending() {
                     consider(*established_at);
                 }
@@ -1530,7 +1950,10 @@ impl<C: Crypto> SecureConnection<C> {
                 if let Some(at) = self.silence_ping_at() {
                     consider(at);
                 }
-                if self.silence_sent_at.is_some_and(|sent| sent >= self.connection.last_heard()) {
+                if self
+                    .silence_sent_at
+                    .is_some_and(|sent| sent >= self.connection.last_heard())
+                {
                     consider(self.silence_deadline(self.connection.last_heard()));
                 }
                 if let Some(at) = self.ids.next_wake() {

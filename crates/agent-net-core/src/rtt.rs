@@ -15,8 +15,22 @@ pub(crate) struct RttEstimator {
 }
 
 impl RttEstimator {
-    pub(crate) fn new(initial_rto_us: u64, min_rto_us: u64, max_rto_us: u64, ack_delay_us: u64) -> Self {
-        Self { srtt_us: 0, rttvar_us: 0, latest_us: 0, has_sample: false, initial_rto_us, min_rto_us, max_rto_us, ack_delay_us }
+    pub(crate) fn new(
+        initial_rto_us: u64,
+        min_rto_us: u64,
+        max_rto_us: u64,
+        ack_delay_us: u64,
+    ) -> Self {
+        Self {
+            srtt_us: 0,
+            rttvar_us: 0,
+            latest_us: 0,
+            has_sample: false,
+            initial_rto_us,
+            min_rto_us,
+            max_rto_us,
+            ack_delay_us,
+        }
     }
 
     pub(crate) fn observe(&mut self, sample_us: u64) {
@@ -50,13 +64,26 @@ impl RttEstimator {
         rto.max(self.min_rto_us)
     }
 
-    pub(crate) fn timeout_us(&self, consecutive_timeouts: u32, long_outage: bool, sparse: bool) -> u64 {
+    pub(crate) fn timeout_us(
+        &self,
+        consecutive_timeouts: u32,
+        long_outage: bool,
+        sparse: bool,
+    ) -> u64 {
         let base = self.base_rto_us();
         let ceiling = self.max_rto_us.max(base);
         let mut rto = base;
         let long = consecutive_timeouts >= LONG_OUTAGE_TIMEOUTS && long_outage;
-        let short_steps = if sparse { SPARSE_BACKOFF_STEPS } else { SHORT_BACKOFF_STEPS };
-        let steps = if !long { consecutive_timeouts.min(short_steps) } else { MAX_BACKOFF_STEPS };
+        let short_steps = if sparse {
+            SPARSE_BACKOFF_STEPS
+        } else {
+            SHORT_BACKOFF_STEPS
+        };
+        let steps = if !long {
+            consecutive_timeouts.min(short_steps)
+        } else {
+            MAX_BACKOFF_STEPS
+        };
         for _ in 0..steps {
             rto += rto / 2;
             if rto >= ceiling {
