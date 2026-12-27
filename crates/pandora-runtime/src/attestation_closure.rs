@@ -1,4 +1,4 @@
-//! Wave 10 (`v4.3.11`): SHA-256 Hash-Chained Audit Ledger, Ed25519 Signed Effect Receipts,
+//! Wave 10 (`v4.4.0`): SHA-256 Hash-Chained Audit Ledger, Ed25519 Signed Effect Receipts,
 //! Denning Non-Interference Lattice, Goldilocks ZK State Transition Attestation,
 //! Parliament Constitutional Policy Gate, Vault AEAD Envelope Descriptor,
 //! Cosign-Compatible Supply-Chain Bundle, Merkle Inclusion Proof (`O(log N)`),
@@ -334,7 +334,7 @@ mod tests {
         let bundle = export_cosign_bundle(b"binary", "deadbeef\"injected");
         assert!(bundle.canonical_json.contains("sigstore.bundle"));
         assert!(!bundle.canonical_json.contains("injected"));
-        let prof = compute_execution_profile_digest("4.3.11", "strict", true);
+        let prof = compute_execution_profile_digest("4.4.0", "strict", true);
         assert_eq!(prof.len(), 64);
     }
 }
