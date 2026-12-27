@@ -27,7 +27,12 @@ pub struct Admission {
 
 impl Default for Admission {
     fn default() -> Self {
-        Self { handshakes_per_second: 64, handshake_burst: 64, per_address_per_second: 8, per_address_burst: 16 }
+        Self {
+            handshakes_per_second: 64,
+            handshake_burst: 64,
+            per_address_per_second: 8,
+            per_address_burst: 16,
+        }
     }
 }
 
@@ -56,12 +61,25 @@ pub(crate) fn mac1_of(packet: &[u8]) -> Option<&[u8]> {
 }
 
 pub(crate) fn check_mac1<C: Crypto>(crypto: &C, key: &[u8; HASH_LEN], packet: &[u8]) -> bool {
-    let Some(end) = packet.len().checked_sub(2 * MAC_LEN) else { return false };
-    same(&mac(crypto, key, &packet[..end]), &packet[end..end + MAC_LEN])
+    let Some(end) = packet.len().checked_sub(2 * MAC_LEN) else {
+        return false;
+    };
+    same(
+        &mac(crypto, key, &packet[..end]),
+        &packet[end..end + MAC_LEN],
+    )
 }
 
-pub(crate) fn open_cookie<C: Crypto>(crypto: &C, responder: &[u8; PUBLIC_KEY_LEN], mac1: &[u8], packet: &[u8]) -> Option<[u8; COOKIE_LEN]> {
-    if packet.len() != COOKIE_REPLY_LEN || packet[0] != COOKIE_REPLY || !same(&packet[1..1 + MAC_LEN], mac1) {
+pub(crate) fn open_cookie<C: Crypto>(
+    crypto: &C,
+    responder: &[u8; PUBLIC_KEY_LEN],
+    mac1: &[u8],
+    packet: &[u8],
+) -> Option<[u8; COOKIE_LEN]> {
+    if packet.len() != COOKIE_REPLY_LEN
+        || packet[0] != COOKIE_REPLY
+        || !same(&packet[1..1 + MAC_LEN], mac1)
+    {
         return None;
     }
     let salt = &packet[1 + MAC_LEN..1 + MAC_LEN + SALT_LEN];
@@ -70,7 +88,9 @@ pub(crate) fn open_cookie<C: Crypto>(crypto: &C, responder: &[u8; PUBLIC_KEY_LEN
     let mut cookie = [0; COOKIE_LEN];
     cookie.copy_from_slice(&packet[start..start + COOKIE_LEN]);
     let tag: [u8; TAG_LEN] = packet[start + COOKIE_LEN..].try_into().ok()?;
-    crypto.open(&key, 0, mac1, &mut cookie, &tag).then_some(cookie)
+    crypto
+        .open(&key, 0, mac1, &mut cookie, &tag)
+        .then_some(cookie)
 }
 
 pub(crate) struct Gate<C: Crypto> {
@@ -84,7 +104,11 @@ impl<C: Crypto> Gate<C> {
         let public = crypto.static_public();
         let mac1_key = mac1_key(&crypto, &public);
         let cookie_key = cookie_key(&crypto, &public);
-        Self { crypto, mac1_key, cookie_key }
+        Self {
+            crypto,
+            mac1_key,
+            cookie_key,
+        }
     }
 
     pub(crate) fn mac1_ok(&self, packet: &[u8]) -> bool {
@@ -96,13 +120,17 @@ impl<C: Crypto> Gate<C> {
     }
 
     fn mac2_ok(&self, packet: &[u8], cookie: &[u8; COOKIE_LEN]) -> bool {
-        let Some(end) = packet.len().checked_sub(MAC_LEN) else { return false };
+        let Some(end) = packet.len().checked_sub(MAC_LEN) else {
+            return false;
+        };
         same(&mac(&self.crypto, cookie, &packet[..end]), &packet[end..])
     }
 
     fn reply(&self, packet: &[u8], cookie: [u8; COOKIE_LEN], salt: [u8; SALT_LEN]) -> Vec<u8> {
         let mac1 = mac1_of(packet).unwrap_or(&[]);
-        let key = self.crypto.key(&self.crypto.hmac(&self.cookie_key, &[&salt]));
+        let key = self
+            .crypto
+            .key(&self.crypto.hmac(&self.cookie_key, &[&salt]));
         let mut sealed = cookie;
         let tag = self.crypto.seal(&key, 0, mac1, &mut sealed);
         let mut reply = Vec::with_capacity(COOKIE_REPLY_LEN);
@@ -123,13 +151,19 @@ struct Bucket {
 
 impl Bucket {
     fn full(burst: u32, now_us: u64) -> Self {
-        Self { tokens: burst as u64 * UNIT, at: now_us }
+        Self {
+            tokens: burst as u64 * UNIT,
+            at: now_us,
+        }
     }
 
     fn take(&mut self, now_us: u64, per_second: u32, burst: u32) -> bool {
         let elapsed = now_us.saturating_sub(self.at);
         self.at = self.at.max(now_us);
-        self.tokens = self.tokens.saturating_add(elapsed.saturating_mul(per_second as u64)).min(burst as u64 * UNIT);
+        self.tokens = self
+            .tokens
+            .saturating_add(elapsed.saturating_mul(per_second as u64))
+            .min(burst as u64 * UNIT);
         if self.tokens < UNIT {
             return false;
         }
@@ -168,13 +202,28 @@ pub(crate) struct Admitter {
 
 impl Admitter {
     pub(crate) fn new() -> Self {
-        Self { config: Admission::default(), handshakes: None, busy_until: 0, secrets: None, limited: BTreeMap::new() }
+        Self {
+            config: Admission::default(),
+            handshakes: None,
+            busy_until: 0,
+            secrets: None,
+            limited: BTreeMap::new(),
+        }
     }
 
-    pub(crate) fn check<C: Crypto>(&mut self, gate: &Gate<C>, now_us: u64, address: &[u8], packet: &[u8], random: &mut dyn FnMut() -> u32) -> Verdict {
+    pub(crate) fn check<C: Crypto>(
+        &mut self,
+        gate: &Gate<C>,
+        now_us: u64,
+        address: &[u8],
+        packet: &[u8],
+        random: &mut dyn FnMut() -> u32,
+    ) -> Verdict {
         let config = self.config;
         if now_us >= self.busy_until {
-            let handshakes = self.handshakes.get_or_insert_with(|| Bucket::full(config.handshake_burst, now_us));
+            let handshakes = self
+                .handshakes
+                .get_or_insert_with(|| Bucket::full(config.handshake_burst, now_us));
             if handshakes.take(now_us, config.handshakes_per_second, config.handshake_burst) {
                 return Verdict::Process;
             }
@@ -184,18 +233,32 @@ impl Admitter {
         let current = gate.cookie(&secrets.current, address);
         let previous = gate.cookie(&secrets.previous, address);
         if gate.mac2_ok(packet, &current) || gate.mac2_ok(packet, &previous) {
-            return if self.limit(now_us, address) { Verdict::Process } else { Verdict::Throttled };
+            return if self.limit(now_us, address) {
+                Verdict::Process
+            } else {
+                Verdict::Throttled
+            };
         }
         Verdict::Cookie(gate.reply(packet, current, random_bytes(random)))
     }
 
     fn secrets(&mut self, now_us: u64, random: &mut dyn FnMut() -> u32) -> &Secrets {
-        let stale = self.secrets.as_ref().map(|secrets| now_us.saturating_sub(secrets.rotated_at) / COOKIE_ROTATION_US);
+        let stale = self
+            .secrets
+            .as_ref()
+            .map(|secrets| now_us.saturating_sub(secrets.rotated_at) / COOKIE_ROTATION_US);
         match stale {
-            None | Some(2..) => self.secrets = Some(Secrets { current: random_bytes(random), previous: random_bytes(random), rotated_at: now_us }),
+            None | Some(2..) => {
+                self.secrets = Some(Secrets {
+                    current: random_bytes(random),
+                    previous: random_bytes(random),
+                    rotated_at: now_us,
+                })
+            }
             Some(1) => {
                 if let Some(secrets) = self.secrets.as_mut() {
-                    secrets.previous = core::mem::replace(&mut secrets.current, random_bytes(random));
+                    secrets.previous =
+                        core::mem::replace(&mut secrets.current, random_bytes(random));
                     secrets.rotated_at = now_us;
                 }
             }
@@ -207,10 +270,16 @@ impl Admitter {
     fn limit(&mut self, now_us: u64, address: &[u8]) -> bool {
         let config = self.config;
         if !self.limited.contains_key(address) && self.limited.len() >= MAX_LIMITED_ADDRESSES {
-            let idle_us = (config.per_address_burst as u64 * UNIT).div_ceil(config.per_address_per_second.max(1) as u64);
-            self.limited.retain(|_, bucket| now_us.saturating_sub(bucket.at) < idle_us);
+            let idle_us = (config.per_address_burst as u64 * UNIT)
+                .div_ceil(config.per_address_per_second.max(1) as u64);
+            self.limited
+                .retain(|_, bucket| now_us.saturating_sub(bucket.at) < idle_us);
             if self.limited.len() >= MAX_LIMITED_ADDRESSES
-                && let Some(oldest) = self.limited.iter().min_by_key(|(_, bucket)| bucket.at).map(|(address, _)| address.clone())
+                && let Some(oldest) = self
+                    .limited
+                    .iter()
+                    .min_by_key(|(_, bucket)| bucket.at)
+                    .map(|(address, _)| address.clone())
             {
                 self.limited.remove(&oldest);
             }
@@ -218,6 +287,10 @@ impl Admitter {
         self.limited
             .entry(address.to_vec())
             .or_insert_with(|| Bucket::full(config.per_address_burst, now_us))
-            .take(now_us, config.per_address_per_second, config.per_address_burst)
+            .take(
+                now_us,
+                config.per_address_per_second,
+                config.per_address_burst,
+            )
     }
 }

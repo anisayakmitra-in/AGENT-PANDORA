@@ -11,7 +11,9 @@ use crate::connection::{Config, PacketError};
 use crate::crypto::{Crypto, PUBLIC_KEY_LEN};
 use crate::ids::MAX_IDS;
 use crate::noise::HandshakeError;
-use crate::secure::{CLOSE_PACKET_LEN, Incoming, SecureConnection, destination_id, is_cookie_reply, is_initiation};
+use crate::secure::{
+    CLOSE_PACKET_LEN, Incoming, SecureConnection, destination_id, is_cookie_reply, is_initiation,
+};
 
 const MAX_PATHS: usize = 16;
 const MAX_UNCONFIRMED: usize = 1024;
@@ -70,7 +72,13 @@ impl<C: Crypto, A: PathAddress> Slot<C, A> {
             connection.set_path_cost(0, peer.cost());
         }
         let routing_ids = connection.local_connection_ids().collect();
-        Self { connection, routing_ids, paths: BTreeMap::from([(0, (peer, now_us))]), next_path: 1, prefer_relay: false }
+        Self {
+            connection,
+            routing_ids,
+            paths: BTreeMap::from([(0, (peer, now_us))]),
+            next_path: 1,
+            prefer_relay: false,
+        }
     }
 
     fn effective_cost(&self, address: A) -> u8 {
@@ -87,7 +95,8 @@ impl<C: Crypto, A: PathAddress> Slot<C, A> {
         }
         self.prefer_relay = prefer;
         for (&path, &(address, _)) in &self.paths {
-            self.connection.set_path_cost(path, self.effective_cost(address));
+            self.connection
+                .set_path_cost(path, self.effective_cost(address));
         }
     }
 
@@ -96,17 +105,31 @@ impl<C: Crypto, A: PathAddress> Slot<C, A> {
     }
 
     fn same_route(&self, from: A) -> bool {
-        self.paths.get(&self.connection.path()).is_some_and(|(active, _)| active.same_host(&from) && *active != from)
+        self.paths
+            .get(&self.connection.path())
+            .is_some_and(|(active, _)| active.same_host(&from) && *active != from)
     }
 
     fn path_of(&mut self, from: A, now_us: u64) -> u64 {
-        if let Some((&path, entry)) = self.paths.iter_mut().find(|(_, (address, _))| *address == from) {
+        if let Some((&path, entry)) = self
+            .paths
+            .iter_mut()
+            .find(|(_, (address, _))| *address == from)
+        {
             entry.1 = now_us;
             return path;
         }
         if self.paths.len() >= MAX_PATHS {
-            let keep: Vec<u64> = core::iter::once(self.connection.path()).chain(self.connection.validating()).chain(self.connection.alternates()).collect();
-            let oldest = self.paths.iter().filter(|(path, _)| !keep.contains(path)).min_by_key(|(_, (_, seen))| *seen).map(|(&path, _)| path);
+            let keep: Vec<u64> = core::iter::once(self.connection.path())
+                .chain(self.connection.validating())
+                .chain(self.connection.alternates())
+                .collect();
+            let oldest = self
+                .paths
+                .iter()
+                .filter(|(path, _)| !keep.contains(path))
+                .min_by_key(|(_, (_, seen))| *seen)
+                .map(|(&path, _)| path);
             if let Some(path) = oldest {
                 self.paths.remove(&path);
             }
@@ -169,16 +192,25 @@ impl<C: Crypto, A: PathAddress> Endpoint<C, A> {
     fn allocate_id(&mut self) -> u32 {
         loop {
             let id = (self.random)();
-            if id != 0 && !self.connections.contains_key(&id) && !self.destinations.contains_key(&id) {
+            if id != 0
+                && !self.connections.contains_key(&id)
+                && !self.destinations.contains_key(&id)
+            {
                 return id;
             }
         }
     }
 
     fn maintain_ids(&mut self, handle: u32) {
-        let Some(slot) = self.connections.get_mut(&handle) else { return };
+        let Some(slot) = self.connections.get_mut(&handle) else {
+            return;
+        };
         slot.routing_ids.retain(|id| {
-            if slot.connection.local_connection_ids().any(|local| local == *id) {
+            if slot
+                .connection
+                .local_connection_ids()
+                .any(|local| local == *id)
+            {
                 true
             } else {
                 self.destinations.remove(id);
@@ -188,7 +220,11 @@ impl<C: Crypto, A: PathAddress> Endpoint<C, A> {
         if !slot.connection.is_established() {
             return;
         }
-        while self.connections.get(&handle).is_some_and(|slot| slot.routing_ids.len() < MAX_IDS) {
+        while self
+            .connections
+            .get(&handle)
+            .is_some_and(|slot| slot.routing_ids.len() < MAX_IDS)
+        {
             let id = self.allocate_id();
             let slot = self.connections.get_mut(&handle).expect("live handle");
             if !slot.connection.add_connection_id(id) {
@@ -211,8 +247,19 @@ impl<C: Crypto, A: PathAddress> Endpoint<C, A> {
         peer: A,
     ) -> Result<u32, HandshakeError> {
         let id = self.allocate_id();
-        let connection = SecureConnection::connect(crypto, Config { connection_id: id, ..config }, prologue, remote_static, payload, now_us)?;
-        self.connections.insert(id, Slot::new(connection, peer, now_us));
+        let connection = SecureConnection::connect(
+            crypto,
+            Config {
+                connection_id: id,
+                ..config
+            },
+            prologue,
+            remote_static,
+            payload,
+            now_us,
+        )?;
+        self.connections
+            .insert(id, Slot::new(connection, peer, now_us));
         self.destinations.insert(id, id);
         Ok(id)
     }
@@ -226,7 +273,14 @@ impl<C: Crypto, A: PathAddress> Endpoint<C, A> {
         admit: impl FnMut(&Incoming<C>, A) -> bool + 'static,
     ) {
         let gate = Gate::new(crypto());
-        self.listener = Some(Listener { prologue: prologue.to_vec(), config, payload: payload.to_vec(), crypto: Box::new(crypto), admit: Box::new(admit), gate });
+        self.listener = Some(Listener {
+            prologue: prologue.to_vec(),
+            config,
+            payload: payload.to_vec(),
+            crypto: Box::new(crypto),
+            admit: Box::new(admit),
+            gate,
+        });
     }
 
     pub fn has_accepted(&self) -> bool {
@@ -246,12 +300,16 @@ impl<C: Crypto, A: PathAddress> Endpoint<C, A> {
     }
 
     pub fn connection_mut(&mut self, id: u32) -> Option<&mut SecureConnection<C>> {
-        self.connections.get_mut(&id).map(|slot| &mut slot.connection)
+        self.connections
+            .get_mut(&id)
+            .map(|slot| &mut slot.connection)
     }
 
     pub fn peer_addr(&self, id: u32) -> Option<A> {
         let slot = self.connections.get(&id)?;
-        slot.paths.get(&slot.connection.path()).map(|(address, _)| *address)
+        slot.paths
+            .get(&slot.connection.path())
+            .map(|(address, _)| *address)
     }
 
     pub fn close(&mut self, id: u32) -> Option<SecureConnection<C>> {
@@ -272,19 +330,25 @@ impl<C: Crypto, A: PathAddress> Endpoint<C, A> {
     }
 
     pub fn probe(&mut self, now_us: u64, id: u32, address: A) -> bool {
-        let Some(slot) = self.connections.get_mut(&id) else { return false };
+        let Some(slot) = self.connections.get_mut(&id) else {
+            return false;
+        };
         let path = slot.path_of(address, now_us);
         slot.connection.probe_path(now_us, path)
     }
 
     pub fn measure(&mut self, now_us: u64, id: u32, address: A) -> bool {
-        let Some(slot) = self.connections.get_mut(&id) else { return false };
+        let Some(slot) = self.connections.get_mut(&id) else {
+            return false;
+        };
         let path = slot.path_of(address, now_us);
         slot.connection.measure_path(now_us, path)
     }
 
     pub fn set_prefer_relay(&mut self, id: u32, prefer: bool) -> bool {
-        let Some(slot) = self.connections.get_mut(&id) else { return false };
+        let Some(slot) = self.connections.get_mut(&id) else {
+            return false;
+        };
         slot.set_prefer_relay(prefer);
         true
     }
@@ -309,11 +373,16 @@ impl<C: Crypto, A: PathAddress> Endpoint<C, A> {
         if !self.outgoing.is_empty() {
             return Some(0);
         }
-        self.connections.values().filter_map(|slot| slot.connection.next_wake()).min()
+        self.connections
+            .values()
+            .filter_map(|slot| slot.connection.next_wake())
+            .min()
     }
 
     pub fn needs_fine_timer(&self, granularity_us: u64) -> bool {
-        self.connections.values().any(|slot| slot.connection.needs_fine_timer(granularity_us))
+        self.connections
+            .values()
+            .any(|slot| slot.connection.needs_fine_timer(granularity_us))
     }
 
     pub fn tick(&mut self, now_us: u64) {
@@ -328,7 +397,11 @@ impl<C: Crypto, A: PathAddress> Endpoint<C, A> {
         self.stats.datagrams_received += 1;
         self.stats.bytes_received += packet.len() as u64;
         if is_cookie_reply(packet) {
-            match self.connections.values_mut().find(|slot| slot.connection.awaits_cookie(packet)) {
+            match self
+                .connections
+                .values_mut()
+                .find(|slot| slot.connection.awaits_cookie(packet))
+            {
                 Some(slot) => {
                     let path = slot.connection.path();
                     let _ = slot.connection.on_packet_via(now_us, path, packet);
@@ -338,13 +411,19 @@ impl<C: Crypto, A: PathAddress> Endpoint<C, A> {
             return;
         }
         if is_initiation(packet) {
-            if self.listener.as_ref().is_some_and(|listener| !listener.gate.mac1_ok(packet)) {
+            if self
+                .listener
+                .as_ref()
+                .is_some_and(|listener| !listener.gate.mac1_ok(packet))
+            {
                 self.stats.bad_mac1 += 1;
                 return;
             }
             if let Some(slot) = self.connections.values_mut().find(|slot| slot.knows(from)) {
                 let path = slot.path_of(from, now_us);
-                if slot.connection.on_packet_via(now_us, path, packet) != Err(PacketError::Handshake) {
+                if slot.connection.on_packet_via(now_us, path, packet)
+                    != Err(PacketError::Handshake)
+                {
                     return;
                 }
             }
@@ -354,7 +433,10 @@ impl<C: Crypto, A: PathAddress> Endpoint<C, A> {
             };
             let mut address = Vec::new();
             from.write_identity(&mut address);
-            match self.admitter.check(&listener.gate, now_us, &address, packet, &mut self.random) {
+            match self
+                .admitter
+                .check(&listener.gate, now_us, &address, packet, &mut self.random)
+            {
                 Verdict::Process => self.admit(now_us, from, packet),
                 Verdict::Cookie(reply) => {
                     self.stats.cookie_replies += 1;
@@ -366,21 +448,36 @@ impl<C: Crypto, A: PathAddress> Endpoint<C, A> {
             }
             return;
         }
-        let Some(handle) = destination_id(packet).and_then(|id| self.destinations.get(&id)).copied() else {
+        let Some(handle) = destination_id(packet)
+            .and_then(|id| self.destinations.get(&id))
+            .copied()
+        else {
             self.stats.unknown_destination += 1;
             return;
         };
-        let Some(slot) = self.connections.get_mut(&handle) else { return };
+        let Some(slot) = self.connections.get_mut(&handle) else {
+            return;
+        };
         let path = slot.path_of(from, now_us);
         let same_route = slot.same_route(from);
-        let _ = slot.connection.on_packet_via_route(now_us, path, same_route, packet);
+        let _ = slot
+            .connection
+            .on_packet_via_route(now_us, path, same_route, packet);
         self.maintain_ids(handle);
     }
 
     fn admit(&mut self, now_us: u64, from: A, packet: &[u8]) {
-        let unconfirmed = self.connections.values().filter(|slot| !slot.connection.is_established()).count();
+        let unconfirmed = self
+            .connections
+            .values()
+            .filter(|slot| !slot.connection.is_established())
+            .count();
         let id = self.allocate_id();
-        let Some(listener) = self.listener.as_mut().filter(|_| unconfirmed < MAX_UNCONFIRMED) else {
+        let Some(listener) = self
+            .listener
+            .as_mut()
+            .filter(|_| unconfirmed < MAX_UNCONFIRMED)
+        else {
             self.stats.rejected_initiations += 1;
             return;
         };
@@ -388,10 +485,23 @@ impl<C: Crypto, A: PathAddress> Endpoint<C, A> {
         let accepted = Incoming::read(&crypto, &listener.prologue, packet)
             .ok()
             .filter(|incoming| (listener.admit)(incoming, from))
-            .and_then(|incoming| incoming.accept(crypto, Config { connection_id: id, ..listener.config.clone() }, &listener.payload, now_us).ok());
+            .and_then(|incoming| {
+                incoming
+                    .accept(
+                        crypto,
+                        Config {
+                            connection_id: id,
+                            ..listener.config.clone()
+                        },
+                        &listener.payload,
+                        now_us,
+                    )
+                    .ok()
+            });
         match accepted {
             Some(connection) => {
-                self.connections.insert(id, Slot::new(connection, from, now_us));
+                self.connections
+                    .insert(id, Slot::new(connection, from, now_us));
                 self.destinations.insert(id, id);
                 self.accepted.push_back(id);
             }
@@ -408,7 +518,9 @@ impl<C: Crypto, A: PathAddress> Endpoint<C, A> {
         }
         for slot in self.connections.values_mut() {
             while let Some((size, path)) = slot.connection.poll_transmit_via(now_us, out) {
-                let Some(&(address, _)) = slot.paths.get(&path) else { continue };
+                let Some(&(address, _)) = slot.paths.get(&path) else {
+                    continue;
+                };
                 self.stats.datagrams_sent += 1;
                 self.stats.bytes_sent += size as u64;
                 return Some((size, address));

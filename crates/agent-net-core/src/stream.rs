@@ -20,7 +20,11 @@ impl Priority {
     pub const Background: Priority = Priority(6);
 
     pub const fn level(level: u8) -> Option<Priority> {
-        if (level as usize) < PRIORITY_LEVELS { Some(Priority(level)) } else { None }
+        if (level as usize) < PRIORITY_LEVELS {
+            Some(Priority(level))
+        } else {
+            None
+        }
     }
 
     pub const fn value(self) -> u8 {
@@ -108,7 +112,18 @@ pub(crate) struct SendStream {
 
 impl SendStream {
     pub(crate) fn new(priority: Priority, credit_end: u64) -> Self {
-        Self { priority, pending: VecDeque::new(), unacked: 0, outstanding: 0, next_seq: 0, credit_end, finishing: false, fin_sent: false, acked: 0, progress_at: 0 }
+        Self {
+            priority,
+            pending: VecDeque::new(),
+            unacked: 0,
+            outstanding: 0,
+            next_seq: 0,
+            credit_end,
+            finishing: false,
+            fin_sent: false,
+            acked: 0,
+            progress_at: 0,
+        }
     }
 
     pub(crate) fn waiting(&self) -> bool {
@@ -140,7 +155,11 @@ pub(crate) struct Scheduler {
 }
 
 impl Scheduler {
-    pub(crate) fn pick(&self, streams: &BTreeMap<u32, SendStream>, mut ready: impl FnMut(u32, &SendStream) -> bool) -> Option<u32> {
+    pub(crate) fn pick(
+        &self,
+        streams: &BTreeMap<u32, SendStream>,
+        mut ready: impl FnMut(u32, &SendStream) -> bool,
+    ) -> Option<u32> {
         let mut candidates: [Option<u32>; PRIORITIES] = [None; PRIORITIES];
         let mut next_after_last: [Option<u32>; PRIORITIES] = [None; PRIORITIES];
         for (&id, stream) in streams {
@@ -157,7 +176,10 @@ impl Scheduler {
         }
         let choice = |rank: usize| next_after_last[rank].or(candidates[rank]);
         let highest = (0..PRIORITIES).find(|&rank| candidates[rank].is_some())?;
-        if let Some(starved) = (highest + 1..PRIORITIES).rev().find(|&rank| candidates[rank].is_some() && self.waited[rank] >= STARVATION_LIMIT) {
+        if let Some(starved) = (highest + 1..PRIORITIES)
+            .rev()
+            .find(|&rank| candidates[rank].is_some() && self.waited[rank] >= STARVATION_LIMIT)
+        {
             return choice(starved);
         }
         choice(highest)
@@ -167,16 +189,31 @@ impl Scheduler {
         self.waited = [0; PRIORITIES];
     }
 
-    pub(crate) fn record(&mut self, id: u32, priority: Priority, streams: &BTreeMap<u32, SendStream>) {
+    pub(crate) fn record(
+        &mut self,
+        id: u32,
+        priority: Priority,
+        streams: &BTreeMap<u32, SendStream>,
+    ) {
         let rank = priority.rank();
-        self.quantum_left[rank] = if self.last[rank] == Some(id) { self.quantum_left[rank].saturating_sub(1) } else { ROUND_QUANTUM - 1 };
+        self.quantum_left[rank] = if self.last[rank] == Some(id) {
+            self.quantum_left[rank].saturating_sub(1)
+        } else {
+            ROUND_QUANTUM - 1
+        };
         self.last[rank] = Some(id);
         let mut waiting = [false; PRIORITIES];
         for stream in streams.values().filter(|stream| stream.has_data()) {
             waiting[stream.priority.rank()] = true;
         }
         for (other, waited) in self.waited.iter_mut().enumerate() {
-            *waited = if other == rank || !waiting[other] { 0 } else if other > rank { waited.saturating_add(1) } else { *waited };
+            *waited = if other == rank || !waiting[other] {
+                0
+            } else if other > rank {
+                waited.saturating_add(1)
+            } else {
+                *waited
+            };
         }
     }
 }

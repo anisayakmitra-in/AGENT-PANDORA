@@ -54,7 +54,12 @@ impl SymmetricState {
         } else {
             hash = crypto.hash(&[&name]);
         }
-        Self { chaining_key: Secret(hash), hash, key: None, nonce: 0 }
+        Self {
+            chaining_key: Secret(hash),
+            hash,
+            key: None,
+            nonce: 0,
+        }
     }
 
     fn mix_hash<C: Crypto>(&mut self, crypto: &C, data: &[u8]) {
@@ -81,14 +86,24 @@ impl SymmetricState {
         self.hash = crypto.hash(&[&self.hash, ciphertext]);
     }
 
-    fn decrypt_and_hash<C: Crypto>(&mut self, crypto: &C, ciphertext: &[u8], out: &mut Vec<u8>) -> Result<(), HandshakeError> {
+    fn decrypt_and_hash<C: Crypto>(
+        &mut self,
+        crypto: &C,
+        ciphertext: &[u8],
+        out: &mut Vec<u8>,
+    ) -> Result<(), HandshakeError> {
         let Some(key) = &self.key else {
             out.extend_from_slice(ciphertext);
             self.mix_hash(crypto, ciphertext);
             return Ok(());
         };
-        let body = ciphertext.len().checked_sub(TAG_LEN).ok_or(HandshakeError::Malformed)?;
-        let tag: [u8; TAG_LEN] = ciphertext[body..].try_into().map_err(|_| HandshakeError::Malformed)?;
+        let body = ciphertext
+            .len()
+            .checked_sub(TAG_LEN)
+            .ok_or(HandshakeError::Malformed)?;
+        let tag: [u8; TAG_LEN] = ciphertext[body..]
+            .try_into()
+            .map_err(|_| HandshakeError::Malformed)?;
         let start = out.len();
         out.extend_from_slice(&ciphertext[..body]);
         let key = crypto.key(&key.0);
@@ -119,7 +134,10 @@ fn checked_dh(result: Option<[u8; PUBLIC_KEY_LEN]>) -> Result<Secret, HandshakeE
 }
 
 fn take_key(message: &[u8], at: usize) -> Result<[u8; PUBLIC_KEY_LEN], HandshakeError> {
-    message.get(at..at + PUBLIC_KEY_LEN).and_then(|bytes| bytes.try_into().ok()).ok_or(HandshakeError::Malformed)
+    message
+        .get(at..at + PUBLIC_KEY_LEN)
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or(HandshakeError::Malformed)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -184,7 +202,12 @@ impl<C: Crypto> Handshake<C> {
         &self.remote_ephemeral
     }
 
-    pub fn write_first(&mut self, crypto: &C, payload: &[u8], out: &mut Vec<u8>) -> Result<(), HandshakeError> {
+    pub fn write_first(
+        &mut self,
+        crypto: &C,
+        payload: &[u8],
+        out: &mut Vec<u8>,
+    ) -> Result<(), HandshakeError> {
         if !self.initiator || self.stage != Stage::Start {
             return Err(HandshakeError::Malformed);
         }
@@ -212,7 +235,12 @@ impl<C: Crypto> Handshake<C> {
         Ok(())
     }
 
-    pub fn read_first(&mut self, crypto: &C, message: &[u8], payload: &mut Vec<u8>) -> Result<(), HandshakeError> {
+    pub fn read_first(
+        &mut self,
+        crypto: &C,
+        message: &[u8],
+        payload: &mut Vec<u8>,
+    ) -> Result<(), HandshakeError> {
         if self.initiator || self.stage != Stage::Start || message.len() < FIRST_MESSAGE_FIXED_LEN {
             return Err(HandshakeError::Malformed);
         }
@@ -222,12 +250,20 @@ impl<C: Crypto> Handshake<C> {
         let es = checked_dh(crypto.dh_static(&remote_ephemeral))?;
         state.mix_key(crypto, &es.0);
         let mut remote_static = Vec::with_capacity(PUBLIC_KEY_LEN);
-        state.decrypt_and_hash(crypto, &message[PUBLIC_KEY_LEN..PUBLIC_KEY_LEN * 2 + TAG_LEN], &mut remote_static)?;
-        let remote_static: [u8; PUBLIC_KEY_LEN] = remote_static.try_into().map_err(|_| HandshakeError::Malformed)?;
+        state.decrypt_and_hash(
+            crypto,
+            &message[PUBLIC_KEY_LEN..PUBLIC_KEY_LEN * 2 + TAG_LEN],
+            &mut remote_static,
+        )?;
+        let remote_static: [u8; PUBLIC_KEY_LEN] = remote_static
+            .try_into()
+            .map_err(|_| HandshakeError::Malformed)?;
         let ss = checked_dh(crypto.dh_static(&remote_static))?;
         state.mix_key(crypto, &ss.0);
         let start = payload.len();
-        if let Err(error) = state.decrypt_and_hash(crypto, &message[PUBLIC_KEY_LEN * 2 + TAG_LEN..], payload) {
+        if let Err(error) =
+            state.decrypt_and_hash(crypto, &message[PUBLIC_KEY_LEN * 2 + TAG_LEN..], payload)
+        {
             payload.truncate(start);
             return Err(error);
         }
@@ -238,7 +274,12 @@ impl<C: Crypto> Handshake<C> {
         Ok(())
     }
 
-    pub fn write_second(&mut self, crypto: &C, payload: &[u8], out: &mut Vec<u8>) -> Result<(), HandshakeError> {
+    pub fn write_second(
+        &mut self,
+        crypto: &C,
+        payload: &[u8],
+        out: &mut Vec<u8>,
+    ) -> Result<(), HandshakeError> {
         if self.initiator || self.stage != Stage::SentFirst {
             return Err(HandshakeError::Malformed);
         }
@@ -265,8 +306,16 @@ impl<C: Crypto> Handshake<C> {
         Ok(())
     }
 
-    pub fn read_second(&mut self, crypto: &C, message: &[u8], payload: &mut Vec<u8>) -> Result<(), HandshakeError> {
-        if !self.initiator || self.stage != Stage::SentFirst || message.len() < SECOND_MESSAGE_FIXED_LEN {
+    pub fn read_second(
+        &mut self,
+        crypto: &C,
+        message: &[u8],
+        payload: &mut Vec<u8>,
+    ) -> Result<(), HandshakeError> {
+        if !self.initiator
+            || self.stage != Stage::SentFirst
+            || message.len() < SECOND_MESSAGE_FIXED_LEN
+        {
             return Err(HandshakeError::Malformed);
         }
         let ephemeral = self.ephemeral.as_ref().ok_or(HandshakeError::Malformed)?;
@@ -294,7 +343,15 @@ impl<C: Crypto> Handshake<C> {
             return None;
         }
         let (first, second) = self.symmetric.split(crypto);
-        let (send, recv) = if self.initiator { (first, second) } else { (second, first) };
-        Some(TransportKeys { send, recv, handshake_hash: self.symmetric.hash })
+        let (send, recv) = if self.initiator {
+            (first, second)
+        } else {
+            (second, first)
+        };
+        Some(TransportKeys {
+            send,
+            recv,
+            handshake_hash: self.symmetric.hash,
+        })
     }
 }

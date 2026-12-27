@@ -33,7 +33,11 @@ static EXP: [u8; 512] = TABLES.0;
 static LOG: [u8; 256] = TABLES.1;
 
 fn multiply(a: u8, b: u8) -> u8 {
-    if a == 0 || b == 0 { 0 } else { EXP[LOG[a as usize] as usize + LOG[b as usize] as usize] }
+    if a == 0 || b == 0 {
+        0
+    } else {
+        EXP[LOG[a as usize] as usize + LOG[b as usize] as usize]
+    }
 }
 
 fn inverse(value: u8) -> u8 {
@@ -74,11 +78,18 @@ pub(crate) fn scale_length(length: u16, factor: u8) -> u16 {
 
 pub(crate) type Matrix = [[u8; MAX_UNKNOWNS]; MAX_UNKNOWNS];
 
-pub(crate) fn reduce(rows: &mut Matrix, combination: &mut Matrix, symbols: usize, unknowns: usize) -> [Option<u8>; MAX_UNKNOWNS] {
+pub(crate) fn reduce(
+    rows: &mut Matrix,
+    combination: &mut Matrix,
+    symbols: usize,
+    unknowns: usize,
+) -> [Option<u8>; MAX_UNKNOWNS] {
     let mut pivots = [None; MAX_UNKNOWNS];
     let mut rank = 0;
     for column in 0..unknowns {
-        let Some(found) = (rank..symbols).find(|&row| rows[row][column] != 0) else { continue };
+        let Some(found) = (rank..symbols).find(|&row| rows[row][column] != 0) else {
+            continue;
+        };
         rows.swap(rank, found);
         combination.swap(rank, found);
         let scale = inverse(rows[rank][column]);
@@ -91,18 +102,22 @@ pub(crate) fn reduce(rows: &mut Matrix, combination: &mut Matrix, symbols: usize
             if row == rank || factor == 0 {
                 continue;
             }
-            for (value, pivot) in rows[row].iter_mut().zip(&pivot_row).chain(combination[row].iter_mut().zip(&pivot_combination)) {
+            for (value, pivot) in rows[row]
+                .iter_mut()
+                .zip(&pivot_row)
+                .chain(combination[row].iter_mut().zip(&pivot_combination))
+            {
                 *value ^= multiply(factor, *pivot);
             }
         }
         pivots[column] = Some(rank as u8);
         rank += 1;
     }
-    for column in 0..unknowns {
-        if let Some(row) = pivots[column]
+    for (column, pivot) in pivots.iter_mut().enumerate().take(unknowns) {
+        if let Some(row) = *pivot
             && (0..unknowns).any(|other| other != column && rows[row as usize][other] != 0)
         {
-            pivots[column] = None;
+            *pivot = None;
         }
     }
     pivots
@@ -116,11 +131,18 @@ pub(crate) fn fast_repair_interval(loss_ppm: u32, spare_capacity: bool) -> u32 {
     repair_interval_with_margin(loss_ppm, spare_capacity, 1000)
 }
 
-fn repair_interval_with_margin(loss_ppm: u32, spare_capacity: bool, spare_margin_percent: u64) -> u32 {
+fn repair_interval_with_margin(
+    loss_ppm: u32,
+    spare_capacity: bool,
+    spare_margin_percent: u64,
+) -> u32 {
     const PPM: u64 = 1_000_000;
     let loss = (loss_ppm as u64).min(PPM);
-    let (percent, floor, longest) =
-        if spare_capacity { (spare_margin_percent, MIN_MARGIN_PPM, MAX_INTERVAL) } else { (LEAN_MARGIN_PERCENT, LEAN_MIN_MARGIN_PPM, LEAN_MAX_INTERVAL) };
+    let (percent, floor, longest) = if spare_capacity {
+        (spare_margin_percent, MIN_MARGIN_PPM, MAX_INTERVAL)
+    } else {
+        (LEAN_MARGIN_PERCENT, LEAN_MIN_MARGIN_PPM, LEAN_MAX_INTERVAL)
+    };
     let share = (loss + loss * percent / 100 + floor).min(PPM / 2);
     ((PPM - share) / share).clamp(1, longest) as u32
 }
@@ -132,7 +154,13 @@ mod tests {
     use super::*;
 
     fn segments() -> Vec<Vec<u8>> {
-        (0..8u32).map(|i| (0..(40 + i as usize * 29)).map(|j| (j as u32 * (i + 3)) as u8).collect()).collect()
+        (0..8u32)
+            .map(|i| {
+                (0..(40 + i as usize * 29))
+                    .map(|j| (j as u32 * (i + 3)) as u8)
+                    .collect()
+            })
+            .collect()
     }
 
     fn encode(segments: &[Vec<u8>], symbol: u8, first: usize, count: usize) -> (Vec<u8>, u16) {
@@ -145,7 +173,11 @@ mod tests {
         (data, length)
     }
 
-    fn solve(segments: &[Vec<u8>], lost: &[usize], symbols: &[(u8, usize, usize)]) -> Vec<Option<(Vec<u8>, u16)>> {
+    fn solve(
+        segments: &[Vec<u8>],
+        lost: &[usize],
+        symbols: &[(u8, usize, usize)],
+    ) -> Vec<Option<(Vec<u8>, u16)>> {
         let mut rows: Matrix = [[0; MAX_UNKNOWNS]; MAX_UNKNOWNS];
         let mut combination: Matrix = [[0; MAX_UNKNOWNS]; MAX_UNKNOWNS];
         let mut known = Vec::new();
@@ -188,12 +220,23 @@ mod tests {
                 if parity_mask.count_ones() as usize != lost.len() {
                     continue;
                 }
-                let symbols: Vec<(u8, usize, usize)> = (0..8).filter(|bit| parity_mask >> bit & 1 == 1).map(|bit| (bit as u8 * 17, 0, 8)).collect();
+                let symbols: Vec<(u8, usize, usize)> = (0..8)
+                    .filter(|bit| parity_mask >> bit & 1 == 1)
+                    .map(|bit| (bit as u8 * 17, 0, 8))
+                    .collect();
                 for (column, solved) in solve(&segments, &lost, &symbols).into_iter().enumerate() {
                     let (value, length) = solved.expect("enough parity");
                     let want = &segments[lost[column]];
-                    assert_eq!(length as usize, want.len(), "lost {lost:?} parity {parity_mask:b}");
-                    assert_eq!(&value[..want.len()], &want[..], "lost {lost:?} parity {parity_mask:b}");
+                    assert_eq!(
+                        length as usize,
+                        want.len(),
+                        "lost {lost:?} parity {parity_mask:b}"
+                    );
+                    assert_eq!(
+                        &value[..want.len()],
+                        &want[..],
+                        "lost {lost:?} parity {parity_mask:b}"
+                    );
                 }
             }
         }
@@ -219,7 +262,10 @@ mod tests {
     fn repair_share_stays_just_above_the_loss_rate() {
         for loss in [5_000u32, 10_000, 50_000, 150_000] {
             let share = |spare| 1_000_000 / (repair_interval(loss, spare) as u64 + 1);
-            assert!(share(false) > loss as u64 && share(false) <= share(true), "{loss}");
+            assert!(
+                share(false) > loss as u64 && share(false) <= share(true),
+                "{loss}"
+            );
             assert!(share(false) < loss as u64 * 2 + 30_000, "{loss}");
         }
         assert_eq!(repair_interval(0, true), MAX_INTERVAL as u32);

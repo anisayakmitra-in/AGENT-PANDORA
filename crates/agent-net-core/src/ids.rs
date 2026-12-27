@@ -38,7 +38,10 @@ pub(crate) struct ConnectionIds {
 impl ConnectionIds {
     pub(crate) fn new(local: u32) -> Self {
         Self {
-            local: vec![Id { sequence: 0, value: local }],
+            local: vec![Id {
+                sequence: 0,
+                value: local,
+            }],
             next_sequence: 1,
             remote: Vec::new(),
             remote_generation: 0,
@@ -54,7 +57,11 @@ impl ConnectionIds {
 
     pub(crate) fn set_remote(&mut self, value: u32) {
         self.remote = vec![Id { sequence: 0, value }];
-        self.routes = vec![Route { path: 0, sequence: 0, waiting: false }];
+        self.routes = vec![Route {
+            path: 0,
+            sequence: 0,
+            waiting: false,
+        }];
     }
 
     pub(crate) fn handshake_path(&mut self, path: u64) {
@@ -77,10 +84,17 @@ impl ConnectionIds {
     }
 
     pub(crate) fn add(&mut self, value: u32) -> bool {
-        if value == 0 || self.accepts(value) || self.local.len() == MAX_IDS || self.next_sequence == u32::MAX {
+        if value == 0
+            || self.accepts(value)
+            || self.local.len() == MAX_IDS
+            || self.next_sequence == u32::MAX
+        {
             return false;
         }
-        self.local.push(Id { sequence: self.next_sequence, value });
+        self.local.push(Id {
+            sequence: self.next_sequence,
+            value,
+        });
         self.next_sequence += 1;
         self.changed();
         true
@@ -89,20 +103,39 @@ impl ConnectionIds {
     pub(crate) fn address(&mut self, path: u64, rotate: bool) -> (u32, bool, bool) {
         let index = self.routes.iter().position(|route| route.path == path);
         if let Some(index) = index
-            && !rotate && !self.routes[index].waiting
+            && !rotate
+            && !self.routes[index].waiting
         {
             let sequence = self.routes[index].sequence;
-            let id = self.remote.iter().find(|id| id.sequence == sequence).expect("live route has an id");
+            let id = self
+                .remote
+                .iter()
+                .find(|id| id.sequence == sequence)
+                .expect("live route has an id");
             return (id.value, false, false);
         }
-        let fresh = self.remote.iter().find(|id| !self.retired.contains(&id.sequence) && !self.routes.iter().any(|route| route.sequence == id.sequence)).copied();
+        let fresh = self
+            .remote
+            .iter()
+            .find(|id| {
+                !self.retired.contains(&id.sequence)
+                    && !self
+                        .routes
+                        .iter()
+                        .any(|route| route.sequence == id.sequence)
+            })
+            .copied();
         if let Some(id) = fresh {
             let previous = index.map(|index| self.routes[index].sequence);
             if let Some(index) = index {
                 self.routes[index].sequence = id.sequence;
                 self.routes[index].waiting = false;
             } else {
-                self.routes.push(Route { path, sequence: id.sequence, waiting: false });
+                self.routes.push(Route {
+                    path,
+                    sequence: id.sequence,
+                    waiting: false,
+                });
             }
             if let Some(sequence) = previous {
                 self.retire_if_unused(sequence);
@@ -113,11 +146,25 @@ impl ConnectionIds {
             let route = &mut self.routes[index];
             let exhausted = !route.waiting;
             route.waiting = true;
-            let value = self.remote.iter().find(|id| id.sequence == route.sequence).expect("live route has an id").value;
+            let value = self
+                .remote
+                .iter()
+                .find(|id| id.sequence == route.sequence)
+                .expect("live route has an id")
+                .value;
             return (value, false, exhausted);
         }
-        let id = self.remote.iter().find(|id| !self.retired.contains(&id.sequence)).copied().expect("at least one live id");
-        self.routes.push(Route { path, sequence: id.sequence, waiting: true });
+        let id = self
+            .remote
+            .iter()
+            .find(|id| !self.retired.contains(&id.sequence))
+            .copied()
+            .expect("at least one live id");
+        self.routes.push(Route {
+            path,
+            sequence: id.sequence,
+            waiting: true,
+        });
         (id.value, false, true)
     }
 
@@ -145,7 +192,9 @@ impl ConnectionIds {
     }
 
     fn retire_if_unused(&mut self, sequence: u32) {
-        if !self.routes.iter().any(|route| route.sequence == sequence) && !self.retired.contains(&sequence) {
+        if !self.routes.iter().any(|route| route.sequence == sequence)
+            && !self.retired.contains(&sequence)
+        {
             self.retired.push(sequence);
             self.changed();
         }
@@ -156,7 +205,13 @@ impl ConnectionIds {
     }
 
     pub(crate) fn receive(&mut self, frame: &[u8], destination: u32) -> Result<u64, PacketError> {
-        let generation = u64::from_be_bytes(frame.get(1..9).ok_or(PacketError::Malformed)?.try_into().map_err(|_| PacketError::Malformed)?);
+        let generation = u64::from_be_bytes(
+            frame
+                .get(1..9)
+                .ok_or(PacketError::Malformed)?
+                .try_into()
+                .map_err(|_| PacketError::Malformed)?,
+        );
         if generation == 0 {
             return Err(PacketError::Malformed);
         }
@@ -171,42 +226,75 @@ impl ConnectionIds {
         }
         let count = *frame.get(9).ok_or(PacketError::Malformed)? as usize;
         let retired_count = *frame.get(10).ok_or(PacketError::Malformed)? as usize;
-        if !(1..=MAX_IDS).contains(&count) || retired_count > MAX_IDS || frame.len() != UPDATE_HEADER + count * 8 + retired_count * 4 {
+        if !(1..=MAX_IDS).contains(&count)
+            || retired_count > MAX_IDS
+            || frame.len() != UPDATE_HEADER + count * 8 + retired_count * 4
+        {
             return Err(PacketError::Malformed);
         }
         let mut ids = Vec::with_capacity(count);
-        for entry in frame[UPDATE_HEADER..UPDATE_HEADER + count * 8].as_chunks::<8>().0 {
-            let sequence = u32::from_be_bytes(entry[..4].try_into().map_err(|_| PacketError::Malformed)?);
-            let value = u32::from_be_bytes(entry[4..].try_into().map_err(|_| PacketError::Malformed)?);
-            if (value == 0 && sequence != 0) || ids.iter().any(|id: &Id| id.sequence >= sequence || id.value == value) {
+        for entry in frame[UPDATE_HEADER..UPDATE_HEADER + count * 8]
+            .as_chunks::<8>()
+            .0
+        {
+            let sequence =
+                u32::from_be_bytes(entry[..4].try_into().map_err(|_| PacketError::Malformed)?);
+            let value =
+                u32::from_be_bytes(entry[4..].try_into().map_err(|_| PacketError::Malformed)?);
+            if (value == 0 && sequence != 0)
+                || ids
+                    .iter()
+                    .any(|id: &Id| id.sequence >= sequence || id.value == value)
+            {
                 return Err(PacketError::Malformed);
             }
             ids.push(Id { sequence, value });
         }
-        let retired: Vec<_> = frame[UPDATE_HEADER + count * 8..].as_chunks::<4>().0.iter().map(|bytes| u32::from_be_bytes(*bytes)).collect();
+        let retired: Vec<_> = frame[UPDATE_HEADER + count * 8..]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|bytes| u32::from_be_bytes(*bytes))
+            .collect();
         if generation <= self.remote_generation {
             self.ack = Some(self.remote_generation);
             return Ok(0);
         }
         for id in &ids {
-            match self.remote.iter().find(|known| known.sequence == id.sequence) {
+            match self
+                .remote
+                .iter()
+                .find(|known| known.sequence == id.sequence)
+            {
                 Some(known) if known.value == id.value => {}
                 None if id.sequence > self.remote_max_sequence => {}
                 _ => return Err(PacketError::Malformed),
             }
         }
-        if self.routes.iter().any(|route| !ids.iter().any(|id| id.sequence == route.sequence))
-            || retired.iter().any(|sequence| *sequence >= self.next_sequence || self.local.iter().any(|id| id.sequence == *sequence && id.value == destination))
+        if self
+            .routes
+            .iter()
+            .any(|route| !ids.iter().any(|id| id.sequence == route.sequence))
+            || retired.iter().any(|sequence| {
+                *sequence >= self.next_sequence
+                    || self
+                        .local
+                        .iter()
+                        .any(|id| id.sequence == *sequence && id.value == destination)
+            })
             || self.local.iter().all(|id| retired.contains(&id.sequence))
         {
             return Err(PacketError::Malformed);
         }
-        self.remote_max_sequence = self.remote_max_sequence.max(ids.last().expect("nonempty ids").sequence);
+        self.remote_max_sequence = self
+            .remote_max_sequence
+            .max(ids.last().expect("nonempty ids").sequence);
         self.remote = ids;
         self.remote_generation = generation;
         self.ack = Some(generation);
         let retired_before = self.retired.len();
-        self.retired.retain(|sequence| self.remote.iter().any(|id| id.sequence == *sequence));
+        self.retired
+            .retain(|sequence| self.remote.iter().any(|id| id.sequence == *sequence));
         let before = self.local.len();
         self.local.retain(|id| !retired.contains(&id.sequence));
         let removed = (before - self.local.len()) as u64;
@@ -217,10 +305,19 @@ impl ConnectionIds {
     }
 
     pub(crate) fn next_wake(&self) -> Option<u64> {
-        if self.ack.is_some() { Some(0) } else { self.due_at }
+        if self.ack.is_some() {
+            Some(0)
+        } else {
+            self.due_at
+        }
     }
 
-    pub(crate) fn write(&mut self, now_us: u64, retry_us: u64, out: &mut [u8]) -> Option<(usize, bool)> {
+    pub(crate) fn write(
+        &mut self,
+        now_us: u64,
+        retry_us: u64,
+        out: &mut [u8],
+    ) -> Option<(usize, bool)> {
         if let Some(generation) = self.ack.take() {
             out[0] = ACK;
             out[1..ACK_LEN].copy_from_slice(&generation.to_be_bytes());
