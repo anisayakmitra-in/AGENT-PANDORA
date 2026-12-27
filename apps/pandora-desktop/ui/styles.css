@@ -348,8 +348,13 @@ kbd {
   background: var(--surface-elevated); color: var(--text); box-shadow: var(--shadow-dialog);
   border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
   padding: 8px 14px; font-size: 12.5px; animation: panelIn 150ms var(--ease-out);
+  opacity: 1; transform: translateY(0);
+  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
 }
+.toast.leaving { opacity: 0; transform: translateY(4px); }
 .toast.error { border-color: rgba(239, 68, 68, 0.6); }
+
+@keyframes panelFade { from { opacity: 0; } to { opacity: 1; } }
 
 @media (max-width: 960px) {
   .m3-kpi-grid { grid-template-columns: repeat(2, 1fr); }
@@ -369,7 +374,13 @@ kbd {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tab.active { animation: none; }
+  .tab.active, .toast { animation: panelFade 140ms ease; }
+  .toast { transition: opacity 140ms ease; transform: none; }
+  .toast.leaving { opacity: 0; transform: none; }
   .skeleton-line { animation: none; }
-  .m3-nav-item, .m3-btn, .m3-btn-chip, .ws-pill-wrap, .composer-glass { transition: none; }
+  .m3-nav-item, .m3-btn, .m3-btn-chip, .ws-pill-wrap, .composer-glass {
+    transition-property: opacity, color, background-color, border-color;
+    transition-duration: 140ms;
+    transition-timing-function: ease;
+  }
 }

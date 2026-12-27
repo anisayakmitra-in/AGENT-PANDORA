@@ -7,6 +7,7 @@ let selectedFileRel = "";
 let fileDirty = false;
 let lastExplorerEntries = [];
 let lastFocusedBeforePalette = null;
+let lastFocusedBeforeDelete = null;
 let lastRenderedChatKey = "";
 let lastPaletteMatches = [];
 
@@ -17,7 +18,17 @@ function showToast(message, isError = false) {
   el.className = `toast${isError ? " error" : ""}`;
   el.textContent = message;
   region.appendChild(el);
-  setTimeout(() => el.remove(), 2600);
+  setTimeout(() => {
+    let removed = false;
+    const removeNow = () => {
+      if (removed) return;
+      removed = true;
+      el.remove();
+    };
+    el.addEventListener("transitionend", removeNow, { once: true });
+    el.classList.add("leaving");
+    setTimeout(removeNow, 240);
+  }, 2600);
 }
 
 function selectTab(name) {
@@ -298,6 +309,8 @@ async function sendChat() {
     statusLine.textContent = "Zero telemetry • Local-first execution";
   } catch (err) {
     skel.remove();
+    input.value = prompt;
+    input.focus();
     statusLine.textContent = `Error: ${err}`;
   } finally {
     btn.disabled = false;
@@ -534,7 +547,14 @@ document.getElementById("save-provider-btn").addEventListener("click", async () 
 
 const deleteDialog = document.getElementById("confirm-delete-dialog");
 document.getElementById("delete-data-btn").addEventListener("click", () => {
+  lastFocusedBeforeDelete = document.activeElement;
   deleteDialog.showModal();
+});
+deleteDialog.addEventListener("close", () => {
+  if (lastFocusedBeforeDelete && typeof lastFocusedBeforeDelete.focus === "function") {
+    lastFocusedBeforeDelete.focus();
+  }
+  lastFocusedBeforeDelete = null;
 });
 document.getElementById("cancel-delete-btn").addEventListener("click", () => {
   deleteDialog.close();
