@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod a2a_engine;
+pub mod acp_harness;
 pub mod adaptive_engine;
 pub mod adversarial_bandit;
 pub mod agent_loop;
@@ -76,6 +77,7 @@ pub mod github_client;
 pub mod godelian_metatheory;
 pub mod google_workspace;
 pub mod grammar_mask;
+pub mod handoff;
 pub mod graph_intelligence;
 pub mod hardware_autopilot;
 pub mod hardware_batch_dispatch;

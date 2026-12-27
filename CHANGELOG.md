@@ -1,5 +1,14 @@
 # Changelog
 
+## v4.4.1
+
+### Encrypted Mesh Transport Core, Protocol Bridges, Cross-Harness Handoffs & Cloud Migration Guard
+- **Zero-Dep Encrypted Transport Core (`crates/agent-net-core`)**: Added `#![no_std]`, `#![forbid(unsafe_code)]` sans-I/O transport state machine with Noise handshake, multiplexed priority streams, congestion control, RTT estimator, and parity/FEC (zero external dependencies, Apache-2.0).
+- **LLM Protocol Translation Bridges (`crates/pandora-provider/src/protocol_bridge.rs`)**: Added pure Rust translators between OpenAI Chat Completions, Anthropic Messages, and OpenAI Responses (preserving system prompts, tool calls, and finish reasons) with unit tests.
+- **Cross-Harness Task Handoff (`crates/pandora-runtime/src/handoff.rs`, `crates/pandora-cli/src/commands/handoff.rs`)**: Added SHA-256 integrity-verified `HarnessHandoffPacket` storage under `.pandora/handoffs/` linked to active `PatchTx` checkpoint IDs, plus `pandora handoff <list|inspect|harnesses>` CLI.
+- **Pure-Rust ACP Harness Discovery (`crates/pandora-runtime/src/acp_harness.rs`)**: Added local PATH detection and `~` home-path redaction for `agy`, `dsh`, `grok`, and `kiro` harnesses (no Node.js runtime required).
+- **Cloud Host Migration Guard (`deploy/cloud-images/migration_guard.py`)**: Added fail-closed SHA-256 migration history verifier and unit tests for restored Host pre-boot checks.
+
 ## v4.4.0
 
 ### Always-On Dots, HITL Gecko/Tor, Hybrid Lattice Crypto & Studio UI Refinement

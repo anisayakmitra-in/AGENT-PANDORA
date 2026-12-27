@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/pandora-types",
+    "crates/agent-net-core",
     "crates/pandora-runtime",
     "crates/pandora-harnesses",
     "crates/pandora-provider",
@@ -13,7 +14,7 @@ resolver = "3"
 
 [workspace.package]
 edition = "2024"
-version = "4.4.0"
+version = "4.4.1"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/anisayakmitra-in/AGENT-PANDORA"
 homepage = "https://github.com/anisayakmitra-in/AGENT-PANDORA"

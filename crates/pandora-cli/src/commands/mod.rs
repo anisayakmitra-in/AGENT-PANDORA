@@ -48,6 +48,7 @@ pub(crate) mod google;
 pub(crate) mod governance;
 mod graph;
 pub(crate) mod hardware;
+mod handoff;
 mod harness;
 mod icm;
 pub(crate) mod importer;
@@ -226,6 +227,7 @@ pub fn execute(raw_args: Vec<String>) -> Result<CommandResult, CliError> {
         "chat" => chat::execute(&args[1..]),
         "cockpit" => cockpit::execute(&args[1..]),
         "completions" => completions::execute(&args[1..]),
+        "handoff" => handoff::execute(&args[1..]),
         "harness" => harness::execute(&args[1..]),
         "icm" => icm::execute(&args[1..]),
         "tx" => tx::execute(&args[1..]),

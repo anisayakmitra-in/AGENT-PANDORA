@@ -5,6 +5,7 @@ pub mod failover;
 pub mod google_adk_live;
 pub mod inference_policy;
 pub mod manifest;
+pub mod protocol_bridge;
 pub mod proxy;
 pub mod streaming_router;
 pub mod structured_output;

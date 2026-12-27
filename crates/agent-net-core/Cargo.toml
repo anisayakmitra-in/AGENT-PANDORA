@@ -1,0 +1,10 @@
+[package]
+name = "agent-net-core"
+version.workspace = true
+edition.workspace = true
+license = "Apache-2.0"
+publish = false
+description = "Sans-I/O encrypted transport core (Noise handshake, multiplexed priority streams, congestion control, RTT, parity)."
+
+# Zero third-party dependencies — pure no_std state machine.
+[dependencies]
