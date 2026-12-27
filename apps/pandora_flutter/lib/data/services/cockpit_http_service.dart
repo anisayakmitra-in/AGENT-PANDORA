@@ -198,6 +198,29 @@ class CockpitHttpService {
     return (map['message'] ?? 'Committed').toString();
   }
 
+  Future<List<Map<String, dynamic>>> fetchPatchTransactions() async {
+    final uri = _loopbackUri('/api/tx');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 6));
+    if (response.statusCode != 200) {
+      throw Exception('Patch tx HTTP ${response.statusCode}: ${response.body}');
+    }
+    final raw = jsonDecode(response.body) as List<dynamic>;
+    return raw.whereType<Map<String, dynamic>>().toList(growable: false);
+  }
+
+  Future<Map<String, dynamic>> rollbackPatchTransaction(String txId) async {
+    final uri = _loopbackUri('/api/tx/rollback');
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'tx_id': txId}),
+      timeout: const Duration(seconds: 8),
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Rollback HTTP ${response.statusCode}: ${response.body}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   Future<List<Map<String, dynamic>>> fetchDots() async {
     final uri = _loopbackUri('/api/dots');
     final response = await _client.get(uri).timeout(const Duration(seconds: 4));

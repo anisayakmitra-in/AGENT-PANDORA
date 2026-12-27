@@ -259,6 +259,46 @@ impl PatchTxEngine {
         Ok(items)
     }
 
+    /// Record a checkpoint journal for a single file write that was already
+    /// committed atomically by an external executor (such as
+    /// FilesystemExecutor::write_patch_checkpointed).
+    pub fn record_single_file_edit(
+        &self,
+        prefix: &str,
+        description: String,
+        rel_path: &str,
+        pre_image: Option<String>,
+        post_content: &str,
+    ) -> Result<PatchTxReceipt, String> {
+        let norm_rel = normalize_rel_path(rel_path)?;
+        let tx_id = Self::next_tx_id(prefix);
+        let tx_dir = self.tx_dir();
+        fs::create_dir_all(&tx_dir)
+            .map_err(|e| format!("failed to create tx journal directory: {e}"))?;
+        let existed_before = pre_image.is_some();
+        let pre_sha256 = pre_image.as_deref().map(|s| sha256_hex(s.as_bytes()));
+        let post_sha256 = Some(sha256_hex(post_content.as_bytes()));
+        let unified_diff = format_unified_diff(&norm_rel, pre_image.as_deref(), Some(post_content));
+        let receipt = PatchTxReceipt {
+            tx_id: tx_id.clone(),
+            description,
+            created_at_ms: now_unix_ms(),
+            status: "applied".to_string(),
+            files_changed: vec![norm_rel.clone()],
+            unified_diff,
+            entries: vec![PatchFileJournalEntry {
+                rel_path: norm_rel,
+                op_kind: if existed_before { "modify" } else { "create" }.to_string(),
+                existed_before,
+                pre_sha256,
+                post_sha256,
+                pre_image,
+            }],
+        };
+        write_json_atomic(&self.receipt_path(&tx_id)?, &receipt)?;
+        Ok(receipt)
+    }
+
     /// Load a single transaction receipt by ID.
     pub fn inspect(&self, tx_id: &str) -> Result<PatchTxReceipt, String> {
         let path = self.receipt_path(tx_id)?;

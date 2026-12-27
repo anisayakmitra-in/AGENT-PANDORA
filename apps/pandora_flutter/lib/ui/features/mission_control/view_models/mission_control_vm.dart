@@ -37,6 +37,7 @@ class MissionControlViewModel extends ChangeNotifier {
   String _searchQuery = '';
   bool _onlyHealthy = false;
   List<Map<String, dynamic>> _dots = const [];
+  List<Map<String, dynamic>> _patchTransactions = const [];
   List<Map<String, dynamic>> _verticalPacks = const [];
   Map<String, dynamic>? _browserStatus;
   Locale? _locale;
@@ -63,6 +64,7 @@ class MissionControlViewModel extends ChangeNotifier {
   String get searchQuery => _searchQuery;
   bool get onlyHealthy => _onlyHealthy;
   List<Map<String, dynamic>> get dots => _dots;
+  List<Map<String, dynamic>> get patchTransactions => _patchTransactions;
   List<Map<String, dynamic>> get verticalPacks => _verticalPacks;
   Map<String, dynamic>? get browserStatus => _browserStatus;
   Locale? get locale => _locale;
@@ -208,6 +210,31 @@ class MissionControlViewModel extends ChangeNotifier {
 
   Future<String> writeWorkspaceFile(String relPath, String content) {
     return repository.writeWorkspaceFile(relPath, content);
+  }
+
+  Future<void> refreshPatchTransactions() async {
+    _error = null;
+    notifyListeners();
+    try {
+      _patchTransactions = await repository.loadPatchTransactions();
+    } catch (e) {
+      _error = e.toString();
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  Future<void> rollbackPatchTransaction(String txId) async {
+    _error = null;
+    notifyListeners();
+    try {
+      await repository.rollbackPatchTransaction(txId);
+      _patchTransactions = await repository.loadPatchTransactions();
+    } catch (e) {
+      _error = e.toString();
+    } finally {
+      notifyListeners();
+    }
   }
 
   Future<void> refreshGitReview() async {

@@ -458,6 +458,41 @@ impl FilesystemExecutor {
         )
     }
 
+    /// Like [Self::write_patch], but also persists a rollbackable
+    /// .pandora/tx/ checkpoint receipt via [crate::patch_tx::PatchTxEngine]
+    /// when the write succeeds and both pre-image and post-image are UTF-8.
+    pub fn write_patch_checkpointed(
+        &self,
+        permit: &ConsumedPermit,
+        target: &WorkspacePath,
+        content: &[u8],
+        description: &str,
+        now: Timestamp,
+    ) -> (
+        FilesystemResult<()>,
+        Option<crate::patch_tx::PatchTxReceipt>,
+    ) {
+        let pre_image = fs::read_to_string(target.absolute()).ok();
+        let res = self.write_patch(permit, target, content, now);
+        if res.result.is_ok()
+            && let Ok(rel) = target.absolute().strip_prefix(target.root.as_path())
+            && let Ok(post_text) = std::str::from_utf8(content)
+        {
+            let rel_str = rel.to_string_lossy().replace('\\', "/");
+            let receipt = crate::patch_tx::PatchTxEngine::new(target.root.as_path())
+                .record_single_file_edit(
+                    "agent",
+                    description.to_string(),
+                    &rel_str,
+                    pre_image,
+                    post_text,
+                )
+                .ok();
+            return (res, receipt);
+        }
+        (res, None)
+    }
+
     fn execute<T, F>(
         &self,
         permit: &ConsumedPermit,

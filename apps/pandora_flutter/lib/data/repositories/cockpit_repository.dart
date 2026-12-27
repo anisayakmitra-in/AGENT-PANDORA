@@ -74,6 +74,12 @@ class CockpitRepository {
     return service.commitGitChanges(message);
   }
 
+  Future<List<Map<String, dynamic>>> loadPatchTransactions() =>
+      service.fetchPatchTransactions();
+
+  Future<Map<String, dynamic>> rollbackPatchTransaction(String txId) =>
+      service.rollbackPatchTransaction(txId);
+
   Future<List<Map<String, dynamic>>> loadDots() => service.fetchDots();
 
   Future<Map<String, dynamic>> pauseDot(String dotId) =>

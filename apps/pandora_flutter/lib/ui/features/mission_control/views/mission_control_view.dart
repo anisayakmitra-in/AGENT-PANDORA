@@ -938,6 +938,61 @@ class _FactoryTabState extends State<_FactoryTab> {
             ),
           ),
         ),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Patch Transactions & Rollback',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('refresh_tx_btn'),
+                      onPressed: viewModel.refreshPatchTransactions,
+                      icon: const Icon(Icons.history, size: 18),
+                      label: const Text('Refresh Tx'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (viewModel.patchTransactions.isEmpty)
+                  const Text(
+                    'No checkpointed patch transactions recorded yet.',
+                  )
+                else
+                  for (final tx in viewModel.patchTransactions)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${tx['description'] ?? tx['tx_id']} • ${tx['status'] ?? 'unknown'}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (tx['status'] == 'applied')
+                            OutlinedButton(
+                              onPressed: () => viewModel
+                                  .rollbackPatchTransaction(
+                                    (tx['tx_id'] ?? '').toString(),
+                                  ),
+                              child: const Text('Rollback'),
+                            ),
+                        ],
+                      ),
+                    ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
