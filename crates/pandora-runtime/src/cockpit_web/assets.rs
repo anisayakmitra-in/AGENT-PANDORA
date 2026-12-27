@@ -160,6 +160,30 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
         <canvas id="sparkline" width="360" height="38"></canvas>
     </div>
     <main id="matrix" class="grid-12"></main>
+    <section class="grid-9" style="margin-top:12px;">
+        <div class="panel-card">
+            <div class="panel-title"><span>ALWAYS-ON DOTS</span><span id="dots-count">0 DOTS</span></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+                <input id="dot-name-input" placeholder="Dot name" style="flex:1;min-width:90px;background:#0d121d;color:var(--text);border:1px solid var(--border);border-radius:4px;padding:6px;font-family:inherit;font-size:11px;">
+                <input id="dot-goal-input" placeholder="Goal / task" style="flex:2;min-width:120px;background:#0d121d;color:var(--text);border:1px solid var(--border);border-radius:4px;padding:6px;font-family:inherit;font-size:11px;">
+                <button class="btn" style="min-height:30px;padding:4px 10px;font-size:10px;" onclick="dotSpawn()">Spawn</button>
+            </div>
+            <div id="dots-list"></div>
+            <div id="dots-feedback" class="metric-row" style="margin-top:6px;color:var(--cyan);"></div>
+        </div>
+        <div class="panel-card">
+            <div class="panel-title"><span>VERTICAL PLUGINS</span><span id="plugins-count">PACKS</span></div>
+            <div id="plugins-list"></div>
+        </div>
+        <div class="panel-card">
+            <div class="panel-title"><span>GECKO HITL TOR BROWSER</span><span id="browser-pill">CHECKING...</span></div>
+            <div style="display:flex;gap:6px;margin-bottom:8px;">
+                <input id="browser-url-input" placeholder="https://example.com or .onion" style="flex:1;background:#0d121d;color:var(--text);border:1px solid var(--border);border-radius:4px;padding:6px;font-family:inherit;font-size:11px;">
+                <button class="btn" style="min-height:30px;padding:4px 10px;font-size:10px;" onclick="browserCheckUrl()">Check</button>
+            </div>
+            <div id="browser-result" class="metric-row" style="color:var(--muted);">Enter URL to validate scheme, SSRF &amp; .onion v3 rules</div>
+        </div>
+    </section>
     <nav class="dock">
         <button class="btn" onclick="toggleLayout()">Toggle 9P / 12P</button>
         <button class="btn" onclick="runConsensus()">Swarm Consensus</button>
@@ -573,10 +597,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                             <div style="border-top:1px solid var(--border);padding:6px 0;">
                                 <div class="metric-row"><strong>${escapeHtml(d.name)} (${escapeHtml(d.dot_id)})</strong><span>${escapeHtml((d.state || "").toUpperCase())}${pending}</span></div>
                                 <div class="metric-row"><span>${escapeHtml(d.goal || "")}</span><span>${(d.flight_log || []).length} steps</span></div>
-                                <div style="display:flex;gap:6px;margin-top:4px;">
-                                    <button class="btn" style="min-height:32px;padding:4px 8px;font-size:10px;" onclick="dotPause('${escapeHtml(d.dot_id)}')">Pause</button>
-                                    <button class="btn" style="min-height:32px;padding:4px 8px;font-size:10px;" onclick="dotRedirect('${escapeHtml(d.dot_id)}')">Redirect</button>
-                                    <button class="btn" style="min-height:32px;padding:4px 8px;font-size:10px;" onclick="dotApprove('${escapeHtml(d.dot_id)}')">Approve</button>
+                                <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">
+                                    <button class="btn" style="min-height:28px;padding:3px 7px;font-size:10px;" onclick="dotPause('${escapeHtml(d.dot_id)}')">Pause</button>
+                                    <button class="btn" style="min-height:28px;padding:3px 7px;font-size:10px;" onclick="dotResume('${escapeHtml(d.dot_id)}')">Resume</button>
+                                    <button class="btn" style="min-height:28px;padding:3px 7px;font-size:10px;" onclick="dotRedirect('${escapeHtml(d.dot_id)}')">Redirect</button>
+                                    <button class="btn" style="min-height:28px;padding:3px 7px;font-size:10px;" onclick="dotApprove('${escapeHtml(d.dot_id)}')">Approve</button>
+                                    <button class="btn" style="min-height:28px;padding:3px 7px;font-size:10px;" onclick="dotVerify('${escapeHtml(d.dot_id)}')">Verify Log</button>
                                 </div>
                             </div>`;
                         }).join("");
@@ -585,10 +611,13 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                 if (plugRes.ok) {
                     const pdata = await plugRes.json();
                     const packs = Array.isArray(pdata.packs) ? pdata.packs : [];
+                    const enabledCount = packs.filter(p => p.enabled).length;
+                    const countEl = document.getElementById("plugins-count");
+                    if (countEl) countEl.textContent = enabledCount + "/" + packs.length + " ON";
                     document.getElementById("plugins-list").innerHTML = packs.map(p => `
-                        <div class="metric-row">
+                        <div class="metric-row" style="align-items:center;border-top:1px solid var(--border);padding:4px 0;">
                             <span>${escapeHtml(p.display_name || p.pack_id)}</span>
-                            <span>${p.enabled ? "ENABLED" : "OFF"}</span>
+                            <button class="btn" style="min-height:24px;padding:2px 8px;font-size:10px;border-color:${p.enabled ? "var(--emerald)" : "var(--border)"};color:${p.enabled ? "var(--emerald)" : "var(--muted)"};" onclick="pluginToggle('${escapeHtml(p.pack_id)}', ${p.enabled ? "false" : "true"})">${p.enabled ? "ENABLED" : "OFF"}</button>
                         </div>
                     `).join("");
                 }
@@ -600,6 +629,39 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
             } catch (_) {}
         }
 
+        function setDotsFeedback(msg, isErr) {
+            const el = document.getElementById("dots-feedback");
+            if (!el) return;
+            el.textContent = msg;
+            el.style.color = isErr ? "var(--ruby)" : "var(--emerald)";
+        }
+
+        async function dotSpawn() {
+            const nameEl = document.getElementById("dot-name-input");
+            const goalEl = document.getElementById("dot-goal-input");
+            const name = (nameEl?.value || "").trim();
+            const goal = (goalEl?.value || "").trim();
+            if (!name || !goal) {
+                setDotsFeedback("Enter both name and goal to spawn a Dot.", true);
+                return;
+            }
+            triggerHaptic("tap");
+            const res = await fetch("/api/dots/spawn", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({name, goal})
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+                nameEl.value = "";
+                goalEl.value = "";
+                setDotsFeedback("Spawned " + (data.dot?.dot_id || name), false);
+            } else {
+                setDotsFeedback("Spawn failed: " + (data.error || res.status), true);
+            }
+            refreshDotsAndPlugins();
+        }
+
         async function dotPause(dotId) {
             triggerHaptic("tap");
             await fetch("/api/dots/pause", {
@@ -607,6 +669,17 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                 headers: {"Content-Type": "application/json"},
                 body: JSON.stringify({dot_id: dotId, reason: "cockpit-web pause"})
             });
+            refreshDotsAndPlugins();
+        }
+
+        async function dotResume(dotId) {
+            triggerHaptic("tap");
+            const res = await fetch("/api/dots/resume", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({dot_id: dotId})
+            });
+            setDotsFeedback(res.ok ? "Resumed " + dotId : "Resume failed for " + dotId, !res.ok);
             refreshDotsAndPlugins();
         }
 
@@ -630,6 +703,56 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                 body: JSON.stringify({dot_id: dotId})
             });
             refreshDotsAndPlugins();
+        }
+
+        async function dotVerify(dotId) {
+            triggerHaptic("tap");
+            const res = await fetch("/api/dots/verify", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({dot_id: dotId})
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+                setDotsFeedback(
+                    dotId + " flight log: " + (data.valid ? "VERIFIED" : "TAMPERED") + " (" + (data.steps || 0) + " steps)",
+                    !data.valid
+                );
+            } else {
+                setDotsFeedback("Verify failed: " + (data.error || res.status), true);
+            }
+        }
+
+        async function pluginToggle(packId, enabled) {
+            triggerHaptic("tap");
+            await fetch("/api/plugins/verticals/toggle", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({pack_id: packId, enabled})
+            });
+            refreshDotsAndPlugins();
+        }
+
+        async function browserCheckUrl() {
+            const urlInput = document.getElementById("browser-url-input");
+            const outEl = document.getElementById("browser-result");
+            const rawUrl = (urlInput?.value || "").trim();
+            if (!rawUrl || !outEl) return;
+            triggerHaptic("tap");
+            const res = await fetch("/api/browser/check-url", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({url: rawUrl})
+            });
+            const data = await res.json().catch(() => ({}));
+            if (data.allowed && data.target) {
+                const mode = data.target.is_onion_v3 ? "TOR .ONION v3 (HITL REQUIRED)" : "CLEARNET OK";
+                outEl.textContent = mode + " → " + data.target.canonical_url;
+                outEl.style.color = data.target.is_onion_v3 ? "var(--amber)" : "var(--emerald)";
+            } else {
+                outEl.textContent = "BLOCKED: " + (data.error || "invalid url");
+                outEl.style.color = "var(--ruby)";
+            }
         }
 
         fetch("/api/snapshot").then(r => r.json()).then(renderSnapshot).catch(() => {});
