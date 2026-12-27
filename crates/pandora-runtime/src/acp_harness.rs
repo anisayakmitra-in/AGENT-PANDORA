@@ -2,7 +2,6 @@
 //! discovery using pure Rust metadata specs (no Node.js plugin workers).
 
 use serde::{Deserialize, Serialize};
-use std::path::Path;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AcpHarnessSpec {
@@ -104,7 +103,7 @@ pub fn detect_acp_harnesses() -> Vec<AcpHarnessStatus> {
             'outer: for dir in std::env::split_paths(&path_var) {
                 for ext in exts {
                     let candidate = dir.join(format!("{}{ext}", spec.cli_binary));
-                    if Path::new(&candidate).is_file() {
+                    if candidate.is_file() {
                         found = Some(mask_home_path(
                             &candidate.to_string_lossy(),
                             home.as_deref(),
@@ -137,6 +136,6 @@ mod tests {
             "pandora-antigravity-acp"
         );
         assert_eq!(resolve_official_plugin_id("grok-acp"), "grok-acp");
-        assert!(builtin_acp_harnesses().len() == 4);
+        assert_eq!(builtin_acp_harnesses().len(), 4);
     }
 }

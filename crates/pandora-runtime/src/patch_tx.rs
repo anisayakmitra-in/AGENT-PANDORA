@@ -618,13 +618,15 @@ pub fn format_unified_diff(rel_path: &str, old: Option<&str>, new: Option<&str>)
     if prefix == old_end && prefix == new_end {
         return out;
     }
-    out.push_str(&format!(
-        "@@ -{},{} +{},{} @@\n",
+    use std::fmt::Write as _;
+    let _ = writeln!(
+        out,
+        "@@ -{},{} +{},{} @@",
         prefix + 1,
         old_end - prefix,
         prefix + 1,
         new_end - prefix
-    ));
+    );
     for line in &old_lines[prefix..old_end] {
         out.push('-');
         out.push_str(line);

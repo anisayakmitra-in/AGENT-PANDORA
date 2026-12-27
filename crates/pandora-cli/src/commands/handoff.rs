@@ -5,7 +5,7 @@ use serde_json::json;
 use std::path::PathBuf;
 
 pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
-    let sub = args.first().map(String::as_str).unwrap_or("list");
+    let sub = args.first().map_or("list", String::as_str);
     let rest = if args.is_empty() { args } else { &args[1..] };
 
     match sub {
