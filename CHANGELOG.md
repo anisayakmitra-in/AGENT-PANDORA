@@ -1,5 +1,12 @@
 # Changelog
 
+## v4.4.3
+
+### Full Flutter/Desktop Parity for ACP Harnesses & Task Handoffs
+- **Loopback `POST /api/handoffs` (`apps/pandora-desktop/src-tauri/src/lib.rs`)**: Added authenticated loopback endpoint to create SHA-256 verified `HarnessHandoffPacket` records linking active `PatchTx` checkpoints.
+- **Flutter Companion Parity (`apps/pandora_flutter/`)**: Wired `GET /api/harnesses`, `GET /api/handoffs`, and `POST /api/handoffs` through `CockpitHttpService`, `CockpitRepository`, `MissionControlViewModel`, and `_FactoryTab` card.
+- **Desktop Factory Auto-Refresh (`apps/pandora-desktop/ui/app.js`)**: Automatically refreshes `PatchTx` transactions, ACP harnesses, and handoff packets when opening the Software Factory tab.
+
 ## v4.4.2
 
 ### Streaming Protocol Bridge Dispatch & Desktop Harnesses/Handoffs UI

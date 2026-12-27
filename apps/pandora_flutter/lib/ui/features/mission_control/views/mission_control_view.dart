@@ -993,6 +993,61 @@ class _FactoryTabState extends State<_FactoryTab> {
             ),
           ),
         ),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'ACP Harnesses & Handoffs',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('refresh_handoffs_btn'),
+                      onPressed: viewModel.refreshHarnessesAndHandoffs,
+                      icon: const Icon(Icons.swap_horiz, size: 18),
+                      label: const Text('Refresh'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (viewModel.acpHarnesses.isEmpty)
+                  const Text('Tap Refresh to inspect local ACP harnesses.')
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final h in viewModel.acpHarnesses)
+                        Chip(
+                          label: Text(
+                            '${(h['spec'] as Map?)?['display_name'] ?? 'harness'} • ${h['installed'] == true ? 'installed' : 'missing'}',
+                          ),
+                        ),
+                    ],
+                  ),
+                const SizedBox(height: 8),
+                if (viewModel.handoffs.isEmpty)
+                  const Text('No task handoff packets recorded yet.')
+                else
+                  for (final p in viewModel.handoffs)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        '${p['from_harness']} -> ${p['to_harness']}: ${p['goal']}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }

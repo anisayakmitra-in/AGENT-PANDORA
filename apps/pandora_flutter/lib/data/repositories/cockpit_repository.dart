@@ -74,6 +74,15 @@ class CockpitRepository {
     return service.commitGitChanges(message);
   }
 
+  Future<List<Map<String, dynamic>>> loadAcpHarnesses() =>
+      service.fetchAcpHarnesses();
+
+  Future<List<Map<String, dynamic>>> loadHandoffs() =>
+      service.fetchHandoffs();
+
+  Future<Map<String, dynamic>> createHandoff(String toHarness, String goal) =>
+      service.createHandoff(toHarness, goal);
+
   Future<List<Map<String, dynamic>>> loadPatchTransactions() =>
       service.fetchPatchTransactions();
 

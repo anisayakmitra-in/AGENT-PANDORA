@@ -198,6 +198,42 @@ class CockpitHttpService {
     return (map['message'] ?? 'Committed').toString();
   }
 
+  Future<List<Map<String, dynamic>>> fetchAcpHarnesses() async {
+    final uri = _loopbackUri('/api/harnesses');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 6));
+    if (response.statusCode != 200) {
+      throw Exception('Harnesses HTTP ${response.statusCode}: ${response.body}');
+    }
+    final raw = jsonDecode(response.body) as List<dynamic>;
+    return raw.whereType<Map<String, dynamic>>().toList(growable: false);
+  }
+
+  Future<List<Map<String, dynamic>>> fetchHandoffs() async {
+    final uri = _loopbackUri('/api/handoffs');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 6));
+    if (response.statusCode != 200) {
+      throw Exception('Handoffs HTTP ${response.statusCode}: ${response.body}');
+    }
+    final raw = jsonDecode(response.body) as List<dynamic>;
+    return raw.whereType<Map<String, dynamic>>().toList(growable: false);
+  }
+
+  Future<Map<String, dynamic>> createHandoff(
+    String toHarness,
+    String goal,
+  ) async {
+    final uri = _loopbackUri('/api/handoffs');
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'to_harness': toHarness, 'goal': goal}),
+      timeout: const Duration(seconds: 8),
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Create handoff HTTP ${response.statusCode}: ${response.body}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   Future<List<Map<String, dynamic>>> fetchPatchTransactions() async {
     final uri = _loopbackUri('/api/tx');
     final response = await _client.get(uri).timeout(const Duration(seconds: 6));

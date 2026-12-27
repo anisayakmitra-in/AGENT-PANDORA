@@ -1277,6 +1277,10 @@ pub fn handle_loopback_http_with_auth(
             serde_json::to_string(&detect_acp_harnesses()).unwrap_or_else(|_| "[]".to_string()),
         ),
         ("GET", "/api/handoffs") => json_res(list_handoffs_in(state), 400),
+        ("POST", "/api/handoffs") => match serde_json::from_str::<HttpCreateHandoffPayload>(body) {
+            Ok(p) => json_res(create_handoff_in(state, &p.to_harness, &p.goal), 400),
+            Err(e) => json_err(400, format!("invalid handoff payload: {e}")),
+        },
         ("POST", "/api/tx/rollback") => match serde_json::from_str::<HttpRollbackTxPayload>(body) {
             Ok(p) => json_res(rollback_tx_in(state, &p.tx_id), 400),
             Err(e) => json_err(400, format!("invalid rollback payload: {e}")),

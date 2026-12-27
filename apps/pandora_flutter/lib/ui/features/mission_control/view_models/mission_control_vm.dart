@@ -38,6 +38,8 @@ class MissionControlViewModel extends ChangeNotifier {
   bool _onlyHealthy = false;
   List<Map<String, dynamic>> _dots = const [];
   List<Map<String, dynamic>> _patchTransactions = const [];
+  List<Map<String, dynamic>> _acpHarnesses = const [];
+  List<Map<String, dynamic>> _handoffs = const [];
   List<Map<String, dynamic>> _verticalPacks = const [];
   Map<String, dynamic>? _browserStatus;
   Locale? _locale;
@@ -65,6 +67,8 @@ class MissionControlViewModel extends ChangeNotifier {
   bool get onlyHealthy => _onlyHealthy;
   List<Map<String, dynamic>> get dots => _dots;
   List<Map<String, dynamic>> get patchTransactions => _patchTransactions;
+  List<Map<String, dynamic>> get acpHarnesses => _acpHarnesses;
+  List<Map<String, dynamic>> get handoffs => _handoffs;
   List<Map<String, dynamic>> get verticalPacks => _verticalPacks;
   Map<String, dynamic>? get browserStatus => _browserStatus;
   Locale? get locale => _locale;
@@ -210,6 +214,32 @@ class MissionControlViewModel extends ChangeNotifier {
 
   Future<String> writeWorkspaceFile(String relPath, String content) {
     return repository.writeWorkspaceFile(relPath, content);
+  }
+
+  Future<void> refreshHarnessesAndHandoffs() async {
+    _error = null;
+    notifyListeners();
+    try {
+      _acpHarnesses = await repository.loadAcpHarnesses();
+      _handoffs = await repository.loadHandoffs();
+    } catch (e) {
+      _error = e.toString();
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  Future<void> createHandoff(String toHarness, String goal) async {
+    _error = null;
+    notifyListeners();
+    try {
+      await repository.createHandoff(toHarness, goal);
+      _handoffs = await repository.loadHandoffs();
+    } catch (e) {
+      _error = e.toString();
+    } finally {
+      notifyListeners();
+    }
   }
 
   Future<void> refreshPatchTransactions() async {
