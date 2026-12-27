@@ -81,7 +81,8 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
 }
 
 fn parse_root_arg(args: &[String]) -> PathBuf {
-    args.first()
-        .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+    args.first().map_or_else(
+        || std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+        PathBuf::from,
+    )
 }

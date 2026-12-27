@@ -463,8 +463,7 @@ fn write_file_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
     );
     let tmp_path = target
         .parent()
-        .map(|p| p.join(&tmp_name))
-        .unwrap_or_else(|| PathBuf::from(&tmp_name));
+        .map_or_else(|| PathBuf::from(&tmp_name), |p| p.join(&tmp_name));
     fs::write(&tmp_path, bytes)
         .map_err(|e| format!("failed to write temp '{}': {e}", tmp_path.display()))?;
     if let Err(err) = fs::rename(&tmp_path, target) {
@@ -587,8 +586,8 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 
 /// Produce a compact deterministic unified diff for a single file.
 pub fn format_unified_diff(rel_path: &str, old: Option<&str>, new: Option<&str>) -> String {
-    let old_lines: Vec<&str> = old.map(|s| s.lines().collect()).unwrap_or_default();
-    let new_lines: Vec<&str> = new.map(|s| s.lines().collect()).unwrap_or_default();
+    let old_lines: Vec<&str> = old.map_or_else(Vec::new, |s| s.lines().collect());
+    let new_lines: Vec<&str> = new.map_or_else(Vec::new, |s| s.lines().collect());
     let a_header = if old.is_some() {
         format!("a/{rel_path}")
     } else {
@@ -643,8 +642,7 @@ pub fn format_unified_diff(rel_path: &str, old: Option<&str>, new: Option<&str>)
 fn now_unix_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 #[cfg(test)]
