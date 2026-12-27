@@ -7542,6 +7542,8 @@ impl App {
             })
             .unwrap_or_default();
         let enabled_packs = packs.iter().filter(|p| p.enabled).count();
+        let verified_packs = packs.iter().filter(|p| p.verify_signature()).count();
+        let takeover_dots = dots.iter().filter(|d| d.pending_takeover.is_some()).count();
         let gecko_status = if pandora_runtime::gecko_browser::detect_gecko_binary().is_some() {
             "READY"
         } else {
@@ -7549,26 +7551,38 @@ impl App {
         };
         trust_lines.push(Line::from(Span::styled(
             format!(
-                "   • Dots: {}  |  Vertical Packs: {}/{} enabled  |  Gecko: {}",
+                "   • Dots: {} ({} takeover)  |  Packs: {}/{} on ({} signed)  |  Gecko: {}",
                 dots.len(),
+                takeover_dots,
                 enabled_packs,
                 packs.len(),
+                verified_packs,
                 gecko_status
             ),
             self.theme.prompt(),
         )));
         for dot in dots.iter().take(4) {
+            let takeover_tag = if dot.pending_takeover.is_some() {
+                " [TAKEOVER]"
+            } else {
+                ""
+            };
             trust_lines.push(Line::from(Span::styled(
                 format!(
-                    "   • {} [{}] ({} steps) — {}",
+                    "   • {} [{}]{} ({} steps) — {}",
                     dot.name,
                     dot.state.as_str(),
+                    takeover_tag,
                     dot.flight_log.len(),
                     dot.goal
                 ),
                 self.theme.muted(),
             )));
         }
+        trust_lines.push(Line::from(Span::styled(
+            "   ▸ pandora dot spawn|pause|resume|verify · plugin enable · browser check-url",
+            self.theme.muted(),
+        )));
 
         let right_panel = Paragraph::new(trust_lines).block(
             Block::default()

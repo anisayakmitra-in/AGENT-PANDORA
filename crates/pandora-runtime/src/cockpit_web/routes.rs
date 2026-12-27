@@ -2571,6 +2571,283 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("POST", "/api/dots/spawn") => match serde_json::from_slice::<Value>(&body) {
+            Ok(payload) => {
+                let name = payload
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                let goal = payload
+                    .get("goal")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                let role_raw = payload
+                    .get("role")
+                    .and_then(Value::as_str)
+                    .unwrap_or("specialist");
+                let dot_id = payload
+                    .get("dot_id")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToOwned::to_owned)
+                    .unwrap_or_else(|| format!("dot-{}", current_epoch_ms()));
+                let role = crate::dots::DotRole::parse(role_raw);
+                let data_dir = resolve_data_dir(&cron_monitor);
+                match data_dir.as_deref().map(|dir| {
+                    crate::dots::DotManager::from_data_dir(dir).spawn_dot(
+                        &dot_id,
+                        name,
+                        role,
+                        goal,
+                        Vec::new(),
+                        Vec::new(),
+                    )
+                }) {
+                    Some(Ok(dot)) => {
+                        write_json_response(
+                            &mut stream,
+                            200,
+                            "OK",
+                            &json!({ "dot": dot }),
+                            local_port,
+                        )?;
+                    }
+                    Some(Err(err)) => {
+                        write_json_response(
+                            &mut stream,
+                            400,
+                            "Bad Request",
+                            &json!({ "error": err.to_string() }),
+                            local_port,
+                        )?;
+                    }
+                    None => {
+                        write_json_response(
+                            &mut stream,
+                            500,
+                            "Internal Server Error",
+                            &json!({ "error": "data_dir_unavailable" }),
+                            local_port,
+                        )?;
+                    }
+                }
+            }
+            Err(_) => {
+                write_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid_json"}),
+                    local_port,
+                )?;
+            }
+        },
+        ("POST", "/api/dots/resume") => match serde_json::from_slice::<Value>(&body) {
+            Ok(payload) => {
+                let dot_id = payload.get("dot_id").and_then(Value::as_str).unwrap_or("");
+                let data_dir = resolve_data_dir(&cron_monitor);
+                match data_dir
+                    .as_deref()
+                    .map(|dir| crate::dots::DotManager::from_data_dir(dir).resume_dot(dot_id))
+                {
+                    Some(Ok(dot)) => {
+                        write_json_response(
+                            &mut stream,
+                            200,
+                            "OK",
+                            &json!({ "dot": dot }),
+                            local_port,
+                        )?;
+                    }
+                    Some(Err(err)) => {
+                        write_json_response(
+                            &mut stream,
+                            400,
+                            "Bad Request",
+                            &json!({ "error": err.to_string() }),
+                            local_port,
+                        )?;
+                    }
+                    None => {
+                        write_json_response(
+                            &mut stream,
+                            500,
+                            "Internal Server Error",
+                            &json!({ "error": "data_dir_unavailable" }),
+                            local_port,
+                        )?;
+                    }
+                }
+            }
+            Err(_) => {
+                write_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid_json"}),
+                    local_port,
+                )?;
+            }
+        },
+        ("POST", "/api/dots/verify") => match serde_json::from_slice::<Value>(&body) {
+            Ok(payload) => {
+                let dot_id = payload.get("dot_id").and_then(Value::as_str).unwrap_or("");
+                let data_dir = resolve_data_dir(&cron_monitor);
+                match data_dir.as_deref().map(|dir| {
+                    let mgr = crate::dots::DotManager::from_data_dir(dir);
+                    let valid = mgr.verify_flight_log(dot_id)?;
+                    let steps = mgr.get_dot(dot_id)?.flight_log.len();
+                    Ok::<(bool, usize), crate::dots::DotError>((valid, steps))
+                }) {
+                    Some(Ok((valid, steps))) => {
+                        write_json_response(
+                            &mut stream,
+                            200,
+                            "OK",
+                            &json!({ "dot_id": dot_id, "valid": valid, "steps": steps }),
+                            local_port,
+                        )?;
+                    }
+                    Some(Err(err)) => {
+                        write_json_response(
+                            &mut stream,
+                            400,
+                            "Bad Request",
+                            &json!({ "error": err.to_string() }),
+                            local_port,
+                        )?;
+                    }
+                    None => {
+                        write_json_response(
+                            &mut stream,
+                            500,
+                            "Internal Server Error",
+                            &json!({ "error": "data_dir_unavailable" }),
+                            local_port,
+                        )?;
+                    }
+                }
+            }
+            Err(_) => {
+                write_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid_json"}),
+                    local_port,
+                )?;
+            }
+        },
+        ("POST", "/api/plugins/verticals/toggle") => match serde_json::from_slice::<Value>(&body) {
+            Ok(payload) => {
+                let pack_id = payload.get("pack_id").and_then(Value::as_str).unwrap_or("");
+                let enabled = payload
+                    .get("enabled")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true);
+                let data_dir = resolve_data_dir(&cron_monitor);
+                match data_dir.as_deref().map(|dir| {
+                    crate::vertical_plugins::VerticalPluginRegistry::from_data_dir(dir)
+                        .set_enabled(pack_id, enabled)
+                }) {
+                    Some(Ok(pack)) => {
+                        write_json_response(
+                            &mut stream,
+                            200,
+                            "OK",
+                            &json!({ "pack": pack }),
+                            local_port,
+                        )?;
+                    }
+                    Some(Err(err)) => {
+                        write_json_response(
+                            &mut stream,
+                            400,
+                            "Bad Request",
+                            &json!({ "error": err.to_string() }),
+                            local_port,
+                        )?;
+                    }
+                    None => {
+                        write_json_response(
+                            &mut stream,
+                            500,
+                            "Internal Server Error",
+                            &json!({ "error": "data_dir_unavailable" }),
+                            local_port,
+                        )?;
+                    }
+                }
+            }
+            Err(_) => {
+                write_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid_json"}),
+                    local_port,
+                )?;
+            }
+        },
+        ("POST", "/api/browser/check-url") => match serde_json::from_slice::<Value>(&body) {
+            Ok(payload) => {
+                let raw_url = payload.get("url").and_then(Value::as_str).unwrap_or("");
+                match crate::gecko_browser::validate_target_url(raw_url) {
+                    Ok(validated) => {
+                        write_json_response(
+                            &mut stream,
+                            200,
+                            "OK",
+                            &json!({ "allowed": true, "target": validated }),
+                            local_port,
+                        )?;
+                    }
+                    Err(err) => {
+                        write_json_response(
+                            &mut stream,
+                            200,
+                            "OK",
+                            &json!({ "allowed": false, "error": err.to_string() }),
+                            local_port,
+                        )?;
+                    }
+                }
+            }
+            Err(_) => {
+                write_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid_json"}),
+                    local_port,
+                )?;
+            }
+        },
+        ("POST", "/api/browser/sanitize") => match serde_json::from_slice::<Value>(&body) {
+            Ok(payload) => {
+                let html = payload.get("html").and_then(Value::as_str).unwrap_or("");
+                let sanitized = crate::gecko_browser::sanitize_html_to_text(html);
+                write_json_response(
+                    &mut stream,
+                    200,
+                    "OK",
+                    &json!({ "sanitized": sanitized }),
+                    local_port,
+                )?;
+            }
+            Err(_) => {
+                write_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid_json"}),
+                    local_port,
+                )?;
+            }
+        },
         _ => {
             write_json_response(
                 &mut stream,
@@ -2584,6 +2861,16 @@ pub(super) fn handle_connection(
 
     let _ = stream.shutdown(std::net::Shutdown::Write);
     Ok(())
+}
+
+fn resolve_data_dir(
+    cron_monitor: &Option<Arc<(std::path::PathBuf, std::path::PathBuf)>>,
+) -> Option<std::path::PathBuf> {
+    cron_monitor.as_ref().map(|cm| cm.0.clone()).or_else(|| {
+        crate::config::RuntimeConfig::load(crate::config::ConfigOverrides::default())
+            .ok()
+            .map(|c| c.data_dir().to_path_buf())
+    })
 }
 
 fn is_allowed_loopback_origin(origin: &str, local_port: u16) -> bool {
