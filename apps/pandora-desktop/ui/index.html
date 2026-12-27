@@ -18,7 +18,7 @@
           </div>
           <div>
             <h1>Pandora</h1>
-            <span id="version-badge" class="m3-subtitle">v4.4.1 Studio</span>
+            <span id="version-badge" class="m3-subtitle">v4.4.2 Studio</span>
           </div>
         </div>
 
@@ -221,6 +221,27 @@
             </div>
             <div id="tx-list" class="m3-stack tx-list-wrap"></div>
           </div>
+
+          <div class="m3-card diff-card">
+            <div class="preview-header">
+              <div>
+                <h3>ACP Harnesses &amp; Task Handoffs</h3>
+                <p class="m3-overline">Local CLI discovery &amp; SHA-256 verified handoff packets under <code>.pandora/handoffs/</code></p>
+              </div>
+              <button id="refresh-handoffs-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Refresh</button>
+            </div>
+            <div id="harness-list" class="prompt-chips"></div>
+            <div class="terminal-bar" style="margin-top:10px">
+              <select id="handoff-target-select" class="m3-btn-chip" aria-label="Target Harness">
+                <option value="agy">agy</option>
+                <option value="dsh">dsh</option>
+                <option value="grok">grok</option>
+                <option value="kiro">kiro</option>
+              </select>
+              <input id="handoff-goal-input" class="m3-input-inline" type="text" placeholder="Handoff goal (attaches latest PatchTx IDs)…" />
+              <button id="create-handoff-btn" class="m3-btn m3-btn-filled m3-btn-sm" type="button">Create Handoff</button>
+            </div>
+            <div id="handoff-list" class="m3-stack tx-list-wrap"></div>
         </section>
 
         <!-- TAB 4: PROVIDER SETUP -->

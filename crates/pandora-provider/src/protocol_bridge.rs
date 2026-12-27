@@ -271,6 +271,103 @@ pub fn translate_responses_to_chat(resp: &Value) -> Result<Value, String> {
     }))
 }
 
+/// Target/source wire format for protocol bridge dispatch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WireFormat {
+    OpenAiChat,
+    AnthropicMessages,
+    OpenAiResponses,
+}
+
+/// Dispatch an OpenAI Chat request to the given target wire format.
+pub fn translate_request_for_protocol(
+    target: WireFormat,
+    chat_req: &Value,
+) -> Result<Value, String> {
+    match target {
+        WireFormat::OpenAiChat => Ok(chat_req.clone()),
+        WireFormat::AnthropicMessages => translate_chat_to_anthropic(chat_req),
+        WireFormat::OpenAiResponses => translate_chat_to_responses(chat_req),
+    }
+}
+
+/// Dispatch a provider response back into OpenAI Chat Completions format.
+pub fn translate_response_for_protocol(source: WireFormat, resp: &Value) -> Result<Value, String> {
+    match source {
+        WireFormat::OpenAiChat => Ok(resp.clone()),
+        WireFormat::AnthropicMessages => translate_anthropic_to_chat(resp),
+        WireFormat::OpenAiResponses => translate_responses_to_chat(resp),
+    }
+}
+
+/// Translate a single streaming SSE JSON payload into an OpenAI Chat delta chunk.
+/// Returns `Ok(None)` for control/keepalive events that carry no assistant text.
+pub fn translate_sse_delta_to_chat_chunk(
+    source: WireFormat,
+    event_payload: &Value,
+) -> Result<Option<Value>, String> {
+    match source {
+        WireFormat::OpenAiChat => Ok(Some(event_payload.clone())),
+        WireFormat::AnthropicMessages => match event_payload.get("type").and_then(Value::as_str) {
+            Some("content_block_delta") => {
+                let text = event_payload
+                    .get("delta")
+                    .and_then(|d| d.get("text"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                if text.is_empty() {
+                    return Ok(None);
+                }
+                Ok(Some(json!({
+                    "object": "chat.completion.chunk",
+                    "choices": [{
+                        "index": 0,
+                        "delta": { "content": text },
+                        "finish_reason": Value::Null,
+                    }],
+                })))
+            }
+            Some("message_stop") => Ok(Some(json!({
+                "object": "chat.completion.chunk",
+                "choices": [{
+                    "index": 0,
+                    "delta": {},
+                    "finish_reason": "stop",
+                }],
+            }))),
+            _ => Ok(None),
+        },
+        WireFormat::OpenAiResponses => match event_payload.get("type").and_then(Value::as_str) {
+            Some("response.output_text.delta") => {
+                let text = event_payload
+                    .get("delta")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                if text.is_empty() {
+                    return Ok(None);
+                }
+                Ok(Some(json!({
+                    "object": "chat.completion.chunk",
+                    "choices": [{
+                        "index": 0,
+                        "delta": { "content": text },
+                        "finish_reason": Value::Null,
+                    }],
+                })))
+            }
+            Some("response.completed") => Ok(Some(json!({
+                "object": "chat.completion.chunk",
+                "choices": [{
+                    "index": 0,
+                    "delta": {},
+                    "finish_reason": "stop",
+                }],
+            }))),
+            _ => Ok(None),
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -345,5 +442,39 @@ mod tests {
         let chat = translate_responses_to_chat(&resp).expect("responses->chat");
         assert_eq!(chat["choices"][0]["message"]["content"], "Hi!");
         assert_eq!(chat["choices"][0]["message"]["tool_calls"][0]["id"], "fc_1");
+    }
+
+    #[test]
+    fn wire_format_dispatch_and_sse_deltas() {
+        let req =
+            json!({ "model": "claude-sonnet", "messages": [{ "role": "user", "content": "Hi" }] });
+        let out =
+            translate_request_for_protocol(WireFormat::AnthropicMessages, &req).expect("dispatch");
+        assert_eq!(out["model"], "claude-sonnet");
+
+        let a_delta = json!({ "type": "content_block_delta", "delta": { "text": "Hel" } });
+        let chunk = translate_sse_delta_to_chat_chunk(WireFormat::AnthropicMessages, &a_delta)
+            .expect("sse")
+            .expect("some chunk");
+        assert_eq!(chunk["choices"][0]["delta"]["content"], "Hel");
+
+        let r_delta = json!({ "type": "response.output_text.delta", "delta": "lo!" });
+        let chunk2 = translate_sse_delta_to_chat_chunk(WireFormat::OpenAiResponses, &r_delta)
+            .expect("sse")
+            .expect("some chunk");
+        assert_eq!(chunk2["choices"][0]["delta"]["content"], "lo!");
+
+        let r_done = json!({ "type": "response.completed" });
+        let done_chunk = translate_sse_delta_to_chat_chunk(WireFormat::OpenAiResponses, &r_done)
+            .expect("sse")
+            .expect("done chunk");
+        assert_eq!(done_chunk["choices"][0]["finish_reason"], "stop");
+
+        let ping = json!({ "type": "ping" });
+        assert!(
+            translate_sse_delta_to_chat_chunk(WireFormat::AnthropicMessages, &ping)
+                .unwrap()
+                .is_none()
+        );
     }
 }

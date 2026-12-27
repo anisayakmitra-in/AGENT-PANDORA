@@ -1,5 +1,11 @@
 # Changelog
 
+## v4.4.2
+
+### Streaming Protocol Bridge Dispatch & Desktop Harnesses/Handoffs UI
+- **SSE Delta & WireFormat Bridge (`crates/pandora-provider/src/protocol_bridge.rs`)**: Added `WireFormat` dispatcher (`translate_request_for_protocol`, `translate_response_for_protocol`) and streaming SSE delta translator (`translate_sse_delta_to_chat_chunk`) for Anthropic `content_block_delta` and OpenAI Responses `response.output_text.delta` events with unit tests.
+- **Desktop Harnesses & Handoffs (`apps/pandora-desktop/`)**: Added Tauri commands (`list_acp_harnesses`, `list_harness_handoffs`, `create_harness_handoff`), loopback routes (`GET /api/harnesses`, `GET /api/handoffs`), and Software Factory UI panel linking active `PatchTx` checkpoint IDs into new handoff packets.
+
 ## v4.4.1
 
 ### Encrypted Mesh Transport Core, Protocol Bridges, Cross-Harness Handoffs & Cloud Migration Guard

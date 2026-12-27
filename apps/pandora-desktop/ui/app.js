@@ -781,3 +781,71 @@ if (listen) {
 }
 
 loadState();
+
+async function refreshHarnessesAndHandoffs() {
+  if (!invoke) return;
+  const hList = document.getElementById("harness-list");
+  const hoList = document.getElementById("handoff-list");
+  if (!hList || !hoList) return;
+  try {
+    const harnesses = await invoke("list_acp_harnesses");
+    hList.innerHTML = "";
+    (harnesses || []).forEach((item) => {
+      const chip = document.createElement("span");
+      chip.className = item.installed ? "m3-chip" : "m3-btn-chip";
+      chip.textContent = `${item.spec.display_name} (${item.installed ? "installed" : "missing"})`;
+      hList.appendChild(chip);
+    });
+  } catch (err) {
+    hList.textContent = `Harness error: ${err}`;
+  }
+  try {
+    const packets = await invoke("list_harness_handoffs");
+    hoList.innerHTML = "";
+    if (!packets || !packets.length) {
+      const empty = document.createElement("div");
+      empty.className = "hint";
+      empty.textContent = "No harness handoff packets yet.";
+      hoList.appendChild(empty);
+      return;
+    }
+    packets.forEach((p) => {
+      const row = document.createElement("div");
+      row.className = "tx-row";
+      const meta = document.createElement("div");
+      meta.className = "tx-meta";
+      const title = document.createElement("strong");
+      title.textContent = `${p.from_harness} -> ${p.to_harness}: ${p.goal}`;
+      const sub = document.createElement("span");
+      sub.className = "tx-id";
+      sub.textContent = `${p.handoff_id} • ${(p.patch_tx_ids || []).length} PatchTx linked`;
+      meta.appendChild(title);
+      meta.appendChild(sub);
+      row.appendChild(meta);
+      hoList.appendChild(row);
+    });
+  } catch (err) {
+    hoList.textContent = `Handoff error: ${err}`;
+  }
+}
+
+document.getElementById("refresh-handoffs-btn")?.addEventListener("click", refreshHarnessesAndHandoffs);
+document.getElementById("create-handoff-btn")?.addEventListener("click", async () => {
+  if (!invoke) return;
+  const target = document.getElementById("handoff-target-select").value;
+  const goalInput = document.getElementById("handoff-goal-input");
+  const goal = goalInput.value.trim();
+  if (!goal) {
+    goalInput.focus();
+    showToast("Enter a handoff goal first", true);
+    return;
+  }
+  try {
+    const pkt = await invoke("create_harness_handoff", { toHarness: target, goal });
+    goalInput.value = "";
+    showToast(`Created handoff ${pkt.handoff_id}`);
+    await refreshHarnessesAndHandoffs();
+  } catch (err) {
+    showToast(`Handoff failed: ${err}`, true);
+  }
+});

@@ -1,8 +1,10 @@
 #![forbid(unsafe_code)]
 
 use pandora_provider::{ChatMessage, HttpProvider, ProviderManifest, ProviderProtocol};
+use pandora_runtime::acp_harness::{AcpHarnessStatus, detect_acp_harnesses};
 use pandora_runtime::cockpit::{CockpitController, CockpitLayout, CockpitSnapshot};
 use pandora_runtime::executors::WorkspaceRoot;
+use pandora_runtime::handoff::{HandoffStore, HarnessHandoffPacket};
 use pandora_runtime::jepa_world_model::JepaWorldModel;
 use pandora_runtime::patch_tx::{
     PatchOp, PatchTransaction, PatchTxEngine, PatchTxReceipt, PatchTxSummary,
@@ -541,6 +543,68 @@ fn list_tx_in(state: &DesktopState) -> Result<Vec<PatchTxSummary>, String> {
         .map_err(|_| "workspace lock poisoned")?
         .clone();
     PatchTxEngine::new(&root).list()
+}
+
+fn list_handoffs_in(state: &DesktopState) -> Result<Vec<HarnessHandoffPacket>, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    HandoffStore::new(&root).list()
+}
+
+fn create_handoff_in(
+    state: &DesktopState,
+    to_harness: &str,
+    goal: &str,
+) -> Result<HarnessHandoffPacket, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let tx_ids = PatchTxEngine::new(&root)
+        .list()
+        .unwrap_or_default()
+        .into_iter()
+        .take(5)
+        .map(|t| t.tx_id)
+        .collect::<Vec<_>>();
+    let id = PatchTxEngine::next_tx_id("ho");
+    let packet = HarnessHandoffPacket::build(
+        id,
+        "pandora-desktop".to_string(),
+        to_harness.trim().to_string(),
+        goal.trim().to_string(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        tx_ids,
+    );
+    HandoffStore::new(&root).save(&packet)?;
+    Ok(packet)
+}
+
+#[tauri::command]
+fn list_acp_harnesses() -> Vec<AcpHarnessStatus> {
+    detect_acp_harnesses()
+}
+
+#[tauri::command]
+fn list_harness_handoffs(
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<Vec<HarnessHandoffPacket>, String> {
+    list_handoffs_in(&state)
+}
+
+#[tauri::command]
+fn create_harness_handoff(
+    to_harness: String,
+    goal: String,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<HarnessHandoffPacket, String> {
+    create_handoff_in(&state, &to_harness, &goal)
 }
 
 fn rollback_tx_in(state: &DesktopState, tx_id: &str) -> Result<PatchTxReceipt, String> {
@@ -1208,6 +1272,11 @@ pub fn handle_loopback_http_with_auth(
         }
         ("GET", "/api/git/review") => json_res(git_review_in(state), 400),
         ("GET", "/api/tx") => json_res(list_tx_in(state), 400),
+        ("GET", "/api/harnesses") => (
+            200,
+            serde_json::to_string(&detect_acp_harnesses()).unwrap_or_else(|_| "[]".to_string()),
+        ),
+        ("GET", "/api/handoffs") => json_res(list_handoffs_in(state), 400),
         ("POST", "/api/tx/rollback") => match serde_json::from_str::<HttpRollbackTxPayload>(body) {
             Ok(p) => json_res(rollback_tx_in(state, &p.tx_id), 400),
             Err(e) => json_err(400, format!("invalid rollback payload: {e}")),
@@ -1350,6 +1419,9 @@ pub fn run() {
             commit_reviewed_changes,
             list_patch_transactions,
             rollback_patch_transaction,
+            list_acp_harnesses,
+            list_harness_handoffs,
+            create_harness_handoff,
             purge_local_data,
         ])
         .run(tauri::generate_context!())
