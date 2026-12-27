@@ -70,6 +70,13 @@ pub(crate) fn check_mac1<C: Crypto>(crypto: &C, key: &[u8; HASH_LEN], packet: &[
     )
 }
 
+fn cookie_nonce(salt: &[u8]) -> u64 {
+    let mut bytes = [0u8; 8];
+    let n = bytes.len().min(salt.len());
+    bytes[..n].copy_from_slice(&salt[..n]);
+    u64::from_le_bytes(bytes)
+}
+
 pub(crate) fn open_cookie<C: Crypto>(
     crypto: &C,
     responder: &[u8; PUBLIC_KEY_LEN],
@@ -84,12 +91,13 @@ pub(crate) fn open_cookie<C: Crypto>(
     }
     let salt = &packet[1 + MAC_LEN..1 + MAC_LEN + SALT_LEN];
     let key = crypto.key(&crypto.hmac(&cookie_key(crypto, responder), &[salt]));
+    let nonce = cookie_nonce(salt);
     let start = 1 + MAC_LEN + SALT_LEN;
     let mut cookie = [0; COOKIE_LEN];
     cookie.copy_from_slice(&packet[start..start + COOKIE_LEN]);
     let tag: [u8; TAG_LEN] = packet[start + COOKIE_LEN..].try_into().ok()?;
     crypto
-        .open(&key, 0, mac1, &mut cookie, &tag)
+        .open(&key, nonce, mac1, &mut cookie, &tag)
         .then_some(cookie)
 }
 
@@ -131,8 +139,9 @@ impl<C: Crypto> Gate<C> {
         let key = self
             .crypto
             .key(&self.crypto.hmac(&self.cookie_key, &[&salt]));
+        let nonce = cookie_nonce(&salt);
         let mut sealed = cookie;
-        let tag = self.crypto.seal(&key, 0, mac1, &mut sealed);
+        let tag = self.crypto.seal(&key, nonce, mac1, &mut sealed);
         let mut reply = Vec::with_capacity(COOKIE_REPLY_LEN);
         reply.push(COOKIE_REPLY);
         reply.extend_from_slice(mac1);
