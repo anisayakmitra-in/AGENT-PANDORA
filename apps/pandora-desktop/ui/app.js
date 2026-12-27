@@ -355,15 +355,25 @@ document.getElementById("new-session-btn")?.addEventListener("click", async () =
   showToast(`Created session: ${id}`);
 });
 
-document.getElementById("ws-set-btn").addEventListener("click", async () => {
+async function applyWorkspaceRoot() {
   if (!invoke) return;
-  const path = document.getElementById("ws-path-input").value;
+  const path = document.getElementById("ws-path-input").value.trim();
+  if (!path) return;
   try {
     await invoke("set_workspace_root", { path });
     currentRelDir = "";
     await loadState();
+    showToast("Workspace updated");
   } catch (err) {
     document.getElementById("chat-status-line").textContent = `Workspace error: ${err}`;
+    showToast(`Workspace error: ${err}`, true);
+  }
+}
+document.getElementById("ws-set-btn").addEventListener("click", applyWorkspaceRoot);
+document.getElementById("ws-path-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    applyWorkspaceRoot();
   }
 });
 
@@ -443,9 +453,7 @@ if (savedTheme) {
 }
 
 document.getElementById("theme-select").addEventListener("change", (e) => {
-  document.body.setAttribute("data-theme", e.target.value);
-  localStorage.setItem("pandora-theme", e.target.value);
-  showToast(`Theme: ${e.target.value}`);
+  applyTheme(e.target.value);
 });
 
 document.getElementById("export-chat-btn").addEventListener("click", async () => {
@@ -454,9 +462,14 @@ document.getElementById("export-chat-btn").addEventListener("click", async () =>
   const md = (st.chat_history || [])
     .map((t) => `### ${t.role === "user" ? "User" : "Pandora"}\n\n${t.content}\n`)
     .join("\n---\n\n");
-  navigator.clipboard?.writeText(md || "# Empty Chat");
-  document.getElementById("chat-status-line").textContent = "Chat transcript copied as Markdown.";
-  showToast("Chat transcript copied as Markdown");
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+    await navigator.clipboard.writeText(md || "# Empty Chat");
+    document.getElementById("chat-status-line").textContent = "Chat transcript copied as Markdown.";
+    showToast("Chat transcript copied as Markdown");
+  } catch (err) {
+    showToast(`Copy failed: ${err}`, true);
+  }
 });
 
 document.getElementById("refresh-snapshot-btn").addEventListener("click", loadState);
@@ -464,9 +477,16 @@ document.getElementById("refresh-snapshot-btn").addEventListener("click", loadSt
 document.querySelectorAll(".factory-run-btn").forEach((btn) => {
   btn.addEventListener("click", async () => {
     if (!invoke) return;
-    await invoke("run_factory_task", { taskKind: btn.dataset.task });
-    await loadState();
-    showToast(`Factory task completed: ${btn.dataset.task}`);
+    btn.disabled = true;
+    try {
+      await invoke("run_factory_task", { taskKind: btn.dataset.task });
+      await loadState();
+      showToast(`Factory task completed: ${btn.dataset.task}`);
+    } catch (err) {
+      showToast(`Factory task failed: ${err}`, true);
+    } finally {
+      btn.disabled = false;
+    }
   });
 });
 
@@ -488,13 +508,21 @@ document.getElementById("refresh-git-btn").addEventListener("click", refreshGitD
 
 document.getElementById("approve-commit-btn").addEventListener("click", async () => {
   if (!invoke) return;
-  const msg = document.getElementById("commit-msg-input").value;
+  const input = document.getElementById("commit-msg-input");
+  const msg = input.value.trim();
+  if (!msg) {
+    input.focus();
+    showToast("Enter a commit message first", true);
+    return;
+  }
   const view = document.getElementById("git-diff-view");
   try {
     view.textContent = await invoke("commit_reviewed_changes", { message: msg });
-    document.getElementById("commit-msg-input").value = "";
+    input.value = "";
+    showToast("Reviewed changes committed");
   } catch (err) {
     view.textContent = `Commit error: ${err}`;
+    showToast(`Commit error: ${err}`, true);
   }
 });
 
@@ -540,8 +568,10 @@ document.getElementById("save-provider-btn").addEventListener("click", async () 
     });
     document.getElementById("active-provider-pill").textContent = `${info.protocol} • ${info.model_id}`;
     status.textContent = "Provider configured in local memory.";
+    showToast(`Provider saved: ${info.model_id}`);
   } catch (err) {
     status.textContent = `Error: ${err}`;
+    showToast(`Provider error: ${err}`, true);
   }
 });
 
@@ -604,6 +634,14 @@ function renderPaletteItems() {
     : paletteCommands;
   if (paletteActiveIdx >= matches.length) paletteActiveIdx = 0;
   paletteList.innerHTML = "";
+  if (!matches.length) {
+    const empty = document.createElement("div");
+    empty.className = "palette-empty";
+    empty.textContent = "No matching commands.";
+    paletteList.appendChild(empty);
+    lastPaletteMatches = [];
+    return [];
+  }
   matches.forEach((cmd, idx) => {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -629,7 +667,9 @@ function renderPaletteItems() {
 function updatePaletteActiveItem() {
   const children = paletteList.children;
   for (let i = 0; i < children.length; i += 1) {
-    children[i].classList.toggle("active", i === paletteActiveIdx);
+    const active = i === paletteActiveIdx;
+    children[i].classList.toggle("active", active);
+    if (active) children[i].scrollIntoView({ block: "nearest" });
   }
 }
 
@@ -669,6 +709,9 @@ paletteSearch?.addEventListener("keydown", (e) => {
     closeCommandPalette();
     chosen.run();
   }
+});
+paletteDialog?.addEventListener("click", (e) => {
+  if (e.target === paletteDialog) closeCommandPalette();
 });
 paletteDialog?.addEventListener("close", () => {
   lastFocusedBeforePalette?.focus?.();
