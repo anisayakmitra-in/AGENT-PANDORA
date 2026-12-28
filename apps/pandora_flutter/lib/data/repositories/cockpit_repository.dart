@@ -100,6 +100,23 @@ class CockpitRepository {
   Future<Map<String, dynamic>> approveDotTakeover(String dotId) =>
       service.approveDotTakeover(dotId);
 
+  Future<Map<String, dynamic>> spawnDot(String name, String goal) =>
+      service.spawnDot(name, goal);
+
+  Future<Map<String, dynamic>> resumeDot(String dotId) =>
+      service.resumeDot(dotId);
+
+  Future<Map<String, dynamic>> verifyDotLog(String dotId) =>
+      service.verifyDotLog(dotId);
+
+  Future<Map<String, dynamic>> toggleVerticalPlugin(
+    String packId,
+    bool enabled,
+  ) => service.toggleVerticalPlugin(packId, enabled);
+
+  Future<Map<String, dynamic>> checkBrowserUrl(String url) =>
+      service.checkBrowserUrl(url);
+
   Future<List<Map<String, dynamic>>> loadVerticalPlugins() =>
       service.fetchVerticalPlugins();
 

@@ -42,6 +42,10 @@ class MissionControlViewModel extends ChangeNotifier {
   List<Map<String, dynamic>> _handoffs = const [];
   List<Map<String, dynamic>> _verticalPacks = const [];
   Map<String, dynamic>? _browserStatus;
+  String? _dotsFeedback;
+  bool _dotsFeedbackIsError = false;
+  String? _browserCheckResult;
+  bool? _browserCheckAllowed;
   Locale? _locale;
   late final ValueNotifier<Locale?> localeNotifier = ValueNotifier<Locale?>(
     _locale,
@@ -71,6 +75,10 @@ class MissionControlViewModel extends ChangeNotifier {
   List<Map<String, dynamic>> get handoffs => _handoffs;
   List<Map<String, dynamic>> get verticalPacks => _verticalPacks;
   Map<String, dynamic>? get browserStatus => _browserStatus;
+  String? get dotsFeedback => _dotsFeedback;
+  bool get dotsFeedbackIsError => _dotsFeedbackIsError;
+  String? get browserCheckResult => _browserCheckResult;
+  bool? get browserCheckAllowed => _browserCheckAllowed;
   Locale? get locale => _locale;
 
   @override
@@ -339,7 +347,17 @@ class MissionControlViewModel extends ChangeNotifier {
     _dots = const [];
     _verticalPacks = const [];
     _browserStatus = null;
+    _dotsFeedback = null;
+    _dotsFeedbackIsError = false;
+    _browserCheckResult = null;
+    _browserCheckAllowed = null;
     _localDataPurged = true;
+    notifyListeners();
+  }
+
+  void _setDotsFeedback(String message, {bool isError = false}) {
+    _dotsFeedback = message;
+    _dotsFeedbackIsError = isError;
     notifyListeners();
   }
 
@@ -353,9 +371,33 @@ class MissionControlViewModel extends ChangeNotifier {
       _dots = results[0] as List<Map<String, dynamic>>;
       _verticalPacks = results[1] as List<Map<String, dynamic>>;
       _browserStatus = results[2] as Map<String, dynamic>;
+      if (_dotsFeedbackIsError) {
+        _dotsFeedback = null;
+        _dotsFeedbackIsError = false;
+      }
       notifyListeners();
     } catch (_) {
-      // Non-fatal: older bridges may not expose /api/dots yet.
+      _setDotsFeedback(
+        'Dots bridge offline or unsupported on current endpoint.',
+        isError: true,
+      );
+    }
+  }
+
+  Future<void> spawnDot(String name, String goal) async {
+    final n = name.trim();
+    final g = goal.trim();
+    if (n.isEmpty || g.isEmpty) {
+      _setDotsFeedback('Enter both name and goal to spawn a Dot.', isError: true);
+      return;
+    }
+    try {
+      final res = await repository.spawnDot(n, g);
+      final dot = res['dot'] as Map<String, dynamic>?;
+      _setDotsFeedback('Spawned ${dot?['dot_id'] ?? n}.');
+      await refreshDotsAndPlugins();
+    } catch (e) {
+      _setDotsFeedback('Spawn failed: $e', isError: true);
     }
   }
 
@@ -363,10 +405,21 @@ class MissionControlViewModel extends ChangeNotifier {
     if (dotId.isEmpty) return;
     try {
       await repository.pauseDot(dotId);
+      _setDotsFeedback('Paused $dotId.');
       await refreshDotsAndPlugins();
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      _setDotsFeedback('Pause failed: $e', isError: true);
+    }
+  }
+
+  Future<void> resumeDot(String dotId) async {
+    if (dotId.isEmpty) return;
+    try {
+      await repository.resumeDot(dotId);
+      _setDotsFeedback('Resumed $dotId.');
+      await refreshDotsAndPlugins();
+    } catch (e) {
+      _setDotsFeedback('Resume failed: $e', isError: true);
     }
   }
 
@@ -374,10 +427,10 @@ class MissionControlViewModel extends ChangeNotifier {
     if (dotId.isEmpty || instruction.trim().isEmpty) return;
     try {
       await repository.redirectDot(dotId, instruction);
+      _setDotsFeedback('Redirected $dotId.');
       await refreshDotsAndPlugins();
     } catch (e) {
-      _error = e.toString();
-      notifyListeners();
+      _setDotsFeedback('Redirect failed: $e', isError: true);
     }
   }
 
@@ -385,9 +438,61 @@ class MissionControlViewModel extends ChangeNotifier {
     if (dotId.isEmpty) return;
     try {
       await repository.approveDotTakeover(dotId);
+      _setDotsFeedback('Approved takeover for $dotId.');
       await refreshDotsAndPlugins();
     } catch (e) {
-      _error = e.toString();
+      _setDotsFeedback('Approve failed: $e', isError: true);
+    }
+  }
+
+  Future<void> verifyDotLog(String dotId) async {
+    if (dotId.isEmpty) return;
+    try {
+      final res = await repository.verifyDotLog(dotId);
+      final valid = res['valid'] == true;
+      final steps = res['steps'] ?? 0;
+      _setDotsFeedback(
+        '$dotId flight log: ${valid ? 'VERIFIED' : 'TAMPERED'} ($steps steps).',
+        isError: !valid,
+      );
+    } catch (e) {
+      _setDotsFeedback('Verify failed: $e', isError: true);
+    }
+  }
+
+  Future<void> toggleVerticalPlugin(String packId, bool enabled) async {
+    if (packId.isEmpty) return;
+    try {
+      await repository.toggleVerticalPlugin(packId, enabled);
+      _setDotsFeedback(
+        '$packId pack ${enabled ? 'enabled' : 'disabled'}.',
+      );
+      await refreshDotsAndPlugins();
+    } catch (e) {
+      _setDotsFeedback('Toggle failed: $e', isError: true);
+    }
+  }
+
+  Future<void> checkBrowserUrl(String rawUrl) async {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return;
+    try {
+      final res = await repository.checkBrowserUrl(trimmed);
+      final allowed = res['allowed'] == true;
+      _browserCheckAllowed = allowed;
+      if (allowed) {
+        final target = res['target'] as Map<String, dynamic>?;
+        final isOnion = target?['is_onion_v3'] == true;
+        final canonical = target?['canonical_url'] ?? trimmed;
+        _browserCheckResult =
+            '${isOnion ? 'TOR .ONION v3 (HITL REQUIRED)' : 'CLEARNET OK'} → $canonical';
+      } else {
+        _browserCheckResult = 'BLOCKED: ${res['error'] ?? 'invalid url'}';
+      }
+      notifyListeners();
+    } catch (e) {
+      _browserCheckAllowed = false;
+      _browserCheckResult = 'Check failed: $e';
       notifyListeners();
     }
   }
