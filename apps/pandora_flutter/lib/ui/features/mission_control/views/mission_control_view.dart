@@ -104,6 +104,20 @@ class MissionControlShellView extends StatelessWidget {
               ],
             ),
             actions: [
+              ListenableBuilder(
+                listenable: viewModel,
+                builder: (context, _) {
+                  final isDark = viewModel.themeMode == ThemeMode.dark;
+                  return IconButton(
+                    key: const ValueKey('theme_toggle'),
+                    tooltip: isDark ? 'Switch to Light theme' : 'Switch to Dark theme',
+                    onPressed: viewModel.toggleThemeMode,
+                    icon: Icon(
+                      isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                    ),
+                  );
+                },
+              ),
               TextButton.icon(
                 key: const ValueKey('locale_toggle'),
                 onPressed: viewModel.toggleLocale,
@@ -259,7 +273,7 @@ class _OverviewTab extends StatelessWidget {
               key: const ValueKey('kpi_vicreg_loss'),
               title: l10n.kpiVicregLossTitle,
               value: (telemetry?.jepaVicregLoss ?? 0).toStringAsFixed(4),
-              accentColor: const Color(0xFFA78BFA),
+              accentColor: const Color(0xFFF59E0B),
             ),
             KpiTile(
               key: const ValueKey('kpi_containment'),
@@ -330,6 +344,9 @@ class _DotsAndPluginsSectionState extends State<_DotsAndPluginsSection> {
   final _nameCtrl = TextEditingController();
   final _goalCtrl = TextEditingController();
   final _urlCtrl = TextEditingController();
+  String? _nameError;
+  String? _goalError;
+  String? _urlError;
 
   @override
   void dispose() {
@@ -337,6 +354,22 @@ class _DotsAndPluginsSectionState extends State<_DotsAndPluginsSection> {
     _goalCtrl.dispose();
     _urlCtrl.dispose();
     super.dispose();
+  }
+
+  void _showUndoSnackBar(String message, VoidCallback onUndo) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: onUndo,
+          ),
+        ),
+      );
   }
 
   Future<void> _showRedirectDialog(BuildContext context, String dotId) async {
@@ -413,17 +446,23 @@ class _DotsAndPluginsSectionState extends State<_DotsAndPluginsSection> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.start,
               children: [
                 SizedBox(
                   width: 140,
                   child: TextField(
                     key: const ValueKey('dot_name_input'),
                     controller: _nameCtrl,
-                    decoration: const InputDecoration(
+                    onChanged: (_) {
+                      if (_nameError != null) {
+                        setState(() => _nameError = null);
+                      }
+                    },
+                    decoration: InputDecoration(
                       isDense: true,
                       labelText: 'Dot name',
-                      border: OutlineInputBorder(),
+                      errorText: _nameError,
+                      border: const OutlineInputBorder(),
                     ),
                   ),
                 ),
@@ -432,17 +471,41 @@ class _DotsAndPluginsSectionState extends State<_DotsAndPluginsSection> {
                   child: TextField(
                     key: const ValueKey('dot_goal_input'),
                     controller: _goalCtrl,
-                    decoration: const InputDecoration(
+                    onChanged: (_) {
+                      if (_goalError != null) {
+                        setState(() => _goalError = null);
+                      }
+                    },
+                    decoration: InputDecoration(
                       isDense: true,
                       labelText: 'Goal / task',
-                      border: OutlineInputBorder(),
+                      errorText: _goalError,
+                      border: const OutlineInputBorder(),
                     ),
                   ),
                 ),
                 FilledButton.icon(
                   key: const ValueKey('dot_spawn_button'),
                   onPressed: () async {
-                    await vm.spawnDot(_nameCtrl.text, _goalCtrl.text);
+                    final n = _nameCtrl.text.trim();
+                    final g = _goalCtrl.text.trim();
+                    if (n.length < 2) {
+                      setState(() {
+                        _nameError = 'Dot name must be at least 2 characters.';
+                      });
+                      return;
+                    }
+                    if (g.length < 3) {
+                      setState(() {
+                        _goalError = 'Dot goal must be at least 3 characters.';
+                      });
+                      return;
+                    }
+                    setState(() {
+                      _nameError = null;
+                      _goalError = null;
+                    });
+                    await vm.spawnDot(n, g);
                     if (!vm.dotsFeedbackIsError) {
                       _nameCtrl.clear();
                       _goalCtrl.clear();
@@ -455,13 +518,26 @@ class _DotsAndPluginsSectionState extends State<_DotsAndPluginsSection> {
             ),
             if (feedback != null && feedback.isNotEmpty) ...[
               const SizedBox(height: 8),
-              Text(
-                feedback,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: vm.dotsFeedbackIsError
-                      ? theme.colorScheme.error
-                      : const Color(0xFF10B981),
-                ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    feedback,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: vm.dotsFeedbackIsError
+                          ? theme.colorScheme.error
+                          : const Color(0xFF10B981),
+                    ),
+                  ),
+                  if (vm.dotsFeedbackIsError && dots.isEmpty)
+                    OutlinedButton.icon(
+                      onPressed: vm.refreshDotsAndPlugins,
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: const Text('Retry'),
+                    ),
+                ],
               ),
             ],
             if (dots.isNotEmpty) ...[
@@ -503,11 +579,27 @@ class _DotsAndPluginsSectionState extends State<_DotsAndPluginsSection> {
                             runSpacing: 6,
                             children: [
                               OutlinedButton(
-                                onPressed: () => vm.pauseDot(dotId),
+                                onPressed: () async {
+                                  await vm.pauseDot(dotId);
+                                  if (!vm.dotsFeedbackIsError) {
+                                    _showUndoSnackBar(
+                                      'Paused $dotId',
+                                      () => vm.resumeDot(dotId),
+                                    );
+                                  }
+                                },
                                 child: const Text('Pause'),
                               ),
                               OutlinedButton(
-                                onPressed: () => vm.resumeDot(dotId),
+                                onPressed: () async {
+                                  await vm.resumeDot(dotId);
+                                  if (!vm.dotsFeedbackIsError) {
+                                    _showUndoSnackBar(
+                                      'Resumed $dotId',
+                                      () => vm.pauseDot(dotId),
+                                    );
+                                  }
+                                },
                                 child: const Text('Resume'),
                               ),
                               OutlinedButton(
@@ -546,10 +638,18 @@ class _DotsAndPluginsSectionState extends State<_DotsAndPluginsSection> {
                       label: Text(
                         (p['display_name'] ?? p['pack_id'] ?? '').toString(),
                       ),
-                      onSelected: (enabled) => vm.toggleVerticalPlugin(
-                        (p['pack_id'] ?? '').toString(),
-                        enabled,
-                      ),
+                      onSelected: (enabled) async {
+                        final packId = (p['pack_id'] ?? '').toString();
+                        final label = (p['display_name'] ?? packId).toString();
+                        final prev = p['enabled'] == true;
+                        await vm.toggleVerticalPlugin(packId, enabled);
+                        if (!vm.dotsFeedbackIsError) {
+                          _showUndoSnackBar(
+                            '$label ${enabled ? 'enabled' : 'disabled'}',
+                            () => vm.toggleVerticalPlugin(packId, prev),
+                          );
+                        }
+                      },
                     ),
                 ],
               ),
@@ -558,23 +658,40 @@ class _DotsAndPluginsSectionState extends State<_DotsAndPluginsSection> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.start,
               children: [
                 SizedBox(
                   width: 260,
                   child: TextField(
                     key: const ValueKey('browser_url_input'),
                     controller: _urlCtrl,
-                    decoration: const InputDecoration(
+                    onChanged: (_) {
+                      if (_urlError != null) {
+                        setState(() => _urlError = null);
+                      }
+                    },
+                    decoration: InputDecoration(
                       isDense: true,
                       labelText: 'Gecko URL check (clearnet / .onion)',
-                      border: OutlineInputBorder(),
+                      errorText: _urlError,
+                      border: const OutlineInputBorder(),
                     ),
                   ),
                 ),
                 OutlinedButton.icon(
                   key: const ValueKey('browser_check_button'),
-                  onPressed: () => vm.checkBrowserUrl(_urlCtrl.text),
+                  onPressed: () {
+                    final raw = _urlCtrl.text.trim();
+                    if (!raw.startsWith('http://') &&
+                        !raw.startsWith('https://')) {
+                      setState(() {
+                        _urlError = 'Enter a valid http:// or https:// URL.';
+                      });
+                      return;
+                    }
+                    setState(() => _urlError = null);
+                    vm.checkBrowserUrl(raw);
+                  },
                   icon: const Icon(Icons.shield_outlined, size: 18),
                   label: const Text('Check URL'),
                 ),

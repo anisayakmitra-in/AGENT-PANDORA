@@ -440,7 +440,11 @@ impl PackageStore {
              BEFORE DELETE ON package_transparency_events
              BEGIN
                  SELECT RAISE(ABORT, 'package transparency events are append-only');
-             END;",
+             END;
+             CREATE INDEX IF NOT EXISTS package_records_state_idx
+                 ON package_records (state, id);
+             CREATE INDEX IF NOT EXISTS package_transparency_pkg_idx
+                 ON package_transparency_events (package_id, sequence DESC);",
         )?;
         validate_transparency_chain(&connection)?;
         Ok(Self {

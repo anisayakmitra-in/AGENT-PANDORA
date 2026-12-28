@@ -214,7 +214,11 @@ impl EvaluationSuiteStore {
                  created_at INTEGER NOT NULL CHECK (created_at >= 0),
                  status TEXT NOT NULL,
                  reviewed_at INTEGER
-             );",
+             );
+             CREATE INDEX IF NOT EXISTS regression_candidates_status_created_idx
+                 ON regression_candidates (status, created_at DESC);
+             CREATE INDEX IF NOT EXISTS regression_candidates_target_idx
+                 ON regression_candidates (target_kind, target_id);",
         )?;
         Ok(Self {
             connection: Mutex::new(connection),

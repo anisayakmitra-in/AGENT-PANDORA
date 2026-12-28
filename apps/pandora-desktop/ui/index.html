@@ -3,78 +3,99 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="AGENT-PANDORA — Local-First Governed AI Studio, Always-On Dots &amp; Mission Control" />
     <title>AGENT-PANDORA — Studio</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
-    <div class="m3-shell">
+    <div id="app-shell" class="m3-shell">
       <aside class="m3-drawer" aria-label="Primary Navigation">
-        <div class="m3-brand">
-          <div class="m3-avatar" role="img" aria-label="Pandora Desktop emblem">
-            <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V13H5V6.3l7-3.11v9.8z"/>
+        <div class="drawer-top">
+          <div class="m3-brand">
+            <div class="m3-avatar" role="img" aria-label="Pandora Desktop emblem">
+              <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V13H5V6.3l7-3.11v9.8z"/>
+              </svg>
+            </div>
+            <div class="brand-text">
+              <h1>Pandora</h1>
+              <span id="version-badge" class="m3-subtitle">v4.4.3 Studio</span>
+            </div>
+          </div>
+          <button id="sidebar-toggle-btn" class="sidebar-toggle-btn" type="button" title="Toggle sidebar" aria-label="Toggle sidebar">
+            <svg class="m3-icon-sm" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 5h18v14H3V5zm2 2v10h4V7H5zm6 0v10h8V7h-8z"/>
             </svg>
-          </div>
-          <div>
-            <h1>Pandora</h1>
-            <span id="version-badge" class="m3-subtitle">v4.4.3 Studio</span>
-          </div>
+          </button>
         </div>
 
         <nav class="m3-nav" role="tablist" aria-label="Sections" aria-orientation="vertical">
+          <div class="nav-group-label">Workspace</div>
           <button id="nav-chat" class="m3-nav-item active" role="tab" aria-selected="true" aria-controls="tab-chat" data-tab="chat">
             <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/></svg>
-            <span>Agent Chat</span>
+            <span class="nav-label">Agent Chat</span>
+            <span class="nav-kbd">Alt+1</span>
           </button>
           <button id="nav-explorer" class="m3-nav-item" role="tab" aria-selected="false" aria-controls="tab-explorer" data-tab="explorer">
             <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
-            <span>Workspace</span>
+            <span class="nav-label">Workspace</span>
+            <span class="nav-kbd">Alt+2</span>
           </button>
+
+          <div class="nav-group-label">Operations</div>
           <button id="nav-cockpit" class="m3-nav-item" role="tab" aria-selected="false" aria-controls="tab-cockpit" data-tab="cockpit">
             <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
-            <span>Mission Control</span>
+            <span class="nav-label">Mission Control</span>
+            <span class="nav-kbd">Alt+3</span>
           </button>
           <button id="nav-factory" class="m3-nav-item" role="tab" aria-selected="false" aria-controls="tab-factory" data-tab="factory">
             <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 22H2v-2h20v2zM2 18h20v-8l-6 3V8l-6 3V4H2v14z"/></svg>
-            <span>Software Factory</span>
+            <span class="nav-label">Software Factory</span>
+            <span class="nav-kbd">Alt+4</span>
           </button>
+
+          <div class="nav-group-label">System</div>
           <button id="nav-provider" class="m3-nav-item" role="tab" aria-selected="false" aria-controls="tab-provider" data-tab="provider">
             <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
-            <span>Models</span>
+            <span class="nav-label">Models</span>
+            <span class="nav-kbd">Alt+5</span>
           </button>
           <button id="nav-legal" class="m3-nav-item" role="tab" aria-selected="false" aria-controls="tab-legal" data-tab="legal">
             <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm-1.06 13.54L7.4 12l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41-5.64 5.66z"/></svg>
-            <span>Privacy &amp; Legal</span>
+            <span class="nav-label">Privacy &amp; Legal</span>
+            <span class="nav-kbd">Alt+6</span>
           </button>
         </nav>
 
         <div class="m3-status-pill" aria-live="polite">
           <div class="status-row">
             <span id="status-dot" class="dot online" aria-hidden="true"></span>
-            <span id="status-label">Local Runtime Active</span>
+            <span id="status-label" class="status-text">Local Runtime Active</span>
           </div>
           <span id="active-provider-pill" class="m3-chip-muted">ollama • qwen2.5-coder:7b</span>
         </div>
       </aside>
 
       <main id="main-content" class="m3-main" tabindex="-1">
+        <div id="offline-banner" class="offline-banner" role="status" hidden>Offline mode — local loopback workspace active, remote providers unavailable.</div>
         <header class="glass-header">
           <div class="ws-pill-wrap">
             <svg class="m3-icon-sm muted-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
             <label for="ws-path-input" class="sr-only">Workspace Path</label>
             <input id="ws-path-input" class="ws-path-input" type="text" placeholder="Workspace folder path…" />
-            <button id="ws-set-btn" class="m3-btn-chip" type="button">Set</button>
+            <button id="ws-set-btn" class="m3-btn-chip" type="button" title="Switch active workspace folder">Set</button>
           </div>
           <div class="header-actions">
+            <span id="desktop-p95-pill" class="p95-pill" title="Local p95 IPC/API latency">p95 —ms</span>
             <button id="cmd-palette-btn" class="m3-btn m3-btn-outlined m3-btn-sm" type="button" title="Command Palette (Ctrl+K)">Commands <kbd>Ctrl+K</kbd></button>
-            <select id="theme-select" class="m3-btn-chip" aria-label="Theme">
-              <option value="aurora">Aurora Glass</option>
+            <select id="theme-select" class="m3-btn-chip" aria-label="Theme" title="Switch studio color theme">
+              <option value="aurora">Carbon Dark</option>
               <option value="oled">Midnight OLED</option>
-              <option value="light">Light Glass</option>
+              <option value="light">Warm Light</option>
             </select>
-            <button id="export-chat-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Export MD</button>
-            <button id="clear-chat-btn" class="m3-btn m3-btn-outlined m3-btn-sm" type="button">New Chat</button>
+            <button id="export-chat-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button" title="Copy chat transcript as Markdown">Export MD</button>
+            <button id="clear-chat-btn" class="m3-btn m3-btn-outlined m3-btn-sm" type="button" title="Clear current conversation thread">New Chat</button>
           </div>
         </header>
 
@@ -99,10 +120,12 @@
           <div class="composer-dock">
             <div class="composer-glass">
               <label for="chat-input" class="sr-only">Message Pandora</label>
-              <textarea id="chat-input" rows="2" placeholder="Ask Pandora anything about your codebase… (Enter to send)"></textarea>
+              <textarea id="chat-input" rows="2" placeholder="Ask Pandora anything about your codebase… (Enter to send, Shift+Enter for newline)"></textarea>
               <div class="composer-footer">
                 <div class="header-actions">
-                  <select id="session-select" class="m3-btn-chip" aria-label="Chat Session"></select>
+                  <select id="session-select" class="m3-btn-chip" aria-label="Chat Session">
+                    <option value="default">default</option>
+                  </select>
                   <button id="new-session-btn" class="m3-btn-chip" type="button">+ Session</button>
                   <span id="chat-status-line" class="hint">Zero telemetry • Local-first execution</span>
                 </div>
@@ -120,7 +143,9 @@
           <div class="section-head">
             <div>
               <h2>Workspace Explorer</h2>
-              <p id="explorer-cwd" class="m3-overline">/</p>
+              <div id="explorer-breadcrumbs" class="breadcrumb-bar" aria-label="Current directory">
+                <span id="explorer-cwd">/</span>
+              </div>
             </div>
             <button id="explorer-up-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Up Level</button>
           </div>
@@ -132,15 +157,19 @@
             </div>
             <div class="m3-card file-preview-card">
               <div class="preview-header">
-                <strong id="preview-filename">Select a file to inspect or edit</strong>
+                <strong id="preview-filename" class="preview-title">Select a file to inspect or edit</strong>
                 <div class="header-actions">
-                  <button id="save-file-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button" disabled>Save File</button>
+                  <button id="save-file-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button" disabled>Save <kbd>Ctrl+S</kbd></button>
                   <button id="ask-file-btn" class="m3-btn m3-btn-filled m3-btn-sm" type="button" disabled>Ask Pandora</button>
                 </div>
               </div>
               <textarea id="file-preview" class="m3-terminal m3-editor" spellcheck="false" placeholder="Select a file from the left tree…"></textarea>
+              <div id="editor-status-bar" class="editor-statusbar">
+                <span>No file selected</span>
+                <span id="editor-dirty-pill" class="dirty-pill">Idle</span>
+              </div>
               <div class="terminal-bar">
-                <input id="term-cmd-input" class="m3-input-inline" type="text" placeholder="Run command in workspace (e.g. git status, cargo test)…" />
+                <input id="term-cmd-input" class="m3-input-inline" type="text" placeholder="Run command in workspace (Up/Down for history)…" />
                 <button id="term-run-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Run</button>
               </div>
               <pre id="term-output" class="m3-terminal m3-term-mini">Terminal ready.</pre>
@@ -153,50 +182,107 @@
           <div class="section-head">
             <div>
               <h2>Mission Control</h2>
-              <p class="m3-overline">12-Panel Runtime Telemetry &amp; JEPA World Model</p>
+              <p class="m3-overline">Runtime Telemetry, JEPA World Model &amp; Autonomous Operations</p>
             </div>
             <button id="refresh-snapshot-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Refresh</button>
           </div>
           <div class="m3-kpi-grid">
-            <div class="m3-card m3-kpi"><span>Panels</span><strong id="m-panels">—</strong></div>
-            <div class="m3-card m3-kpi"><span>Healthy</span><strong id="m-healthy">—</strong></div>
-            <div class="m3-card m3-kpi"><span>JEPA Surprise (z)</span><strong id="m-jepa">0.000</strong></div>
-            <div class="m3-card m3-kpi"><span>VICReg Loss</span><strong id="m-vicreg">0.0000</strong></div>
+            <div class="m3-card m3-kpi">
+              <span class="kpi-label"><span class="dot online"></span>Panels</span>
+              <strong id="m-panels">—</strong>
+            </div>
+            <div class="m3-card m3-kpi">
+              <span class="kpi-label"><span class="dot online"></span>Healthy</span>
+              <strong id="m-healthy">—</strong>
+            </div>
+            <div class="m3-card m3-kpi">
+              <span class="kpi-label"><span class="dot"></span>JEPA Surprise (z)</span>
+              <strong id="m-jepa">0.000</strong>
+            </div>
+            <div class="m3-card m3-kpi">
+              <span class="kpi-label"><span class="dot warn"></span>VICReg Loss</span>
+              <strong id="m-vicreg">0.0000</strong>
+            </div>
+          </div>
+
+          <div class="panel-filter-bar">
+            <label for="panel-search-input" class="sr-only">Filter telemetry panels</label>
+            <input id="panel-search-input" class="m3-textfield panel-search-input" type="search" placeholder="Filter telemetry panels…" />
+            <div class="filter-pills" role="group" aria-label="Panel health filter">
+              <button class="filter-pill active" type="button" data-panel-filter="all">All</button>
+              <button class="filter-pill" type="button" data-panel-filter="healthy">Healthy</button>
+              <button class="filter-pill" type="button" data-panel-filter="attention">Attention</button>
+            </div>
           </div>
           <div id="panels-grid" class="m3-panels-grid" aria-live="polite"></div>
-          <div class="m3-card" id="dots-plugins-card" style="margin-top:16px;">
-            <div class="section-head">
-              <div>
-                <h3>Always-On Dots, Vertical Plugins &amp; Gecko Tor</h3>
-                <p id="dots-summary-line" class="m3-overline">Dots: 0 • Packs: 0/0 on • Gecko: checking…</p>
+
+          <div class="ops-deck">
+            <div class="ops-grid">
+              <div class="m3-card" id="dots-plugins-card">
+                <div class="section-head">
+                  <div>
+                    <h3>Always-On Dots</h3>
+                    <p id="dots-summary-line" class="m3-overline">Dots: 0 • Packs: 0/0 on • Gecko: checking…</p>
+                  </div>
+                  <button id="refresh-dots-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Sync</button>
+                </div>
+                <div class="ops-form-row">
+                  <input id="desktop-dot-name" class="m3-textfield ops-input-sm" type="text" placeholder="Dot name" />
+                  <input id="desktop-dot-goal" class="m3-textfield ops-input-lg" type="text" placeholder="Goal / task" />
+                  <button id="desktop-dot-spawn-btn" class="m3-btn m3-btn-filled m3-btn-sm" type="button" title="Spawn a new autonomous Dot">Spawn Dot</button>
+                </div>
+                <div id="dot-form-error" class="field-error-msg" role="alert" aria-live="polite"></div>
+                <div id="desktop-dots-feedback" class="hint" aria-live="polite"></div>
+                <div id="desktop-dots-list" class="dots-list"></div>
               </div>
-              <button id="refresh-dots-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Sync</button>
+
+              <div class="m3-stack">
+                <div class="m3-card">
+                  <h3>Vertical Plugins</h3>
+                  <p class="m3-overline">Signed domain capability packs</p>
+                  <div id="desktop-plugins-list" class="packs-wrap"></div>
+                </div>
+                <div class="m3-card">
+                  <h3>Gecko HITL Tor Browser</h3>
+                  <p class="m3-overline">URL / SSRF validator &amp; HTML payload sanitizer</p>
+                  <div class="ops-form-row">
+                    <input id="desktop-browser-url" class="m3-textfield ops-input-lg" type="text" placeholder="https://example.com or .onion v3 URL" />
+                    <button id="desktop-browser-check-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button" title="Validate URL against SSRF and Tor rules">Check URL</button>
+                  </div>
+                  <div id="browser-url-error" class="field-error-msg" role="alert" aria-live="polite"></div>
+                  <div id="desktop-browser-result" class="url-verdict" aria-live="polite">Enter a URL to validate scheme, SSRF &amp; .onion v3 rules.</div>
+                  <details class="sanitize-details">
+                    <summary>HTML Sanitizer quick-check</summary>
+                    <div class="sanitize-box">
+                      <textarea id="desktop-sanitize-input" class="m3-textfield sanitize-textarea" placeholder="<p>Hello</p><script>alert(1)</script>"></textarea>
+                      <div>
+                        <button id="desktop-sanitize-btn" class="m3-btn m3-btn-outlined m3-btn-sm" type="button">Sanitize HTML</button>
+                      </div>
+                      <pre id="desktop-sanitize-output" class="sanitize-output">Sanitized output appears here.</pre>
+                    </div>
+                  </details>
+                </div>
+              </div>
             </div>
-            <div class="console-actions" style="flex-wrap:wrap;gap:8px;margin-top:8px;">
-              <input id="desktop-dot-name" class="m3-textfield" type="text" placeholder="Dot name" style="flex:1;min-width:120px;" />
-              <input id="desktop-dot-goal" class="m3-textfield" type="text" placeholder="Goal / task" style="flex:2;min-width:180px;" />
-              <button id="desktop-dot-spawn-btn" class="m3-btn m3-btn-filled m3-btn-sm" type="button">Spawn Dot</button>
-            </div>
-            <div id="desktop-dots-feedback" class="hint" aria-live="polite" style="margin-top:6px;"></div>
-            <div id="desktop-dots-list" style="margin-top:8px;"></div>
-            <div style="margin-top:12px;">
-              <div class="m3-label">Vertical Packs</div>
-              <div id="desktop-plugins-list" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;"></div>
-            </div>
-            <div class="console-actions" style="flex-wrap:wrap;gap:8px;margin-top:12px;">
-              <input id="desktop-browser-url" class="m3-textfield" type="text" placeholder="https://example.com or .onion v3 URL" style="flex:1;min-width:200px;" />
-              <button id="desktop-browser-check-btn" class="m3-btn m3-btn-outlined m3-btn-sm" type="button">Check URL</button>
-            </div>
-            <div id="desktop-browser-result" class="hint" aria-live="polite" style="margin-top:6px;"></div>
           </div>
+
+          <details class="m3-card local-err-details">
+            <summary>Local Error Diagnostics (<span id="local-error-count">0</span>)</summary>
+            <div class="console-actions">
+              <button id="clear-errors-btn" class="m3-btn m3-btn-outlined m3-btn-xs" type="button">Clear</button>
+            </div>
+            <div id="local-error-list" class="local-err-list">
+              <div class="hint">No runtime errors captured in this session.</div>
+            </div>
+          </details>
         </section>
 
-        <!-- TAB: SOFTWARE FACTORY -->
+        <!-- TAB 4: SOFTWARE FACTORY -->
         <section id="tab-factory" class="tab" role="tabpanel" aria-labelledby="nav-factory" hidden>
           <div class="section-head">
             <div>
               <h2>Software Factory</h2>
-              <p class="m3-overline">Tasks, Deterministic Brakes, Local Feature Flags &amp; Chaos Probes</p>
+              <p class="m3-overline">Tasks, Deterministic Brakes, Atomic Rollback &amp; ACP Handoffs</p>
             </div>
             <button id="refresh-git-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Refresh Diff</button>
           </div>
@@ -204,7 +290,7 @@
           <div class="factory-grid">
             <div class="m3-card">
               <h3>Factory Tasks &amp; Chaos Probes</h3>
-              <div class="prompt-chips">
+              <div class="prompt-chips prompt-chips-left">
                 <button class="m3-btn m3-btn-tonal m3-btn-sm factory-run-btn" type="button" data-task="explore">Explore</button>
                 <button class="m3-btn m3-btn-tonal m3-btn-sm factory-run-btn" type="button" data-task="review">Cold Diff Review</button>
                 <button class="m3-btn m3-btn-tonal m3-btn-sm factory-run-btn" type="button" data-task="ratchet">Ratchet (fmt)</button>
@@ -218,9 +304,27 @@
             <div class="m3-card">
               <h3>Local Feature Flags</h3>
               <div class="m3-stack">
-                <label class="flag-row"><input id="flag-jepa" type="checkbox" checked /> <span>JEPA Surprise Gate</span></label>
-                <label class="flag-row"><input id="flag-check" type="checkbox" checked /> <span>Automated Check Brake</span></label>
-                <label class="flag-row"><input id="flag-review" type="checkbox" checked /> <span>Cold Diff Review Brake</span></label>
+                <label class="toggle-row">
+                  <span>JEPA Surprise Gate</span>
+                  <span class="toggle-switch">
+                    <input id="flag-jepa" type="checkbox" checked />
+                    <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                  </span>
+                </label>
+                <label class="toggle-row">
+                  <span>Automated Check Brake</span>
+                  <span class="toggle-switch">
+                    <input id="flag-check" type="checkbox" checked />
+                    <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                  </span>
+                </label>
+                <label class="toggle-row">
+                  <span>Cold Diff Review Brake</span>
+                  <span class="toggle-switch">
+                    <input id="flag-review" type="checkbox" checked />
+                    <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                  </span>
+                </label>
               </div>
             </div>
           </div>
@@ -230,9 +334,10 @@
               <h3>Human Review Brake &amp; Git Diff</h3>
               <div class="header-actions">
                 <input id="commit-msg-input" class="ws-path-input commit-input" type="text" placeholder="Commit message after review…" />
-                <button id="approve-commit-btn" class="m3-btn m3-btn-filled m3-btn-sm" type="button">Approve &amp; Commit</button>
+                <button id="approve-commit-btn" class="m3-btn m3-btn-filled m3-btn-sm" type="button" title="Commit reviewed changes">Approve &amp; Commit</button>
               </div>
             </div>
+            <div id="commit-form-error" class="field-error-msg" role="alert" aria-live="polite"></div>
             <pre id="git-diff-view" class="m3-terminal diff-pre">Click "Refresh Diff" to inspect workspace changes.</pre>
           </div>
 
@@ -255,8 +360,8 @@
               </div>
               <button id="refresh-handoffs-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Refresh</button>
             </div>
-            <div id="harness-list" class="prompt-chips"></div>
-            <div class="terminal-bar" style="margin-top:10px">
+            <div id="harness-list" class="prompt-chips prompt-chips-left"></div>
+            <div class="terminal-bar handoff-bar">
               <select id="handoff-target-select" class="m3-btn-chip" aria-label="Target Harness">
                 <option value="agy">agy</option>
                 <option value="dsh">dsh</option>
@@ -266,10 +371,12 @@
               <input id="handoff-goal-input" class="m3-input-inline" type="text" placeholder="Handoff goal (attaches latest PatchTx IDs)…" />
               <button id="create-handoff-btn" class="m3-btn m3-btn-filled m3-btn-sm" type="button">Create Handoff</button>
             </div>
+            <div id="handoff-form-error" class="field-error-msg" role="alert" aria-live="polite"></div>
             <div id="handoff-list" class="m3-stack tx-list-wrap"></div>
+          </div>
         </section>
 
-        <!-- TAB 4: PROVIDER SETUP -->
+        <!-- TAB 5: PROVIDER SETUP -->
         <section id="tab-provider" class="tab" role="tabpanel" aria-labelledby="nav-provider" hidden>
           <div class="section-head">
             <div>
@@ -295,6 +402,7 @@
             <label class="m3-label" for="p-key">API Key (blank for local Ollama)</label>
             <input id="p-key" class="m3-textfield" type="password" placeholder="Paste API key (kept in memory only)" />
 
+            <div id="provider-form-error" class="field-error-msg" role="alert" aria-live="polite"></div>
             <div class="console-actions">
               <button id="save-provider-btn" class="m3-btn m3-btn-filled" type="button">Save Provider</button>
               <span id="provider-save-status" class="hint" aria-live="polite"></span>
@@ -302,7 +410,7 @@
           </div>
         </section>
 
-        <!-- TAB 5: PRIVACY & LEGAL -->
+        <!-- TAB 6: PRIVACY & LEGAL -->
         <section id="tab-legal" class="tab" role="tabpanel" aria-labelledby="nav-legal" hidden>
           <div class="section-head">
             <div>
@@ -313,26 +421,42 @@
           <div class="m3-legal-grid">
             <article class="m3-card">
               <h3>Privacy &amp; Zero-Telemetry Policy</h3>
-              <p>Pandora Desktop collects <strong>zero telemetry, zero analytics, zero cookies, zero email addresses, and zero children's data</strong>. Model calls go only to the provider you configure.</p>
+              <p class="m3-overline">Pandora Desktop collects <strong>zero telemetry, zero analytics, zero cookies, zero email addresses, and zero children's data</strong>. Model calls go only to the provider you configure.</p>
             </article>
             <article class="m3-card">
               <h3>Terms, Pricing &amp; Refund Policy</h3>
-              <p>Licensed under <strong>GPL-3.0-or-later</strong>. Pandora Desktop is <strong>$0 (free, no hidden fees, no subscriptions)</strong>, so payment refunds do not apply.</p>
+              <p class="m3-overline">Licensed under <strong>GPL-3.0-or-later</strong>. Pandora Desktop is <strong>$0 (free, no hidden fees, no subscriptions)</strong>, so payment refunds do not apply.</p>
             </article>
             <article class="m3-card">
               <h3>Third-Party SDKs, Icons &amp; Maintainer</h3>
-              <p>Zero tracking SDKs. Uses OS system fonts, Google Material Design Icons (Apache-2.0), and Material UI M3 tokens (MIT). Maintainer: <strong>AGENT-PANDORA Open-Source Project</strong>.</p>
+              <p class="m3-overline">Zero tracking SDKs. Uses OS system fonts and GPL-3.0-or-later open-source components. Maintainer: <strong>AGENT-PANDORA Open-Source Project</strong>.</p>
             </article>
             <article class="m3-card m3-danger-card">
               <h3>Local Data Deletion Request</h3>
-              <p>Permanently remove all local Pandora data stored in your local data directory.</p>
-              <button id="delete-data-btn" class="m3-btn m3-btn-error" type="button">Delete All Local Data</button>
+              <p class="m3-overline">Permanently remove all local Pandora data stored in your local data directory.</p>
+              <div class="console-actions dialog-field">
+                <button id="delete-data-btn" class="m3-btn m3-btn-error m3-btn-sm" type="button">Delete All Local Data</button>
+              </div>
               <p id="delete-data-status" class="hint" aria-live="polite"></p>
             </article>
           </div>
         </section>
       </main>
     </div>
+
+    <dialog id="dot-redirect-dialog" class="m3-dialog" aria-modal="true" aria-labelledby="dot-redirect-title">
+      <h3 id="dot-redirect-title">Redirect Dot</h3>
+      <p class="hint">Provide a new mid-task instruction. The Dot logs this transition in its signed flight recorder.</p>
+      <div class="dialog-field">
+        <label for="dot-redirect-input" class="sr-only">New instruction</label>
+        <input id="dot-redirect-input" class="m3-textfield" type="text" placeholder="e.g. Focus on security audit before refactoring" />
+      </div>
+      <div class="dialog-actions">
+        <button id="cancel-redirect-btn" class="m3-btn m3-btn-outlined m3-btn-sm" type="button">Cancel</button>
+        <button id="confirm-redirect-btn" class="m3-btn m3-btn-filled m3-btn-sm" type="button">Send Redirect</button>
+      </div>
+    </dialog>
+
     <dialog id="confirm-delete-dialog" class="m3-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-dialog-title">
       <h3>Delete all local Pandora data?</h3>
       <p id="delete-dialog-title" class="hint">This permanently deletes local sessions, caches, and logs from your data directory. This action cannot be undone.</p>
@@ -341,11 +465,13 @@
         <button id="confirm-delete-btn" class="m3-btn m3-btn-error m3-btn-sm" type="button">Delete Forever</button>
       </div>
     </dialog>
+
     <dialog id="command-palette-dialog" class="m3-dialog palette-dialog" aria-label="Command Palette">
       <label for="palette-search" class="sr-only">Search commands</label>
       <input id="palette-search" class="m3-textfield" type="search" placeholder="Type a command or section…" autocomplete="off" />
       <div id="palette-list" class="palette-list" role="listbox"></div>
     </dialog>
+
     <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
     <script src="app.js"></script>
   </body>
