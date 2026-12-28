@@ -849,3 +849,173 @@ document.getElementById("create-handoff-btn")?.addEventListener("click", async (
     showToast(`Handoff failed: ${err}`, true);
   }
 });
+
+const DOTS_BRIDGE_BASE = "http://127.0.0.1:47120";
+
+async function bridgeJson(path, options = {}) {
+  const res = await fetch(`${DOTS_BRIDGE_BASE}${path}`, {
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    ...options,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+function setDesktopDotsFeedback(msg, isError = false) {
+  const el = document.getElementById("desktop-dots-feedback");
+  if (!el) return;
+  el.textContent = msg;
+  el.style.color = isError ? "var(--md-sys-color-error, #ef4444)" : "var(--md-sys-color-primary, #10b981)";
+}
+
+async function refreshDesktopDotsAndPlugins() {
+  const summary = document.getElementById("dots-summary-line");
+  const dotsEl = document.getElementById("desktop-dots-list");
+  const packsEl = document.getElementById("desktop-plugins-list");
+  if (!summary || !dotsEl || !packsEl) return;
+  try {
+    const [dotsData, packsData, brData] = await Promise.all([
+      bridgeJson("/api/dots"),
+      bridgeJson("/api/plugins/verticals"),
+      bridgeJson("/api/browser/status"),
+    ]);
+    const dots = Array.isArray(dotsData.dots) ? dotsData.dots : [];
+    const packs = Array.isArray(packsData.packs) ? packsData.packs : [];
+    const onCount = packs.filter((p) => p.enabled).length;
+    const geckoLabel = brData.gecko_binary ? "READY" : `SOCKS5 :${brData.tor_socks_port || 9050}`;
+    summary.textContent = `Dots: ${dots.length} • Packs: ${onCount}/${packs.length} on • Gecko: ${geckoLabel}`;
+
+    dotsEl.innerHTML = "";
+    if (!dots.length) {
+      const empty = document.createElement("div");
+      empty.className = "hint";
+      empty.textContent = "No active Dots yet — spawn one above.";
+      dotsEl.appendChild(empty);
+    } else {
+      dots.forEach((d) => {
+        const row = document.createElement("div");
+        row.className = "tx-row";
+        const meta = document.createElement("div");
+        meta.className = "tx-meta";
+        const title = document.createElement("strong");
+        const takeover = d.pending_takeover ? " [TAKEOVER]" : "";
+        title.textContent = `${d.name || d.dot_id} [${String(d.state || "unknown").toUpperCase()}]${takeover}`;
+        const sub = document.createElement("span");
+        sub.className = "tx-id";
+        sub.textContent = `${d.goal || ""} • ${(d.flight_log || []).length} steps`;
+        meta.appendChild(title);
+        meta.appendChild(sub);
+
+        const actions = document.createElement("div");
+        actions.style.display = "flex";
+        actions.style.flexWrap = "wrap";
+        actions.style.gap = "4px";
+        const mkBtn = (label, fn) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "m3-btn m3-btn-outlined m3-btn-sm";
+          b.textContent = label;
+          b.addEventListener("click", fn);
+          return b;
+        };
+        actions.appendChild(mkBtn("Pause", async () => {
+          try {
+            await bridgeJson("/api/dots/pause", { method: "POST", body: JSON.stringify({ dot_id: d.dot_id, reason: "desktop pause" }) });
+            setDesktopDotsFeedback(`Paused ${d.dot_id}`);
+            await refreshDesktopDotsAndPlugins();
+          } catch (e) { setDesktopDotsFeedback(`Pause failed: ${e.message}`, true); }
+        }));
+        actions.appendChild(mkBtn("Resume", async () => {
+          try {
+            await bridgeJson("/api/dots/resume", { method: "POST", body: JSON.stringify({ dot_id: d.dot_id }) });
+            setDesktopDotsFeedback(`Resumed ${d.dot_id}`);
+            await refreshDesktopDotsAndPlugins();
+          } catch (e) { setDesktopDotsFeedback(`Resume failed: ${e.message}`, true); }
+        }));
+        actions.appendChild(mkBtn("Approve", async () => {
+          try {
+            await bridgeJson("/api/dots/approve", { method: "POST", body: JSON.stringify({ dot_id: d.dot_id }) });
+            setDesktopDotsFeedback(`Approved ${d.dot_id}`);
+            await refreshDesktopDotsAndPlugins();
+          } catch (e) { setDesktopDotsFeedback(`Approve failed: ${e.message}`, true); }
+        }));
+        actions.appendChild(mkBtn("Verify Log", async () => {
+          try {
+            const v = await bridgeJson("/api/dots/verify", { method: "POST", body: JSON.stringify({ dot_id: d.dot_id }) });
+            setDesktopDotsFeedback(`${d.dot_id} flight log: ${v.valid ? "VERIFIED" : "TAMPERED"} (${v.steps || 0} steps)`, !v.valid);
+          } catch (e) { setDesktopDotsFeedback(`Verify failed: ${e.message}`, true); }
+        }));
+        row.appendChild(meta);
+        row.appendChild(actions);
+        dotsEl.appendChild(row);
+      });
+    }
+
+    packsEl.innerHTML = "";
+    packs.forEach((p) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = p.enabled ? "m3-chip" : "m3-btn-chip";
+      chip.textContent = `${p.display_name || p.pack_id} (${p.enabled ? "ON" : "OFF"})`;
+      chip.addEventListener("click", async () => {
+        try {
+          await bridgeJson("/api/plugins/verticals/toggle", {
+            method: "POST",
+            body: JSON.stringify({ pack_id: p.pack_id, enabled: !p.enabled }),
+          });
+          setDesktopDotsFeedback(`${p.pack_id} ${!p.enabled ? "enabled" : "disabled"}`);
+          await refreshDesktopDotsAndPlugins();
+        } catch (e) { setDesktopDotsFeedback(`Toggle failed: ${e.message}`, true); }
+      });
+      packsEl.appendChild(chip);
+    });
+  } catch (err) {
+    setDesktopDotsFeedback(`Dots bridge offline: ${err.message}`, true);
+  }
+}
+
+document.getElementById("refresh-dots-btn")?.addEventListener("click", refreshDesktopDotsAndPlugins);
+document.getElementById("desktop-dot-spawn-btn")?.addEventListener("click", async () => {
+  const nameEl = document.getElementById("desktop-dot-name");
+  const goalEl = document.getElementById("desktop-dot-goal");
+  const name = (nameEl?.value || "").trim();
+  const goal = (goalEl?.value || "").trim();
+  if (!name || !goal) {
+    setDesktopDotsFeedback("Enter both name and goal to spawn a Dot.", true);
+    return;
+  }
+  try {
+    const res = await bridgeJson("/api/dots/spawn", {
+      method: "POST",
+      body: JSON.stringify({ name, goal }),
+    });
+    if (nameEl) nameEl.value = "";
+    if (goalEl) goalEl.value = "";
+    setDesktopDotsFeedback(`Spawned ${res.dot?.dot_id || name}`);
+    await refreshDesktopDotsAndPlugins();
+  } catch (e) {
+    setDesktopDotsFeedback(`Spawn failed: ${e.message}`, true);
+  }
+});
+
+document.getElementById("desktop-browser-check-btn")?.addEventListener("click", async () => {
+  const input = document.getElementById("desktop-browser-url");
+  const out = document.getElementById("desktop-browser-result");
+  const url = (input?.value || "").trim();
+  if (!url || !out) return;
+  try {
+    const data = await bridgeJson("/api/browser/check-url", {
+      method: "POST",
+      body: JSON.stringify({ url }),
+    });
+    if (data.allowed && data.target) {
+      const mode = data.target.is_onion_v3 ? "TOR .ONION v3 (HITL REQUIRED)" : "CLEARNET OK";
+      out.textContent = `${mode} → ${data.target.canonical_url}`;
+    } else {
+      out.textContent = `BLOCKED: ${data.error || "invalid url"}`;
+    }
+  } catch (e) {
+    out.textContent = `Check failed: ${e.message}`;
+  }
+});

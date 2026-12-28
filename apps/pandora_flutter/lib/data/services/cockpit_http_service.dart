@@ -337,5 +337,81 @@ class CockpitHttpService {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> spawnDot(String name, String goal) async {
+    final uri = _loopbackUri('/api/dots/spawn');
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'name': name.trim(), 'goal': goal.trim()}),
+      timeout: const Duration(seconds: 6),
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Dot spawn HTTP ${response.statusCode}: ${response.body}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> resumeDot(String dotId) async {
+    final uri = _loopbackUri('/api/dots/resume');
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'dot_id': dotId}),
+      timeout: const Duration(seconds: 6),
+    );
+    if (response.statusCode != 200) {
+      throw Exception(
+        'Dot resume HTTP ${response.statusCode}: ${response.body}',
+      );
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> verifyDotLog(String dotId) async {
+    final uri = _loopbackUri('/api/dots/verify');
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'dot_id': dotId}),
+      timeout: const Duration(seconds: 6),
+    );
+    if (response.statusCode != 200) {
+      throw Exception(
+        'Dot verify HTTP ${response.statusCode}: ${response.body}',
+      );
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> toggleVerticalPlugin(
+    String packId,
+    bool enabled,
+  ) async {
+    final uri = _loopbackUri('/api/plugins/verticals/toggle');
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'pack_id': packId, 'enabled': enabled}),
+      timeout: const Duration(seconds: 6),
+    );
+    if (response.statusCode != 200) {
+      throw Exception(
+        'Vertical toggle HTTP ${response.statusCode}: ${response.body}',
+      );
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> checkBrowserUrl(String url) async {
+    final uri = _loopbackUri('/api/browser/check-url');
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'url': url.trim()}),
+      timeout: const Duration(seconds: 6),
+    );
+    if (response.statusCode != 200) {
+      throw Exception(
+        'Browser check HTTP ${response.statusCode}: ${response.body}',
+      );
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   void dispose() => _client.close();
 }

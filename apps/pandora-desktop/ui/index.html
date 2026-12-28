@@ -164,6 +164,31 @@
             <div class="m3-card m3-kpi"><span>VICReg Loss</span><strong id="m-vicreg">0.0000</strong></div>
           </div>
           <div id="panels-grid" class="m3-panels-grid" aria-live="polite"></div>
+          <div class="m3-card" id="dots-plugins-card" style="margin-top:16px;">
+            <div class="section-head">
+              <div>
+                <h3>Always-On Dots, Vertical Plugins &amp; Gecko Tor</h3>
+                <p id="dots-summary-line" class="m3-overline">Dots: 0 • Packs: 0/0 on • Gecko: checking…</p>
+              </div>
+              <button id="refresh-dots-btn" class="m3-btn m3-btn-tonal m3-btn-sm" type="button">Sync</button>
+            </div>
+            <div class="console-actions" style="flex-wrap:wrap;gap:8px;margin-top:8px;">
+              <input id="desktop-dot-name" class="m3-textfield" type="text" placeholder="Dot name" style="flex:1;min-width:120px;" />
+              <input id="desktop-dot-goal" class="m3-textfield" type="text" placeholder="Goal / task" style="flex:2;min-width:180px;" />
+              <button id="desktop-dot-spawn-btn" class="m3-btn m3-btn-filled m3-btn-sm" type="button">Spawn Dot</button>
+            </div>
+            <div id="desktop-dots-feedback" class="hint" aria-live="polite" style="margin-top:6px;"></div>
+            <div id="desktop-dots-list" style="margin-top:8px;"></div>
+            <div style="margin-top:12px;">
+              <div class="m3-label">Vertical Packs</div>
+              <div id="desktop-plugins-list" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;"></div>
+            </div>
+            <div class="console-actions" style="flex-wrap:wrap;gap:8px;margin-top:12px;">
+              <input id="desktop-browser-url" class="m3-textfield" type="text" placeholder="https://example.com or .onion v3 URL" style="flex:1;min-width:200px;" />
+              <button id="desktop-browser-check-btn" class="m3-btn m3-btn-outlined m3-btn-sm" type="button">Check URL</button>
+            </div>
+            <div id="desktop-browser-result" class="hint" aria-live="polite" style="margin-top:6px;"></div>
+          </div>
         </section>
 
         <!-- TAB: SOFTWARE FACTORY -->

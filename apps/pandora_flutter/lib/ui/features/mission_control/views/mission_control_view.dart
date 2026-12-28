@@ -317,19 +317,69 @@ class _OverviewTab extends StatelessWidget {
   }
 }
 
-class _DotsAndPluginsSection extends StatelessWidget {
+class _DotsAndPluginsSection extends StatefulWidget {
   const _DotsAndPluginsSection({required this.viewModel});
 
   final MissionControlViewModel viewModel;
 
   @override
+  State<_DotsAndPluginsSection> createState() => _DotsAndPluginsSectionState();
+}
+
+class _DotsAndPluginsSectionState extends State<_DotsAndPluginsSection> {
+  final _nameCtrl = TextEditingController();
+  final _goalCtrl = TextEditingController();
+  final _urlCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _goalCtrl.dispose();
+    _urlCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _showRedirectDialog(BuildContext context, String dotId) async {
+    final ctrl = TextEditingController();
+    final instruction = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Redirect $dotId'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'New instruction'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+            child: const Text('Send'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (instruction != null && instruction.isNotEmpty) {
+      await widget.viewModel.redirectDot(dotId, instruction);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final vm = widget.viewModel;
     final theme = Theme.of(context);
-    final dots = viewModel.dots;
-    final packs = viewModel.verticalPacks;
-    final browser = viewModel.browserStatus;
+    final dots = vm.dots;
+    final packs = vm.verticalPacks;
+    final enabledPacks = packs.where((p) => p['enabled'] == true).length;
+    final browser = vm.browserStatus;
     final torPort = browser?['tor_socks_port'] ?? 9050;
     final geckoBin = browser?['gecko_binary'];
+    final feedback = vm.dotsFeedback;
+    final urlResult = vm.browserCheckResult;
 
     return Card(
       child: Padding(
@@ -348,7 +398,7 @@ class _DotsAndPluginsSection extends StatelessWidget {
                   ),
                 ),
                 TextButton.icon(
-                  onPressed: viewModel.refreshDotsAndPlugins,
+                  onPressed: vm.refreshDotsAndPlugins,
                   icon: const Icon(Icons.sync, size: 18),
                   label: const Text('Sync'),
                 ),
@@ -356,38 +406,190 @@ class _DotsAndPluginsSection extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'Dots: ${dots.length} · Vertical Packs: ${packs.length} · Gecko Tor: ${geckoBin != null ? 'READY' : 'SOCKS5 :$torPort'}',
+              'Dots: ${dots.length} · Vertical Packs: $enabledPacks/${packs.length} on · Gecko Tor: ${geckoBin != null ? 'READY' : 'SOCKS5 :$torPort'}',
               style: theme.textTheme.bodySmall,
             ),
-            if (dots.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              for (final d in dots.take(5))
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${d['name'] ?? d['dot_id']} [${d['state'] ?? 'unknown'}] — ${d['goal'] ?? ''}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton(
-                        onPressed: () =>
-                            viewModel.pauseDot((d['dot_id'] ?? '').toString()),
-                        child: const Text('Pause'),
-                      ),
-                      const SizedBox(width: 6),
-                      FilledButton.tonal(
-                        onPressed: () => viewModel.approveDotTakeover(
-                          (d['dot_id'] ?? '').toString(),
-                        ),
-                        child: const Text('Approve'),
-                      ),
-                    ],
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SizedBox(
+                  width: 140,
+                  child: TextField(
+                    key: const ValueKey('dot_name_input'),
+                    controller: _nameCtrl,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      labelText: 'Dot name',
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                 ),
+                SizedBox(
+                  width: 220,
+                  child: TextField(
+                    key: const ValueKey('dot_goal_input'),
+                    controller: _goalCtrl,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      labelText: 'Goal / task',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                FilledButton.icon(
+                  key: const ValueKey('dot_spawn_button'),
+                  onPressed: () async {
+                    await vm.spawnDot(_nameCtrl.text, _goalCtrl.text);
+                    if (!vm.dotsFeedbackIsError) {
+                      _nameCtrl.clear();
+                      _goalCtrl.clear();
+                    }
+                  },
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Spawn'),
+                ),
+              ],
+            ),
+            if (feedback != null && feedback.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                feedback,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: vm.dotsFeedbackIsError
+                      ? theme.colorScheme.error
+                      : const Color(0xFF10B981),
+                ),
+              ),
+            ],
+            if (dots.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              for (final d in dots.take(6)) ...[
+                Builder(
+                  builder: (context) {
+                    final dotId = (d['dot_id'] ?? '').toString();
+                    final pendingTakeover = d['pending_takeover'] != null;
+                    final steps = (d['flight_log'] as List<dynamic>?)?.length ?? 0;
+                    return Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: pendingTakeover
+                              ? const Color(0xFFF59E0B)
+                              : theme.dividerColor,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${d['name'] ?? dotId} [${(d['state'] ?? 'unknown').toString().toUpperCase()}]${pendingTakeover ? ' [TAKEOVER]' : ''} · $steps steps',
+                            style: theme.textTheme.labelLarge,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            (d['goal'] ?? '').toString(),
+                            style: theme.textTheme.bodySmall,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              OutlinedButton(
+                                onPressed: () => vm.pauseDot(dotId),
+                                child: const Text('Pause'),
+                              ),
+                              OutlinedButton(
+                                onPressed: () => vm.resumeDot(dotId),
+                                child: const Text('Resume'),
+                              ),
+                              OutlinedButton(
+                                onPressed: () =>
+                                    _showRedirectDialog(context, dotId),
+                                child: const Text('Redirect'),
+                              ),
+                              FilledButton.tonal(
+                                onPressed: () => vm.approveDotTakeover(dotId),
+                                child: const Text('Approve'),
+                              ),
+                              TextButton(
+                                onPressed: () => vm.verifyDotLog(dotId),
+                                child: const Text('Verify Log'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ],
+            if (packs.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text('Vertical Packs', style: theme.textTheme.labelLarge),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final p in packs)
+                    FilterChip(
+                      selected: p['enabled'] == true,
+                      label: Text(
+                        (p['display_name'] ?? p['pack_id'] ?? '').toString(),
+                      ),
+                      onSelected: (enabled) => vm.toggleVerticalPlugin(
+                        (p['pack_id'] ?? '').toString(),
+                        enabled,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SizedBox(
+                  width: 260,
+                  child: TextField(
+                    key: const ValueKey('browser_url_input'),
+                    controller: _urlCtrl,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      labelText: 'Gecko URL check (clearnet / .onion)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('browser_check_button'),
+                  onPressed: () => vm.checkBrowserUrl(_urlCtrl.text),
+                  icon: const Icon(Icons.shield_outlined, size: 18),
+                  label: const Text('Check URL'),
+                ),
+              ],
+            ),
+            if (urlResult != null && urlResult.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                urlResult,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: vm.browserCheckAllowed == true
+                      ? const Color(0xFF10B981)
+                      : theme.colorScheme.error,
+                ),
+              ),
             ],
           ],
         ),
