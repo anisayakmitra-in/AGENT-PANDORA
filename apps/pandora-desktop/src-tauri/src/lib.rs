@@ -2734,6 +2734,18 @@ mod tests {
         let i_json: serde_json::Value = serde_json::from_str(&i_body).unwrap();
         assert_eq!(i_json["rules_count"], 0);
 
+        let (pin_err, _) = handle_loopback_http(
+            &state,
+            "POST",
+            "/api/panoptikon/pins",
+            r#"{"rel_path":"../outside.txt"}"#,
+        );
+        assert_eq!(pin_err, 400);
+
+        let big = serde_json::json!({ "content": "a".repeat(70 * 1024) }).to_string();
+        let (ign_err, _) = handle_loopback_http(&state, "POST", "/api/panoptikon/ignore", &big);
+        assert_eq!(ign_err, 400);
+
         let _ = fs::remove_dir_all(&tmp);
     }
 }
