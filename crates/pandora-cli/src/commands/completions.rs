@@ -153,7 +153,7 @@ fn powershell() -> &'static str {
     } elseif ($elements.Count -gt 1 -and $elements[1] -eq 'release') {
         'manifests'
     } elseif ($elements.Count -gt 1 -and $elements[1] -eq 'panoptikon') {
-        'list','scan','inspect','gate','pin','verify-pins','ledger','lessons','policy','install-hook'
+        'list','scan','inspect','gate','pin','verify-pins','ledger','lessons','policy','install-hook','scorecard','baseline'
     } else {
         'help','setup','backup','service','auth','secret','rollout','run','chat','curriculum','decision','tui','harness','slash','session','job','subagent','skill','package','registry','runtime','memory','approval','provider','mcp','tool','orchestration','operations','strategies','evaluation','evolution','feedback','efficiency','fleet','graph','completions','migrate','update','uninstall','doctor','policy','google','cron','prompt','dsrs','gepa','prp','branch','pr','lsp','release','panoptikon'
     }
@@ -292,7 +292,7 @@ fn bash() -> &'static str {
     elif [[ "$previous" == "release" ]]; then
         COMPREPLY=( $(compgen -W 'manifests' -- "$current") )
     elif [[ "$previous" == "panoptikon" ]]; then
-        COMPREPLY=( $(compgen -W 'list scan inspect gate pin verify-pins ledger lessons policy install-hook' -- "$current") )
+        COMPREPLY=( $(compgen -W 'list scan inspect gate pin verify-pins ledger lessons policy install-hook scorecard baseline' -- "$current") )
     else
         COMPREPLY=( $(compgen -W 'help setup backup service auth secret rollout run chat curriculum decision tui harness slash session job subagent skill package registry runtime memory approval provider mcp tool orchestration operations strategies evaluation evolution feedback efficiency fleet graph completions migrate update uninstall doctor policy google cron prompt dsrs gepa prp branch pr lsp release panoptikon' -- "$current") )
     fi
@@ -423,7 +423,7 @@ elif [[ ${words[2]} == lsp ]]; then
 elif [[ ${words[2]} == release ]]; then
     _arguments '1:command:(help setup backup service auth secret rollout run chat curriculum decision tui harness slash session job subagent skill package registry runtime memory approval provider mcp tool orchestration operations strategies evaluation evolution feedback efficiency fleet graph completions migrate update uninstall doctor policy google cron prompt dsrs gepa prp branch pr lsp release panoptikon)' '2:release command:(manifests)'
 elif [[ ${words[2]} == panoptikon ]]; then
-    _arguments '1:command:(help setup backup service auth secret rollout run chat curriculum decision tui harness slash session job subagent skill package registry runtime memory approval provider mcp tool orchestration operations strategies evaluation evolution feedback efficiency fleet graph completions migrate update uninstall doctor policy google cron prompt dsrs gepa prp branch pr lsp release panoptikon)' '2:panoptikon command:(list scan inspect gate pin verify-pins ledger lessons policy install-hook)'
+    _arguments '1:command:(help setup backup service auth secret rollout run chat curriculum decision tui harness slash session job subagent skill package registry runtime memory approval provider mcp tool orchestration operations strategies evaluation evolution feedback efficiency fleet graph completions migrate update uninstall doctor policy google cron prompt dsrs gepa prp branch pr lsp release panoptikon)' '2:panoptikon command:(list scan inspect gate pin verify-pins ledger lessons policy install-hook scorecard baseline)'
 else
     _arguments '1:command:(help setup backup service auth secret rollout run chat curriculum decision tui harness slash session job subagent skill package registry runtime memory approval provider mcp tool orchestration operations strategies evaluation evolution feedback efficiency fleet graph completions migrate update uninstall doctor policy google cron prompt dsrs gepa prp branch pr lsp release panoptikon)'
 fi"#
@@ -492,7 +492,7 @@ complete -c pandora -f -n '__fish_seen_subcommand_from branch' -a 'list create c
 complete -c pandora -f -n '__fish_seen_subcommand_from pr' -a 'create status'
 complete -c pandora -f -n '__fish_seen_subcommand_from lsp' -a 'status servers definition references type-definition diagnostics'
 complete -c pandora -f -n '__fish_seen_subcommand_from release' -a 'manifests'
-complete -c pandora -f -n '__fish_seen_subcommand_from panoptikon' -a 'list scan inspect gate pin verify-pins ledger lessons policy install-hook'"#
+complete -c pandora -f -n '__fish_seen_subcommand_from panoptikon' -a 'list scan inspect gate pin verify-pins ledger lessons policy install-hook scorecard baseline'"#
 }
 
 #[cfg(test)]

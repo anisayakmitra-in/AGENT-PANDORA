@@ -14,10 +14,11 @@
 use super::{parse_options, path_option};
 use crate::output::{CliError, CommandResult, success};
 use pandora_runtime::panoptikon::{
-    ArgosCollector, InspectionContext, ModuleId, PanoptikonKernel, PanoptikonStore, TaskProfile,
-    VerdictStatus, git_ref_exists, is_safe_git_ref,
+    ArgosCollector, FindingSeverity, InspectionContext, ModuleId, PanoptikonKernel,
+    PanoptikonLayer, PanoptikonStore, TaskProfile, VerdictStatus, git_ref_exists, is_safe_git_ref,
 };
 use serde_json::json;
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -25,7 +26,7 @@ use std::time::Instant;
 pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
     let subcommand = args.first().map(String::as_str).ok_or_else(|| {
         CliError::usage(
-            "panoptikon requires a subcommand: list | scan | inspect | gate | pin | verify-pins | ledger | lessons | policy | install-hook",
+            "panoptikon requires a subcommand: list | scan | inspect | gate | pin | verify-pins | ledger | lessons | policy | install-hook | scorecard | baseline",
         )
     })?;
     let parsed = parse_options(
@@ -34,6 +35,7 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
             "workspace",
             "base",
             "diff",
+            "layer",
             "summary",
             "goal",
             "action",
@@ -52,6 +54,7 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
             "fail-on-block",
             "fail-on-warn",
             "force",
+            "write",
         ],
     )?;
     match subcommand {
@@ -65,8 +68,10 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "lessons" => cmd_lessons(&parsed),
         "policy" => cmd_policy(&parsed),
         "install-hook" => cmd_install_hook(&parsed),
+        "scorecard" => cmd_scorecard(&parsed),
+        "baseline" => cmd_baseline(&parsed),
         _ => Err(CliError::usage(format!(
-            "unknown panoptikon subcommand '{subcommand}'; expected list | scan | inspect | gate | pin | verify-pins | ledger | lessons | policy | install-hook"
+            "unknown panoptikon subcommand '{subcommand}'; expected list | scan | inspect | gate | pin | verify-pins | ledger | lessons | policy | install-hook | scorecard | baseline"
         ))),
     }
 }
@@ -187,7 +192,16 @@ fn cmd_scan(parsed: &super::ParsedArgs) -> Result<CommandResult, CliError> {
     let started = Instant::now();
     let (workspace, ctx) = build_context(parsed)?;
     let kernel = PanoptikonKernel::new();
-    let report = kernel.evaluate_all(&ctx);
+    let report = if let Some(layer_raw) = parsed.value("layer") {
+        let layer = PanoptikonLayer::parse(layer_raw).ok_or_else(|| {
+            CliError::usage(format!(
+                "unknown PANOPTIKON layer '{layer_raw}'; expected verification | truth | drift | execution | secrets | impact | edge | apex"
+            ))
+        })?;
+        kernel.evaluate_layer(layer, &ctx)
+    } else {
+        kernel.evaluate_all(&ctx)
+    };
     let duration_ms = started.elapsed().as_millis() as u64;
 
     let receipt = if !parsed.has_flag("no-record") {
@@ -211,6 +225,18 @@ fn cmd_scan(parsed: &super::ParsedArgs) -> Result<CommandResult, CliError> {
                 CliError::internal(format!("sarif serialize failed: {e}"), json!({}))
             })?;
             (text, sarif)
+        }
+        "svg" | "badge" => {
+            let svg = report.to_svg_badge();
+            (
+                svg.clone(),
+                json!({
+                    "format": "svg",
+                    "svg": svg,
+                    "report": report,
+                    "duration_ms": duration_ms,
+                }),
+            )
         }
         "markdown" | "md" => {
             let md = report.to_markdown();
@@ -264,7 +290,7 @@ fn cmd_scan(parsed: &super::ParsedArgs) -> Result<CommandResult, CliError> {
         }
         other => {
             return Err(CliError::usage(format!(
-                "unsupported format '{other}'; expected text | json | sarif | markdown"
+                "unsupported format '{other}'; expected text | json | sarif | markdown | svg"
             )));
         }
     };
@@ -677,6 +703,126 @@ exit 0\n";
     ))
 }
 
+fn cmd_scorecard(parsed: &super::ParsedArgs) -> Result<CommandResult, CliError> {
+    let started = Instant::now();
+    let (_workspace, ctx) = build_context(parsed)?;
+    let kernel = PanoptikonKernel::new();
+    let report = if let Some(layer_raw) = parsed.value("layer") {
+        let layer = PanoptikonLayer::parse(layer_raw).ok_or_else(|| {
+            CliError::usage(format!(
+                "unknown PANOPTIKON layer '{layer_raw}'; expected verification | truth | drift | execution | secrets | impact | edge | apex"
+            ))
+        })?;
+        kernel.evaluate_layer(layer, &ctx)
+    } else {
+        kernel.evaluate_all(&ctx)
+    };
+    let duration_ms = started.elapsed().as_millis() as u64;
+    let text = report.to_scorecard_text();
+    Ok(success(
+        "panoptikon scorecard",
+        json!({
+            "report": report,
+            "duration_ms": duration_ms,
+        }),
+        text.trim_end().to_owned(),
+    ))
+}
+
+fn cmd_baseline(parsed: &super::ParsedArgs) -> Result<CommandResult, CliError> {
+    let (workspace, ctx) = build_context(parsed)?;
+    let report = PanoptikonKernel::new().evaluate_all(&ctx);
+    let mut suppressible: BTreeSet<String> = BTreeSet::new();
+    let mut floor_locked: BTreeSet<String> = BTreeSet::new();
+
+    for v in &report.verdicts {
+        for f in &v.findings {
+            let code = f.code.to_ascii_uppercase();
+            if v.module_id == ModuleId::Moloch
+                || f.severity == FindingSeverity::Critical
+                || pandora_runtime::panoptikon::ignore::is_non_suppressible_code(&code)
+            {
+                floor_locked.insert(code);
+            } else {
+                suppressible.insert(code);
+            }
+        }
+    }
+
+    let write_file = parsed.has_flag("write");
+    let ignore_path = workspace.join(".panoptikonignore");
+    let mut added_entries: Vec<String> = Vec::new();
+    if write_file && !suppressible.is_empty() {
+        let existing = fs::read_to_string(&ignore_path).unwrap_or_default();
+        let existing_lines: BTreeSet<String> = existing
+            .lines()
+            .map(|l| l.trim().to_ascii_uppercase())
+            .collect();
+        let mut out = existing;
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
+        if out.is_empty() {
+            out.push_str(
+                "# PANOPTIKON baseline suppressions (non-critical findings only; safety floor locked)\n",
+            );
+        }
+        for code in &suppressible {
+            let entry = format!("code:{code}");
+            if !existing_lines.contains(&entry.to_ascii_uppercase()) {
+                out.push_str(&entry);
+                out.push('\n');
+                added_entries.push(entry);
+            }
+        }
+        fs::write(&ignore_path, out).map_err(|e| {
+            CliError::execution(
+                format!(
+                    "failed to write baseline file '{}': {e}",
+                    ignore_path.display()
+                ),
+                json!({"path": ignore_path}),
+            )
+        })?;
+    }
+
+    let suppressible_vec: Vec<String> = suppressible.into_iter().collect();
+    let locked_vec: Vec<String> = floor_locked.into_iter().collect();
+    let mut msg = if write_file {
+        format!(
+            "PANOPTIKON baseline updated '{}': added {} rule(s) ({} total suppressible, {} safety-floor locked)",
+            ignore_path.display(),
+            added_entries.len(),
+            suppressible_vec.len(),
+            locked_vec.len()
+        )
+    } else {
+        format!(
+            "PANOPTIKON baseline preview: {} suppressible code(s), {} safety-floor locked (pass --write to update .panoptikonignore)",
+            suppressible_vec.len(),
+            locked_vec.len()
+        )
+    };
+    for code in &suppressible_vec {
+        msg.push_str(&format!("\n  + code:{code}"));
+    }
+    for code in &locked_vec {
+        msg.push_str(&format!("\n  ! locked (not suppressible): {code}"));
+    }
+
+    Ok(success(
+        "panoptikon baseline",
+        json!({
+            "written": write_file,
+            "path": ignore_path,
+            "added": added_entries,
+            "suppressible_codes": suppressible_vec,
+            "locked_codes": locked_vec,
+        }),
+        msg,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::execute;
@@ -955,5 +1101,87 @@ mod tests {
             "--no-record".to_owned(),
         ]);
         assert!(ok.is_ok(), "existing git ref HEAD should scan cleanly");
+    }
+
+    #[test]
+    fn wave4_layer_svg_scorecard_and_baseline_work() {
+        let tmp = std::env::temp_dir().join(format!(
+            "pandora-panoptikon-wave4-cli-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).expect("create tmp dir");
+        let ws = tmp.to_string_lossy().into_owned();
+
+        // --layer secrets evaluates only 3 modules
+        let layer_res = execute(&[
+            "scan".to_owned(),
+            "--workspace".to_owned(),
+            ws.clone(),
+            "--layer".to_owned(),
+            "secrets".to_owned(),
+            "--no-record".to_owned(),
+        ])
+        .expect("layer scan should succeed");
+        assert_eq!(layer_res.data["report"]["total_modules"], 3);
+
+        // Unknown layer fails with usage error
+        assert!(
+            execute(&[
+                "scan".to_owned(),
+                "--workspace".to_owned(),
+                ws.clone(),
+                "--layer".to_owned(),
+                "nonexistent".to_owned(),
+                "--no-record".to_owned(),
+            ])
+            .is_err()
+        );
+
+        // --format svg returns valid SVG badge
+        let svg_res = execute(&[
+            "scan".to_owned(),
+            "--workspace".to_owned(),
+            ws.clone(),
+            "--format".to_owned(),
+            "svg".to_owned(),
+            "--no-record".to_owned(),
+        ])
+        .expect("svg badge scan should succeed");
+        assert!(svg_res.human.starts_with("<svg"));
+        assert!(svg_res.human.contains("PANOPTIKON"));
+
+        // scorecard prints 8-layer bars
+        let score_res = execute(&["scorecard".to_owned(), "--workspace".to_owned(), ws.clone()])
+            .expect("scorecard should succeed");
+        assert!(score_res.human.contains("PANOPTIKON 8-Layer Scorecard"));
+        assert!(score_res.human.contains("Verification & Calibration"));
+
+        // baseline --write writes non-critical codes but NEVER writes Critical/safety-floor codes
+        let mixed_diff = tmp.join("mixed.diff");
+        std::fs::write(
+            &mixed_diff,
+            "diff --git a/src/a.rs b/src/a.rs\n\
+             +// TODO 1\n+// TODO 2\n+// TODO 3\n+// TODO 4\n\
+             +const KEY: &str = \"sk-ant-api03-123456\";\n",
+        )
+        .expect("write mixed diff");
+        let base_res = execute(&[
+            "baseline".to_owned(),
+            "--workspace".to_owned(),
+            ws.clone(),
+            "--diff".to_owned(),
+            mixed_diff.to_string_lossy().into_owned(),
+            "--write".to_owned(),
+        ])
+        .expect("baseline --write should succeed");
+        assert_eq!(base_res.data["written"], true);
+        let ignore_text =
+            std::fs::read_to_string(tmp.join(".panoptikonignore")).expect("read .panoptikonignore");
+        assert!(ignore_text.contains("code:ATLAS_TODO_DEBT_SPIKE"));
+        assert!(!ignore_text.contains("LETHE_SECRET_EXPOSURE"));
+        assert!(!ignore_text.contains("MOLOCH"));
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
