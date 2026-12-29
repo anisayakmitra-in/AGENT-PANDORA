@@ -1851,10 +1851,135 @@
     document.querySelectorAll(".settings-panel").forEach((p) => {
       p.hidden = p.dataset.panel !== section;
     });
+    if (section === "controls") {
+      loadPanoptikonControls();
+      loadPanoptikonLedger();
+    }
   }
   document.querySelectorAll(".settings-link").forEach((btn) => {
     btn.addEventListener("click", () => openSettingsSection(btn.dataset.section));
   });
+
+  let panoptikonPolicyCache = [];
+  function renderPanoptikonPolicyList() {
+    const listEl = document.getElementById("panoptikon-modules-list");
+    if (!listEl) return;
+    const q = (document.getElementById("panoptikon-module-filter")?.value || "").trim().toLowerCase();
+    const filtered = panoptikonPolicyCache.filter((m) =>
+      !q ||
+      String(m.name || "").toLowerCase().includes(q) ||
+      String(m.layer || "").toLowerCase().includes(q) ||
+      String(m.summary || "").toLowerCase().includes(q)
+    );
+    listEl.innerHTML = "";
+    if (!filtered.length) {
+      const empty = document.createElement("div");
+      empty.className = "panoptikon-empty";
+      empty.textContent = panoptikonPolicyCache.length ? "No matching checks." : "No workspace check policy loaded.";
+      listEl.appendChild(empty);
+      return;
+    }
+    filtered.forEach((m) => {
+      const row = document.createElement("label");
+      row.className = "panoptikon-mod-row";
+      const meta = document.createElement("div");
+      meta.className = "panoptikon-mod-meta";
+      const title = document.createElement("div");
+      title.className = "panoptikon-mod-name";
+      title.textContent = `${String(m.number).padStart(2, "0")}. ${m.name}`;
+      if (m.locked) {
+        const badge = document.createElement("span");
+        badge.className = "panoptikon-lock-badge";
+        badge.textContent = "Locked";
+        title.appendChild(badge);
+      }
+      const desc = document.createElement("div");
+      desc.className = "panoptikon-mod-desc";
+      desc.textContent = `${m.layer} — ${m.summary}`;
+      meta.appendChild(title);
+      meta.appendChild(desc);
+
+      const sw = document.createElement("span");
+      sw.className = "toggle-switch";
+      const inp = document.createElement("input");
+      inp.type = "checkbox";
+      inp.checked = Boolean(m.enabled);
+      inp.disabled = Boolean(m.locked);
+      inp.addEventListener("change", () => togglePanoptikonModule(m.id, inp.checked, inp));
+      const track = document.createElement("span");
+      track.className = "toggle-track";
+      const thumb = document.createElement("span");
+      thumb.className = "toggle-thumb";
+      track.appendChild(thumb);
+      sw.appendChild(inp);
+      sw.appendChild(track);
+
+      row.appendChild(meta);
+      row.appendChild(sw);
+      listEl.appendChild(row);
+    });
+  }
+
+  async function loadPanoptikonControls() {
+    const inv = window.__TAURI__?.core?.invoke;
+    if (!inv) return;
+    try {
+      const res = await inv("get_panoptikon_policy");
+      panoptikonPolicyCache = Array.isArray(res?.modules) ? res.modules : [];
+      renderPanoptikonPolicyList();
+    } catch (_) {
+      // Quiet fallback when backend is unavailable
+    }
+  }
+
+  async function togglePanoptikonModule(moduleId, enabled, checkboxEl) {
+    const inv = window.__TAURI__?.core?.invoke;
+    if (!inv) return;
+    try {
+      const res = await inv("set_panoptikon_policy", { module: moduleId, enabled });
+      panoptikonPolicyCache = Array.isArray(res?.modules) ? res.modules : panoptikonPolicyCache;
+      renderPanoptikonPolicyList();
+      refreshReviewIntegrityStrip(true);
+    } catch (err) {
+      if (checkboxEl) checkboxEl.checked = !enabled;
+      toast(String(err || "Could not update check policy"));
+    }
+  }
+
+  async function loadPanoptikonLedger() {
+    const inv = window.__TAURI__?.core?.invoke;
+    const statusEl = document.getElementById("panoptikon-ledger-status");
+    const listEl = document.getElementById("panoptikon-ledger-list");
+    if (!inv || !listEl) return;
+    try {
+      const res = await inv("get_panoptikon_ledger");
+      if (statusEl) {
+        const verified = res?.chain_intact ? "Verified" : "Integrity alert";
+        statusEl.textContent = `${verified} · ${res?.checked || 0} receipt(s) checked · ${(res?.lessons || []).length} distilled lesson(s)`;
+      }
+      const entries = Array.isArray(res?.entries) ? res.entries : [];
+      listEl.innerHTML = "";
+      if (!entries.length) {
+        const empty = document.createElement("div");
+        empty.className = "panoptikon-empty";
+        empty.textContent = "No recorded audit receipts yet. Run a workspace scan to append one.";
+        listEl.appendChild(empty);
+        return;
+      }
+      entries.slice(0, 8).forEach((entry) => {
+        const item = document.createElement("div");
+        item.className = "panoptikon-ledger-row";
+        const hashShort = String(entry.hash || "").slice(0, 12);
+        item.textContent = `[${hashShort}] ${entry.payload || entry.id}`;
+        listEl.appendChild(item);
+      });
+    } catch (_) {
+      // Quiet fallback
+    }
+  }
+
+  document.getElementById("panoptikon-module-filter")?.addEventListener("input", renderPanoptikonPolicyList);
+  document.getElementById("btn-refresh-ledger")?.addEventListener("click", loadPanoptikonLedger);
 
   // Profile name sync
   const profileInp = document.getElementById("profile-name");
