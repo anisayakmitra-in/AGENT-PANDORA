@@ -1,0 +1,55 @@
+name: PANOPTIKON
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  panoptikon-sarif:
+    name: PANOPTIKON 31-Module Scan (SARIF)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # master
+        with:
+          toolchain: 1.97.1
+
+      - name: Restore Rust build cache
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+
+      - name: Run PANOPTIKON 31-module SARIF scan
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          BASE_ARGS=()
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_REF" ]; then
+            TARGET_REF="origin/$PR_BASE_REF"
+            if git rev-parse --verify --quiet "${TARGET_REF}^{commit}" >/dev/null; then
+              BASE_ARGS=(--base "$TARGET_REF")
+            fi
+          elif git rev-parse --verify --quiet "HEAD~1^{commit}" >/dev/null; then
+            BASE_ARGS=(--base "HEAD~1")
+          fi
+          cargo run --locked -p pandora-cli -- panoptikon scan "${BASE_ARGS[@]}" --format sarif --output panoptikon.sarif --no-record
+
+      - name: Upload PANOPTIKON SARIF to GitHub Code Scanning
+        if: always() && hashFiles('panoptikon.sarif') != ''
+        uses: github/codeql-action/upload-sarif@4c0873ef8656cb3c50b3f42fb63bc1ade0cfa827 # v4
+        with:
+          sarif_file: panoptikon.sarif
+          category: panoptikon-31-modules

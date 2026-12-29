@@ -63,6 +63,7 @@ pub(crate) mod moira;
 mod operations;
 mod orchestration;
 mod package;
+pub(crate) mod panoptikon;
 pub(crate) mod peer;
 pub(crate) mod plugin;
 pub(crate) mod policy;
@@ -158,6 +159,7 @@ pub(crate) const ROOT_COMMANDS: &[&str] = &[
     "pr",
     "lsp",
     "release",
+    "panoptikon",
 ];
 
 /// [`ROOT_COMMANDS`] joined by single spaces, the way the POSIX, zsh, and fish
@@ -248,6 +250,7 @@ pub fn execute(raw_args: Vec<String>) -> Result<CommandResult, CliError> {
             run::execute(&run_args)
         }
         "package" => package::execute(&args[1..]),
+        "panoptikon" => panoptikon::execute(&args[1..]),
         "setup" => setup::execute(&args[1..]),
         "run" => run::execute(&args[1..]),
         "service" => service::execute(&args[1..]),
@@ -472,6 +475,12 @@ fn is_flag(name: &str) -> bool {
             | "hierarchical"
             | "require-signature"
             | "require-capsule"
+            | "confirmed"
+            | "checkpoint-ready"
+            | "no-record"
+            | "verify"
+            | "fail-on-block"
+            | "fail-on-warn"
     )
 }
 
@@ -606,7 +615,7 @@ pub(crate) fn session_error(error: SessionError) -> CliError {
 }
 
 fn usage() -> &'static str {
-    r#"usage: pandora <help|setup|run|service|auth|secret|backup|chat|curriculum|decision|tui|harness|slash|session|job|subagent|skill|package|registry|runtime|memory|approval|provider|mcp|tool|orchestration|operations|strategies|evaluation|evolution|feedback|rollout|efficiency|fleet|graph|completions|migrate|update|uninstall|doctor|policy|google|cron|prompt|dsrs|gepa|prp|branch|pr|lsp|release> [options]
+    r#"usage: pandora <help|setup|run|service|auth|secret|backup|chat|curriculum|decision|tui|harness|slash|session|job|subagent|skill|package|registry|runtime|memory|approval|provider|mcp|tool|orchestration|operations|strategies|evaluation|evolution|feedback|rollout|efficiency|fleet|graph|completions|migrate|update|uninstall|doctor|policy|google|cron|prompt|dsrs|gepa|prp|branch|pr|lsp|release|panoptikon> [options]
 
 commands:
   help (or --help)
@@ -666,6 +675,7 @@ commands:
   pr create [--task <task-id>] [--title <title>] [--body <body>] | status [--task <task-id>]
   lsp status|servers|definition|references|type-definition|diagnostics
   release manifests [--output <dir>] [--version <ver>]
+  panoptikon list | scan [--workspace <path>] [--base <ref>] [--diff <path>] [--summary <text>] [--goal <text>] [--scope <prefixes>] [--profile <readonly|edit|verify|full>] [--format <text|json|sarif|markdown>] [--output <path>] [--fail-on-block] [--fail-on-warn] [--no-record] | inspect <module> | gate --action <name> [--confirmed] [--checkpoint-ready] | pin <path> | verify-pins | ledger [--limit <n>] [--verify] | lessons [--min-count <n>] | policy [--enable <mod>] [--disable <mod>] | install-hook [--force]
   google auth --client-id <id> [--listen] | exchange --session <id> --client-id <id> --code <code> | gmail list|read|send|reply|draft|archive | calendar list|create | drive search|create | docs read|append | sheets read|append | tasks list|create | contacts search | knowledge --query <text> | interact --prompt <text> | adk --url <url> --prompt <text> | live-setup | status | revoke | doctor | mcp-template
   doctor"#
 }

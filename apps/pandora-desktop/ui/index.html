@@ -507,6 +507,7 @@
                 </div>
 
                 <div id="review-anchor" class="review-pane">
+                  <div id="review-integrity-strip" class="review-integrity-strip" hidden></div>
                   <div id="review-summary-card" class="diff-summary-card"></div>
 
                   <div class="review-controls-bar">
@@ -888,6 +889,32 @@
                               <span class="toggle-track"><span class="toggle-thumb"></span></span>
                             </span>
                           </label>
+                        </div>
+                      </div>
+
+                      <div class="m3-card panoptikon-controls-card">
+                        <div class="panoptikon-controls-head">
+                          <div>
+                            <div class="panoptikon-controls-title">Integrity Checks (31 Modules)</div>
+                            <div class="panoptikon-controls-sub">Workspace-level code quality &amp; safety checks. Irreversible action guard stays locked on.</div>
+                          </div>
+                          <input id="panoptikon-module-filter" class="pill-search panoptikon-filter-input" type="search" placeholder="Filter checks..." aria-label="Filter integrity checks" />
+                        </div>
+                        <div id="panoptikon-modules-list" class="panoptikon-modules-list">
+                          <div class="panoptikon-empty">Open in Pandora Desktop to configure workspace checks.</div>
+                        </div>
+                      </div>
+
+                      <div id="panoptikon-ledger-card" class="m3-card panoptikon-controls-card">
+                        <div class="panoptikon-controls-head">
+                          <div>
+                            <div class="panoptikon-controls-title">Audit Ledger</div>
+                            <div id="panoptikon-ledger-status" class="panoptikon-controls-sub">Hash-chained local scan receipts</div>
+                          </div>
+                          <button id="btn-refresh-ledger" class="ghost-btn" type="button">Refresh</button>
+                        </div>
+                        <div id="panoptikon-ledger-list" class="panoptikon-ledger-list">
+                          <div class="panoptikon-empty">No recorded audit entries yet.</div>
                         </div>
                       </div>
                     </div>

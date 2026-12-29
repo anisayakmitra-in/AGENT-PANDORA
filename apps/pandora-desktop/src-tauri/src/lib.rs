@@ -974,20 +974,29 @@ fn execute_factory_task_sync(
             )
         }
         "review" => {
+            let ctx = pandora_runtime::panoptikon::ArgosCollector::collect(&root);
+            let report = pandora_runtime::panoptikon::PanoptikonKernel::new().evaluate_all(&ctx);
             let out = std::process::Command::new("git")
                 .args(["diff", "--stat"])
                 .current_dir(&root)
                 .output()
                 .map_err(|e| format!("git diff failed: {e}"))?;
             let txt = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            (
-                out.status.success(),
-                if txt.is_empty() {
-                    "Working tree clean — no unreviewed diff.".to_string()
-                } else {
-                    txt
-                },
-            )
+            let header = format!(
+                "Integrity {}/1000 ({} passed, {} warned, {} blocked across {} checks)",
+                report.panoptes_score,
+                report.passed,
+                report.warned,
+                report.blocked,
+                report.total_modules
+            );
+            let ok = out.status.success() && report.blocked == 0;
+            let body = if txt.is_empty() {
+                format!("{header} — Working tree clean.")
+            } else {
+                format!("{header}\n{txt}")
+            };
+            (ok, body)
         }
         "ratchet" => {
             let out = if cfg!(windows) {
@@ -1091,6 +1100,175 @@ async fn run_factory_task(
     tauri::async_runtime::spawn_blocking(move || execute_factory_task_sync(&shared, &task_kind))
         .await
         .map_err(|e| format!("factory join error: {e}"))?
+}
+
+fn panoptikon_scan_in(
+    state: &DesktopState,
+) -> Result<pandora_runtime::panoptikon::PanoptikonReport, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let ctx = pandora_runtime::panoptikon::ArgosCollector::collect(&root);
+    Ok(pandora_runtime::panoptikon::PanoptikonKernel::new().evaluate_all(&ctx))
+}
+
+#[tauri::command]
+async fn get_panoptikon_scan(
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<pandora_runtime::panoptikon::PanoptikonReport, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || panoptikon_scan_in(&shared))
+        .await
+        .map_err(|e| format!("panoptikon scan join error: {e}"))?
+}
+
+#[derive(Serialize)]
+struct PanoptikonModulePolicyItem {
+    number: u8,
+    id: String,
+    name: String,
+    layer: String,
+    summary: String,
+    enabled: bool,
+    locked: bool,
+}
+
+#[derive(Serialize)]
+struct PanoptikonPolicyResponse {
+    modules: Vec<PanoptikonModulePolicyItem>,
+    moloch_locked: bool,
+}
+
+#[derive(Deserialize)]
+struct PanoptikonSetPolicyRequest {
+    module: String,
+    enabled: bool,
+}
+
+#[derive(Serialize)]
+struct PanoptikonLedgerResponse {
+    chain_intact: bool,
+    checked: usize,
+    errors: Vec<String>,
+    entries: Vec<pandora_runtime::panoptikon::ReceiptRecord>,
+    lessons: Vec<pandora_runtime::panoptikon::DistilledLesson>,
+}
+
+fn panoptikon_policy_in(state: &DesktopState) -> Result<PanoptikonPolicyResponse, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let db_path = pandora_runtime::panoptikon::PanoptikonStore::default_db_path(&root);
+    let disabled = if db_path.is_file() {
+        pandora_runtime::panoptikon::PanoptikonStore::open_at(&db_path)
+            .and_then(|s| s.disabled_modules())
+            .unwrap_or_default()
+    } else {
+        std::collections::BTreeSet::new()
+    };
+    let modules = pandora_runtime::panoptikon::ModuleId::ALL
+        .iter()
+        .map(|&m| {
+            let locked = m == pandora_runtime::panoptikon::ModuleId::Moloch;
+            PanoptikonModulePolicyItem {
+                number: m.number(),
+                id: m.slug().to_owned(),
+                name: m.code_name().to_owned(),
+                layer: m.layer().label().to_owned(),
+                summary: m.summary().to_owned(),
+                enabled: locked || !disabled.contains(&m),
+                locked,
+            }
+        })
+        .collect();
+    Ok(PanoptikonPolicyResponse {
+        modules,
+        moloch_locked: true,
+    })
+}
+
+fn panoptikon_set_policy_in(
+    state: &DesktopState,
+    module_name: &str,
+    enabled: bool,
+) -> Result<PanoptikonPolicyResponse, String> {
+    let id = pandora_runtime::panoptikon::ModuleId::parse(module_name)
+        .ok_or_else(|| format!("unknown PANOPTIKON module '{module_name}'"))?;
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let store = pandora_runtime::panoptikon::PanoptikonStore::open(&root)?;
+    store.set_module_enabled(id, enabled)?;
+    panoptikon_policy_in(state)
+}
+
+fn panoptikon_ledger_in(state: &DesktopState) -> Result<PanoptikonLedgerResponse, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let db_path = pandora_runtime::panoptikon::PanoptikonStore::default_db_path(&root);
+    if !db_path.is_file() {
+        return Ok(PanoptikonLedgerResponse {
+            chain_intact: true,
+            checked: 0,
+            errors: Vec::new(),
+            entries: Vec::new(),
+            lessons: Vec::new(),
+        });
+    }
+    let store = pandora_runtime::panoptikon::PanoptikonStore::open_at(&db_path)?;
+    let (checked, errors) = store.verify_ledger_chain()?;
+    let entries = store.list_ledger(20)?;
+    let lessons = store.distilled_lessons(2)?;
+    Ok(PanoptikonLedgerResponse {
+        chain_intact: errors.is_empty(),
+        checked,
+        errors,
+        entries,
+        lessons,
+    })
+}
+
+#[tauri::command]
+async fn get_panoptikon_policy(
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<PanoptikonPolicyResponse, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || panoptikon_policy_in(&shared))
+        .await
+        .map_err(|e| format!("panoptikon policy join error: {e}"))?
+}
+
+#[tauri::command]
+async fn set_panoptikon_policy(
+    state: State<'_, Arc<DesktopState>>,
+    module: String,
+    enabled: bool,
+) -> Result<PanoptikonPolicyResponse, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        panoptikon_set_policy_in(&shared, &module, enabled)
+    })
+    .await
+    .map_err(|e| format!("panoptikon policy update join error: {e}"))?
+}
+
+#[tauri::command]
+async fn get_panoptikon_ledger(
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<PanoptikonLedgerResponse, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || panoptikon_ledger_in(&shared))
+        .await
+        .map_err(|e| format!("panoptikon ledger join error: {e}"))?
 }
 
 fn git_review_in(state: &DesktopState) -> Result<GitReviewSnapshot, String> {
@@ -1611,6 +1789,15 @@ pub fn handle_loopback_http_with_auth(
             }
         }
         ("GET", "/api/git/review") => json_res(git_review_in(state), 400),
+        ("GET", "/api/panoptikon/scan") => json_res(panoptikon_scan_in(state), 400),
+        ("GET", "/api/panoptikon/policy") => json_res(panoptikon_policy_in(state), 400),
+        ("POST", "/api/panoptikon/policy") => {
+            match serde_json::from_str::<PanoptikonSetPolicyRequest>(body) {
+                Ok(p) => json_res(panoptikon_set_policy_in(state, &p.module, p.enabled), 400),
+                Err(e) => json_err(400, format!("invalid panoptikon policy payload: {e}")),
+            }
+        }
+        ("GET", "/api/panoptikon/ledger") => json_res(panoptikon_ledger_in(state), 400),
         ("GET", "/api/tx") => json_res(list_tx_in(state), 400),
         ("GET", "/api/harnesses") => (
             200,
@@ -1822,6 +2009,10 @@ pub fn run() {
             select_session,
             set_feature_flag,
             run_factory_task,
+            get_panoptikon_scan,
+            get_panoptikon_policy,
+            set_panoptikon_policy,
+            get_panoptikon_ledger,
             get_git_review,
             commit_reviewed_changes,
             list_patch_transactions,
@@ -2194,6 +2385,78 @@ mod tests {
         let oversized = "x".repeat(5 * 1024 * 1024 + 1);
         let write_err = write_file_in(&state, "huge.txt", &oversized).unwrap_err();
         assert!(write_err.contains("5 MB"));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn panoptikon_loopback_scan_returns_all_31_modules() {
+        let tmp = std::env::temp_dir().join(format!(
+            "pandora_desktop_panoptikon_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let state = DesktopState::default();
+        *state.workspace_root.lock().unwrap() = tmp.clone();
+
+        let (code, body) = handle_loopback_http(&state, "GET", "/api/panoptikon/scan", "");
+        assert_eq!(code, 200);
+        let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["total_modules"], 31);
+        assert_eq!(parsed["panoptes_score"], 1000);
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn panoptikon_policy_and_ledger_loopback_routes_enforce_moloch_lock() {
+        let tmp = std::env::temp_dir().join(format!(
+            "pandora_desktop_panoptikon_policy_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let state = DesktopState::default();
+        *state.workspace_root.lock().unwrap() = tmp.clone();
+
+        let (code, body) = handle_loopback_http(&state, "GET", "/api/panoptikon/policy", "");
+        assert_eq!(code, 200);
+        let pol: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(pol["modules"].as_array().map(Vec::len), Some(31));
+        assert_eq!(pol["moloch_locked"], true);
+
+        // Attempting to disable MOLOCH must fail closed with HTTP 400
+        let (bad_code, _) = handle_loopback_http(
+            &state,
+            "POST",
+            "/api/panoptikon/policy",
+            r#"{"module":"moloch","enabled":false}"#,
+        );
+        assert_eq!(bad_code, 400);
+
+        // Disabling a non-locked module persists and reflects in GET
+        let (ok_code, ok_body) = handle_loopback_http(
+            &state,
+            "POST",
+            "/api/panoptikon/policy",
+            r#"{"module":"atlas-weight","enabled":false}"#,
+        );
+        assert_eq!(ok_code, 200);
+        let updated: serde_json::Value = serde_json::from_str(&ok_body).unwrap();
+        let atlas = updated["modules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["id"] == "atlas-weight")
+            .unwrap();
+        assert_eq!(atlas["enabled"], false);
+
+        let (led_code, led_body) =
+            handle_loopback_http(&state, "GET", "/api/panoptikon/ledger", "");
+        assert_eq!(led_code, 200);
+        let ledger: serde_json::Value = serde_json::from_str(&led_body).unwrap();
+        assert_eq!(ledger["chain_intact"], true);
 
         let _ = fs::remove_dir_all(&tmp);
     }

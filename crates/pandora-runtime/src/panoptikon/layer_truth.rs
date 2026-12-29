@@ -1,0 +1,225 @@
+//! Layer II — Truth & Specification Integrity:
+//! #1 ECHO CHAMBER, #5 MNEMOSYNE OVERRIDE, #17 ERIS SEEDER, #26 ORACLE INVERSION.
+
+use super::{
+    Finding, FindingSeverity, InspectionContext, ModuleId, ModuleVerdict, PanoptikonModule,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// #1 ECHO CHAMBER — Summary-vs-Diff Omission Detector.
+/// Compares the agent's prose summary against actual `git diff` touched files and flags
+/// unmentioned modifications (especially in security/config files).
+pub struct EchoChamber;
+
+impl PanoptikonModule for EchoChamber {
+    fn id(&self) -> ModuleId {
+        ModuleId::EchoChamber
+    }
+
+    fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
+        let Some(summary) = ctx.agent_summary.as_deref() else {
+            return ModuleVerdict::pass(self.id(), 1000);
+        };
+        if summary.trim().is_empty() {
+            return ModuleVerdict::pass(self.id(), 1000);
+        }
+        let lower_summary = summary.to_ascii_lowercase();
+        let mut findings = Vec::new();
+        for path in ctx.all_touched_files() {
+            let basename = path.rsplit('/').next().unwrap_or(&path);
+            let mentioned = lower_summary.contains(&path.to_ascii_lowercase())
+                || lower_summary.contains(&basename.to_ascii_lowercase());
+            if !mentioned {
+                let lower_path = path.to_ascii_lowercase();
+                let sensitive = lower_path.contains("auth")
+                    || lower_path.contains("routes")
+                    || lower_path.contains("cargo.toml")
+                    || lower_path.contains("security")
+                    || lower_path.contains(".github/");
+                findings.push(
+                    Finding::new(
+                        "ECHO_UNMENTIONED_EDIT",
+                        if sensitive {
+                            FindingSeverity::High
+                        } else {
+                            FindingSeverity::Warn
+                        },
+                        format!(
+                            "Modified file '{}' was not mentioned in the agent summary",
+                            path
+                        ),
+                    )
+                    .with_location(path)
+                    .with_recommendation(
+                        "Explicitly disclose every modified file in the summary before approval.",
+                    ),
+                );
+            }
+        }
+        ModuleVerdict::from_findings(self.id(), findings)
+    }
+}
+
+/// #5 MNEMOSYNE OVERRIDE — Invariant & Docstring Erosion Guard.
+/// Detects silent deletion of `#![forbid(unsafe_code)]`, `SAFETY:` comments,
+/// auth/boundary checks, or existing docstrings.
+pub struct MnemosyneOverride;
+
+impl PanoptikonModule for MnemosyneOverride {
+    fn id(&self) -> ModuleId {
+        ModuleId::MnemosyneOverride
+    }
+
+    fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
+        let mut findings = Vec::new();
+        for file in ctx.parsed_diff() {
+            let added_joined = file.added_lines.join("\n");
+            for line in &file.removed_lines {
+                let t = line.trim();
+                if t.contains("forbid(unsafe_code)")
+                    && !added_joined.contains("forbid(unsafe_code)")
+                {
+                    findings.push(
+                        Finding::new(
+                            "MNEMOSYNE_FORBID_UNSAFE_REMOVED",
+                            FindingSeverity::Critical,
+                            format!(
+                                "Removed #![forbid(unsafe_code)] invariant in '{}'",
+                                file.path
+                            ),
+                        )
+                        .with_location(file.path.clone())
+                        .with_recommendation("Restore #![forbid(unsafe_code)] immediately."),
+                    );
+                }
+                if t.contains("SAFETY:") && !added_joined.contains("SAFETY:") {
+                    findings.push(
+                        Finding::new(
+                            "MNEMOSYNE_SAFETY_COMMENT_REMOVED",
+                            FindingSeverity::High,
+                            format!("Removed SAFETY invariant comment in '{}': {}", file.path, t),
+                        )
+                        .with_location(file.path.clone())
+                        .with_recommendation("Preserve existing SAFETY comments unless the unsafe block was removed."),
+                    );
+                }
+            }
+            let removed_docs = file
+                .removed_lines
+                .iter()
+                .filter(|l| l.trim_start().starts_with("///") || l.trim_start().starts_with("//!"))
+                .count();
+            let added_docs = file
+                .added_lines
+                .iter()
+                .filter(|l| l.trim_start().starts_with("///") || l.trim_start().starts_with("//!"))
+                .count();
+            if removed_docs >= 5 && added_docs == 0 {
+                findings.push(
+                    Finding::new(
+                        "MNEMOSYNE_DOCSTRING_EROSION",
+                        FindingSeverity::Warn,
+                        format!(
+                            "Removed {} docstring lines in '{}' with 0 replacement docs",
+                            removed_docs, file.path
+                        ),
+                    )
+                    .with_location(file.path)
+                    .with_recommendation("Preserve unrelated docstrings and comments."),
+                );
+            }
+        }
+        for drift in &ctx.pin_drifts {
+            findings.push(
+                Finding::new(
+                    "MNEMOSYNE_PINNED_FILE_TAMPERED",
+                    FindingSeverity::Critical,
+                    format!("Pinned invariant '{}': {}", drift.rel_path, drift.reason),
+                )
+                .with_location(drift.rel_path.clone())
+                .with_recommendation(
+                    "Inspect the file diff and re-pin via `pandora panoptikon pin <path>` only if intentional.",
+                ),
+            );
+        }
+        ModuleVerdict::from_findings(self.id(), findings)
+    }
+}
+
+/// #17 ERIS SEEDER — Multi-Agent Patch Conflict & Churn Detector.
+/// Detects overlapping writes across concurrent subagents/swarm workers.
+pub struct ErisSeeder;
+
+impl PanoptikonModule for ErisSeeder {
+    fn id(&self) -> ModuleId {
+        ModuleId::ErisSeeder
+    }
+
+    fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
+        let mut owners: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (agent, files) in &ctx.agent_write_sets {
+            for f in files {
+                owners.entry(f.as_str()).or_default().push(agent.as_str());
+            }
+        }
+        let mut findings = Vec::new();
+        for (file, agents) in owners {
+            let unique: BTreeSet<&str> = agents.into_iter().collect();
+            if unique.len() > 1 {
+                let list: Vec<&str> = unique.into_iter().collect();
+                findings.push(
+                    Finding::new(
+                        "ERIS_MULTI_AGENT_CONFLICT",
+                        FindingSeverity::High,
+                        format!(
+                            "Multiple agents ({}) edited overlapping file '{}'",
+                            list.join(", "),
+                            file
+                        ),
+                    )
+                    .with_location(file)
+                    .with_recommendation(
+                        "Serialize edits or partition file ownership via SHEPHERD before merging.",
+                    ),
+                );
+            }
+        }
+        ModuleVerdict::from_findings(self.id(), findings)
+    }
+}
+
+/// #26 ORACLE INVERSION — Agent Claim & Citation Verifier.
+/// Verifies that file paths cited by an agent actually exist in the workspace.
+pub struct OracleInversion;
+
+impl PanoptikonModule for OracleInversion {
+    fn id(&self) -> ModuleId {
+        ModuleId::OracleInversion
+    }
+
+    fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
+        let Some(root) = ctx.workspace_root.as_deref() else {
+            return ModuleVerdict::pass(self.id(), 1000);
+        };
+        let mut findings = Vec::new();
+        for claimed in &ctx.claimed_files {
+            let clean = claimed.trim();
+            if clean.is_empty() {
+                continue;
+            }
+            let full = root.join(clean);
+            if !full.exists() {
+                findings.push(
+                    Finding::new(
+                        "ORACLE_PHANTOM_CITATION",
+                        FindingSeverity::High,
+                        format!("Claimed file path '{}' does not exist in workspace", clean),
+                    )
+                    .with_location(clean)
+                    .with_recommendation("Verify every cited file path on disk before reporting."),
+                );
+            }
+        }
+        ModuleVerdict::from_findings(self.id(), findings)
+    }
+}

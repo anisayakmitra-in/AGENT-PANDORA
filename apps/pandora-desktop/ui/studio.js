@@ -1144,6 +1144,118 @@
     }
     renderSidePanelFiles(files);
     renderSummaryStrip(files);
+    refreshReviewIntegrityStrip();
+  }
+
+  let integrityInFlight = false;
+  let integrityFilter = "all";
+  let lastIntegrityReport = null;
+
+  function renderReviewIntegrityStrip(report) {
+    const strip = document.getElementById("review-integrity-strip");
+    if (!strip || !report || typeof report.total_modules !== "number") return;
+    lastIntegrityReport = report;
+    strip.hidden = false;
+    strip.innerHTML = "";
+
+    const head = el("div", "review-integrity-head");
+    const left = el("div", "review-integrity-left");
+    left.appendChild(
+      el("span", "review-integrity-score", `Checks: ${report.panoptes_score ?? 1000}/1000`)
+    );
+    left.appendChild(
+      el(
+        "span",
+        "review-integrity-meta",
+        `${report.passed ?? 0} passed · ${report.warned ?? 0} warnings · ${report.blocked ?? 0} blocking`
+      )
+    );
+    const right = el("div", "review-integrity-actions");
+    const rerunBtn = el("button", "m3-btn m3-btn-ghost m3-btn-xs", "Re-run");
+    rerunBtn.type = "button";
+    rerunBtn.addEventListener("click", () => refreshReviewIntegrityStrip(true));
+    right.appendChild(rerunBtn);
+    head.appendChild(left);
+    head.appendChild(right);
+    strip.appendChild(head);
+
+    if (Array.isArray(report.layers) && report.layers.length) {
+      const layerRow = el("div", "review-integrity-layers");
+      report.layers.forEach((ls) => {
+        const stateCls = ls.blocked > 0 ? "is-block" : ls.warned > 0 ? "is-warn" : "is-ok";
+        const chip = el("span", `review-layer-chip ${stateCls}`);
+        chip.title = `${ls.label}: ${ls.passed}/${ls.total} passed (min ${ls.min_score}/1000)`;
+        chip.appendChild(el("span", "review-layer-dot"));
+        chip.appendChild(el("span", "", ls.label));
+        layerRow.appendChild(chip);
+      });
+      strip.appendChild(layerRow);
+    }
+
+    const findings = [];
+    (report.verdicts || []).forEach((v) => {
+      (v.findings || []).forEach((f) => {
+        findings.push({
+          module: v.name,
+          severity: f.severity,
+          message: f.message,
+          recommendation: f.recommendation || "",
+        });
+      });
+    });
+
+    if (findings.length) {
+      const filterRow = el("div", "review-integrity-filters");
+      [
+        ["all", `All (${findings.length})`],
+        ["block", `Blocking (${findings.filter((f) => f.severity === "critical").length})`],
+        ["warn", `Warnings (${findings.filter((f) => f.severity === "high" || f.severity === "warn").length})`],
+      ].forEach(([key, label]) => {
+        const b = el("button", `review-int-filter${integrityFilter === key ? " active" : ""}`, label);
+        b.type = "button";
+        b.addEventListener("click", () => {
+          integrityFilter = key;
+          renderReviewIntegrityStrip(lastIntegrityReport);
+        });
+        filterRow.appendChild(b);
+      });
+      strip.appendChild(filterRow);
+
+      const shown = findings.filter((item) => {
+        if (integrityFilter === "block") return item.severity === "critical";
+        if (integrityFilter === "warn") return item.severity === "high" || item.severity === "warn";
+        return true;
+      });
+      const list = el("div", "review-integrity-findings");
+      shown.slice(0, 8).forEach((item) => {
+        const sevClass =
+          item.severity === "critical"
+            ? " is-block"
+            : item.severity === "high" || item.severity === "warn"
+              ? " is-warn"
+              : "";
+        const row = el("div", `review-integrity-item${sevClass}`, `• ${item.message}`);
+        if (item.recommendation) row.title = item.recommendation;
+        list.appendChild(row);
+      });
+      strip.appendChild(list);
+    }
+  }
+
+  async function refreshReviewIntegrityStrip(force) {
+    const strip = document.getElementById("review-integrity-strip");
+    if (!strip || (integrityInFlight && !force)) return;
+    const inv = window.__TAURI__?.core?.invoke;
+    if (!inv) return;
+    integrityInFlight = true;
+    try {
+      const report = await inv("get_panoptikon_scan");
+      renderReviewIntegrityStrip(report);
+    } catch (_) {
+      // Optional local check — stay quiet if backend is unavailable
+    } finally {
+      integrityInFlight = false;
+    }
   }
 
   document.querySelectorAll("[data-diff-scope]").forEach((btn) => {
@@ -1739,10 +1851,153 @@
     document.querySelectorAll(".settings-panel").forEach((p) => {
       p.hidden = p.dataset.panel !== section;
     });
+    if (section === "controls") {
+      loadPanoptikonControls();
+      loadPanoptikonLedger();
+    }
   }
   document.querySelectorAll(".settings-link").forEach((btn) => {
     btn.addEventListener("click", () => openSettingsSection(btn.dataset.section));
   });
+
+  let panoptikonPolicyCache = [];
+  function renderPanoptikonPolicyList() {
+    const listEl = document.getElementById("panoptikon-modules-list");
+    if (!listEl) return;
+    const q = (document.getElementById("panoptikon-module-filter")?.value || "").trim().toLowerCase();
+    const filtered = panoptikonPolicyCache.filter((m) =>
+      !q ||
+      String(m.name || "").toLowerCase().includes(q) ||
+      String(m.layer || "").toLowerCase().includes(q) ||
+      String(m.summary || "").toLowerCase().includes(q)
+    );
+    listEl.innerHTML = "";
+    if (!filtered.length) {
+      const empty = document.createElement("div");
+      empty.className = "panoptikon-empty";
+      empty.textContent = panoptikonPolicyCache.length ? "No matching checks." : "No workspace check policy loaded.";
+      listEl.appendChild(empty);
+      return;
+    }
+    filtered.forEach((m) => {
+      const row = document.createElement("label");
+      row.className = "panoptikon-mod-row";
+      const meta = document.createElement("div");
+      meta.className = "panoptikon-mod-meta";
+      const title = document.createElement("div");
+      title.className = "panoptikon-mod-name";
+      title.textContent = `${String(m.number).padStart(2, "0")}. ${m.name}`;
+      if (m.locked) {
+        const badge = document.createElement("span");
+        badge.className = "panoptikon-lock-badge";
+        badge.textContent = "Locked";
+        title.appendChild(badge);
+      }
+      const desc = document.createElement("div");
+      desc.className = "panoptikon-mod-desc";
+      desc.textContent = `${m.layer} — ${m.summary}`;
+      meta.appendChild(title);
+      meta.appendChild(desc);
+
+      const sw = document.createElement("span");
+      sw.className = "toggle-switch";
+      const inp = document.createElement("input");
+      inp.type = "checkbox";
+      inp.checked = Boolean(m.enabled);
+      inp.disabled = Boolean(m.locked);
+      inp.addEventListener("change", () => togglePanoptikonModule(m.id, inp.checked, inp));
+      const track = document.createElement("span");
+      track.className = "toggle-track";
+      const thumb = document.createElement("span");
+      thumb.className = "toggle-thumb";
+      track.appendChild(thumb);
+      sw.appendChild(inp);
+      sw.appendChild(track);
+
+      row.appendChild(meta);
+      row.appendChild(sw);
+      listEl.appendChild(row);
+    });
+  }
+
+  const PANOPTIKON_BRIDGE_BASE = "http://127.0.0.1:47120";
+  async function callPanoptikonApi(tauriCmd, tauriArgs, httpPath, httpOpts = {}) {
+    const inv = window.__TAURI__?.core?.invoke;
+    if (inv) {
+      return await inv(tauriCmd, tauriArgs);
+    }
+    const headers = { "Content-Type": "application/json", ...(httpOpts.headers || {}) };
+    const token = window.__pandoraBridgeToken || window.__PANDORA_BRIDGE_TOKEN__;
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(`${PANOPTIKON_BRIDGE_BASE}${httpPath}`, {
+      ...httpOpts,
+      headers,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  async function loadPanoptikonControls() {
+    try {
+      const res = await callPanoptikonApi("get_panoptikon_policy", {}, "/api/panoptikon/policy");
+      panoptikonPolicyCache = Array.isArray(res?.modules) ? res.modules : [];
+      renderPanoptikonPolicyList();
+    } catch (_) {
+      // Quiet fallback when backend is unavailable
+    }
+  }
+
+  async function togglePanoptikonModule(moduleId, enabled, checkboxEl) {
+    try {
+      const res = await callPanoptikonApi(
+        "set_panoptikon_policy",
+        { module: moduleId, enabled },
+        "/api/panoptikon/policy",
+        { method: "POST", body: JSON.stringify({ module: moduleId, enabled }) }
+      );
+      panoptikonPolicyCache = Array.isArray(res?.modules) ? res.modules : panoptikonPolicyCache;
+      renderPanoptikonPolicyList();
+      refreshReviewIntegrityStrip(true);
+    } catch (err) {
+      if (checkboxEl) checkboxEl.checked = !enabled;
+      toast(String(err || "Could not update check policy"));
+    }
+  }
+
+  async function loadPanoptikonLedger() {
+    const statusEl = document.getElementById("panoptikon-ledger-status");
+    const listEl = document.getElementById("panoptikon-ledger-list");
+    if (!listEl) return;
+    try {
+      const res = await callPanoptikonApi("get_panoptikon_ledger", {}, "/api/panoptikon/ledger");
+      if (statusEl) {
+        const verified = res?.chain_intact ? "Verified" : "Integrity alert";
+        statusEl.textContent = `${verified} · ${res?.checked || 0} receipt(s) checked · ${(res?.lessons || []).length} distilled lesson(s)`;
+      }
+      const entries = Array.isArray(res?.entries) ? res.entries : [];
+      listEl.innerHTML = "";
+      if (!entries.length) {
+        const empty = document.createElement("div");
+        empty.className = "panoptikon-empty";
+        empty.textContent = "No recorded audit receipts yet. Run a workspace scan to append one.";
+        listEl.appendChild(empty);
+        return;
+      }
+      entries.slice(-8).reverse().forEach((entry) => {
+        const item = document.createElement("div");
+        item.className = "panoptikon-ledger-row";
+        const hashShort = String(entry.hash || "").slice(0, 12);
+        item.textContent = `[${hashShort}] ${entry.payload || entry.id}`;
+        listEl.appendChild(item);
+      });
+    } catch (_) {
+      // Quiet fallback
+    }
+  }
+
+  document.getElementById("panoptikon-module-filter")?.addEventListener("input", renderPanoptikonPolicyList);
+  document.getElementById("btn-refresh-ledger")?.addEventListener("click", loadPanoptikonLedger);
 
   // Profile name sync
   const profileInp = document.getElementById("profile-name");
