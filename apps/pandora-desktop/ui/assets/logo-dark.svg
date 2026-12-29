@@ -1,10 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Pandora dark sidebar icon">
-  <!-- Same simplified icon with crisp #F2F0FF outline for dark sidebar -->
-  <rect x="1.8" y="3.8" width="20.4" height="16.4" rx="3.8" fill="none" stroke="#F2F0FF" stroke-width="1"/>
-  <rect x="2.8" y="4.8" width="18.4" height="14.4" rx="2.8" fill="#501A5E" stroke="#D29F22" stroke-width="1.6"/>
-  <polygon points="12,3.6 13.8,5.8 12,8 10.2,5.8" fill="#D29F22"/>
-  <path d="M6.2 12.6 Q12 8.2 17.8 12.6 Q12 17 6.2 12.6 Z" fill="#F2F0FF" stroke="#D29F22" stroke-width="1.3" stroke-linejoin="round"/>
-  <circle cx="12" cy="12.6" r="2.2" fill="#60519B"/>
-  <circle cx="12" cy="12.6" r="1" fill="#1E1C2F"/>
-  <circle cx="11.4" cy="12" r="0.5" fill="#F2F0FF"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Pandora">
+  <rect x="1" y="1" width="22" height="22" rx="6" fill="#8B7CF6"/>
+  <path d="M12 5.2L17.4 12L12 18.8L6.6 12Z" fill="#FFFFFF"/>
+  <circle cx="12" cy="12" r="2.2" fill="#8B7CF6"/>
 </svg>

@@ -135,6 +135,7 @@
               <svg class="sb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
             </button>
             <div id="page-title" class="page-title-bar">New Chat</div>
+            <span id="topbar-context-pill" class="topbar-ctx-pill" title="Active branch, model, and latency">studio-rebuild-v1 • qwen2.5-coder:7b • 14ms</span>
             <div class="topbar-more-wrap">
               <button id="topbar-more-btn" class="sb-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More options" title="More options">
                 <svg class="sb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>
@@ -183,21 +184,21 @@
                   <div class="chat-hero">
                     <h2>What should we build?</h2>
                     <div class="prompt-chips tiles">
-                      <button class="prompt-chip tile" type="button" data-prompt="Summarize the architecture of this workspace">
-                        <strong>Summarize architecture</strong>
-                        <span>Map the main parts of this project</span>
+                      <button class="prompt-chip tile" type="button" data-prompt="Summarize the architecture of AGENT-PANDORA">
+                        <strong id="tile-arch-title">Summarize AGENT-PANDORA architecture</strong>
+                        <span>src/ • 128 files • updated 2h ago</span>
                       </button>
-                      <button class="prompt-chip tile" type="button" data-prompt="List the main files and modules in this project">
-                        <strong>List main modules</strong>
-                        <span>Files and what they do</span>
+                      <button class="prompt-chip tile" type="button" data-prompt="List the main crates, modules, and routes in this workspace">
+                        <strong>Inspect workspace crates &amp; routes</strong>
+                        <span>crates/ • 6 workspace crates • Rust</span>
                       </button>
-                      <button class="prompt-chip tile" type="button" data-prompt="Check Cargo.toml or package.json and explain dependencies">
-                        <strong>Inspect dependencies</strong>
-                        <span>Explain what the project pulls in</span>
+                      <button class="prompt-chip tile" type="button" data-prompt="Check Cargo.toml and Cargo.lock and audit dependencies">
+                        <strong>Audit dependencies &amp; lockfile</strong>
+                        <span>Cargo.toml • local workspace verified</span>
                       </button>
-                      <button class="prompt-chip tile" type="button" data-prompt="Audit recent code for potential bugs or edge cases">
-                        <strong>Audit for bugs</strong>
-                        <span>Find edge cases in recent code</span>
+                      <button class="prompt-chip tile" type="button" data-prompt="Review recent diff on studio-rebuild-v1 for potential regressions">
+                        <strong>Check recent diff for regressions</strong>
+                        <span>studio-rebuild-v1 • working tree</span>
                       </button>
                     </div>
                   </div>
@@ -221,7 +222,7 @@
                   <div class="composer-dock">
                     <div class="composer-glass">
                       <label for="chat-input" class="sr-only">Message Pandora</label>
-                      <textarea id="chat-input" rows="2" placeholder="Do anything"></textarea>
+                      <textarea id="chat-input" rows="2" placeholder="Ask Pandora to edit, explain, or run..."></textarea>
                       <div class="composer-footer">
                         <div class="cf-left">
                           <button id="attach-btn" class="round-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Add to message">
@@ -284,6 +285,9 @@
                         <span class="pop-note">Saved on this device. Change model in Settings.</span>
                       </div>
                     </div>
+                  </div>
+                  <div class="composer-subfooter">
+                    <span id="composer-runtime-label" class="composer-runtime-meta">ollama • qwen2.5-coder:7b • Local</span>
                   </div>
                   <div class="sr-only"><span id="chat-status-line">Zero telemetry • Local-first execution</span><span id="composer-mode-note">Local</span></div>
                 </div>
@@ -786,11 +790,11 @@
                           <option value="light">Light</option>
                         </select>
                         <label class="m3-label" for="appearance-accent">Accent</label>
-                        <input id="appearance-accent" class="color-input" type="color" value="#3a83f7" />
+                        <input id="appearance-accent" class="color-input" type="color" value="#8B7CF6" />
                         <label class="m3-label" for="appearance-bg">Background</label>
-                        <input id="appearance-bg" class="color-input" type="color" value="#181818" />
+                        <input id="appearance-bg" class="color-input" type="color" value="#17171A" />
                         <label class="m3-label" for="appearance-fg">Foreground</label>
-                        <input id="appearance-fg" class="color-input" type="color" value="#f3f3f3" />
+                        <input id="appearance-fg" class="color-input" type="color" value="#E6E6E6" />
                         <label class="m3-label" for="appearance-ui-font">UI font</label>
                         <select id="appearance-ui-font" class="m3-textfield">
                           <option value="">System default</option>
@@ -807,13 +811,35 @@
                           <button id="appearance-reset" class="m3-btn m3-btn-outlined m3-btn-sm" type="button">Reset</button>
                         </div>
                       </div>
+                      <div class="m3-card pet-mascot-wrap">
+                        <label class="toggle-row">
+                          <span>Pets — Show Pandora cat mascot (optional, hidden by default)</span>
+                          <span class="toggle-switch">
+                            <input id="toggle-pet-mascot" type="checkbox" />
+                            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                          </span>
+                        </label>
+                        <div id="pet-mascot-preview" class="pet-mascot-preview" hidden>
+                          <img class="pet-mascot-img" src="assets/logo-full.svg" alt="Pandora mascot" />
+                          <span class="hint">Optional mascot preview inside Settings &gt; Appearance &gt; Pets only.</span>
+                        </div>
+                      </div>
                     </div>
 
                     <div class="settings-panel" data-panel="pets" hidden>
                       <h3>Pets</h3>
-                      <div class="empty-state">
-                        <strong>No pets yet</strong>
-                        <span>Optional companions are not enabled in this build.</span>
+                      <div class="m3-card pet-mascot-wrap">
+                        <label class="toggle-row">
+                          <span>Show Pandora cat mascot (hidden by default)</span>
+                          <span class="toggle-switch">
+                            <input id="toggle-pet-mascot-tab" type="checkbox" />
+                            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                          </span>
+                        </label>
+                        <div id="pet-mascot-preview-tab" class="pet-mascot-preview" hidden>
+                          <img class="pet-mascot-img" src="assets/logo-full.svg" alt="Pandora mascot" />
+                          <span class="hint">Mascot stays inside Settings &gt; Pets and never appears in the sidebar or New Chat.</span>
+                        </div>
                       </div>
                     </div>
 

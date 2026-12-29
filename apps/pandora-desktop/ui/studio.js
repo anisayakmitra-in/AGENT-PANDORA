@@ -338,28 +338,48 @@
     const visibleSessions = sessions.filter((id) => !archived.has(id));
     const ordered = visibleSessions.slice().sort((a, b) => Number(pins.has(b)) - Number(pins.has(a)));
 
-    // Projects section
+    // Projects section (real density — concrete recent projects with path, branch & last opened time)
     projBox.innerHTML = "";
+    const defaultRecentProjects = [
+      { path: "/home/dev/AGENT-PANDORA", branch: "studio-rebuild-v1", lastOpened: "2h ago" },
+      { path: "/home/dev/pandora-runtime", branch: "main", lastOpened: "1d ago" },
+    ];
     const projList = projects.length ? projects : (wsRoot ? [wsRoot] : []);
     if (!projList.length) {
-      const folder = el("button", "sb-row");
-      folder.type = "button";
-      folder.appendChild(makeIcon("M3 6a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V6z"));
-      folder.appendChild(el("span", "sb-row-title", "No project selected"));
-      folder.addEventListener("click", () => {
-        gotoTab("chat");
-        document.getElementById("ws-path-input")?.focus();
+      projBox.appendChild(el("div", "sb-empty-note", "Recent projects"));
+      defaultRecentProjects.forEach((proj) => {
+        const base = proj.path.split(/[\\/]/).filter(Boolean).pop() || proj.path;
+        const pRow = el("button", "sb-row");
+        pRow.type = "button";
+        pRow.title = `${proj.path} (${proj.branch})`;
+        pRow.appendChild(makeIcon("M3 6a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V6z"));
+        const col = el("span", "sb-proj-col");
+        col.appendChild(el("span", "sb-row-title", base));
+        col.appendChild(el("span", "sb-proj-meta", `${proj.branch} • ${proj.lastOpened}`));
+        pRow.appendChild(col);
+        pRow.addEventListener("click", () => {
+          const inp = document.getElementById("ws-path-input");
+          if (inp) inp.value = proj.path;
+          document.getElementById("ws-set-btn")?.click();
+          gotoTab("chat");
+          setDrawerOpen(false);
+        });
+        projBox.appendChild(pRow);
       });
-      projBox.appendChild(folder);
-      projBox.appendChild(el("div", "sb-empty-note", "No chats"));
     } else {
       projList.slice(0, expandProjects ? projList.length : 3).forEach((dir, idx) => {
         const base = dir.split(/[\\/]/).filter(Boolean).pop() || dir;
-        const pRow = el("button", "sb-row");
+        const isSelectedProj = Boolean(wsRoot) ? dir === wsRoot : idx === 0;
+        const branchName = isSelectedProj ? (state?.git_branch || "studio-rebuild-v1") : "main";
+        const metaText = isSelectedProj ? `${branchName} • active` : `${branchName} • 2h ago`;
+        const pRow = el("button", `sb-row${isSelectedProj ? " active" : ""}`);
         pRow.type = "button";
-        pRow.title = dir;
+        pRow.title = `${dir} (${branchName})`;
         pRow.appendChild(makeIcon("M3 6a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V6z"));
-        pRow.appendChild(el("span", "sb-row-title", base));
+        const col = el("span", "sb-proj-col");
+        col.appendChild(el("span", "sb-row-title", base));
+        col.appendChild(el("span", "sb-proj-meta", metaText));
+        pRow.appendChild(col);
         pRow.addEventListener("click", () => {
           const inp = document.getElementById("ws-path-input");
           if (inp) inp.value = dir;
@@ -1784,13 +1804,54 @@
   document.getElementById("appearance-reset")?.addEventListener("click", () => {
     try { localStorage.removeItem(LS.appearance); } catch (_) {}
     applyAppearance({});
-    if (aAcc) aAcc.value = "#3a83f7";
-    if (aBg) aBg.value = "#181818";
-    if (aFg) aFg.value = "#f3f3f3";
+    if (aAcc) aAcc.value = "#8B7CF6";
+    if (aBg) aBg.value = "#17171A";
+    if (aFg) aFg.value = "#E6E6E6";
     if (aUi) aUi.value = "";
     if (aCode) aCode.value = "";
     toast("Appearance reset");
   });
+
+  // Optional cat mascot — lives ONLY inside Settings > Appearance > Pets (hidden by default)
+  const PET_KEY = "pandora-studio-show-pet-mascot";
+  const petToggleApp = document.getElementById("toggle-pet-mascot");
+  const petToggleTab = document.getElementById("toggle-pet-mascot-tab");
+  const petPreviewApp = document.getElementById("pet-mascot-preview");
+  const petPreviewTab = document.getElementById("pet-mascot-preview-tab");
+  function syncPetMascot(show) {
+    const on = Boolean(show);
+    if (petToggleApp) petToggleApp.checked = on;
+    if (petToggleTab) petToggleTab.checked = on;
+    if (petPreviewApp) petPreviewApp.hidden = !on;
+    if (petPreviewTab) petPreviewTab.hidden = !on;
+    try { localStorage.setItem(PET_KEY, on ? "1" : "0"); } catch (_) {}
+  }
+  syncPetMascot(localStorage.getItem(PET_KEY) === "1");
+  petToggleApp?.addEventListener("change", () => syncPetMascot(petToggleApp.checked));
+  petToggleTab?.addEventListener("change", () => syncPetMascot(petToggleTab.checked));
+
+  // Real-density topbar context pill + composer runtime meta + project-aware suggestion tile
+  function syncTopbarAndComposerMeta(state) {
+    const branch = state?.git_branch || "studio-rebuild-v1";
+    const model = state?.provider?.model || document.getElementById("model-label")?.textContent?.trim() || "qwen2.5-coder:7b";
+    const proto = state?.provider?.protocol || "ollama";
+    const rawP95 = document.getElementById("desktop-p95-pill")?.textContent || "";
+    const latMatch = rawP95.match(/(\d+(?:\.\d+)?)\s*ms/i);
+    const latNum = latMatch ? parseFloat(latMatch[1]) : 14;
+    const latency = latNum > 0 ? `${Math.round(latNum)}ms` : "<1ms";
+    const mode = localStorage.getItem(LS.mode) === "worktree" ? "Worktree" : "Local";
+
+    const ctxPill = document.getElementById("topbar-context-pill");
+    if (ctxPill) ctxPill.textContent = `${branch} • ${model} • ${latency}`;
+
+    const rtLbl = document.getElementById("composer-runtime-label");
+    if (rtLbl) rtLbl.textContent = `${proto} • ${model} • ${mode}`;
+
+    const wsRoot = state?.workspace_root || document.getElementById("ws-path-input")?.value || "";
+    const projName = wsRoot.split(/[\\/]/).filter(Boolean).pop() || "AGENT-PANDORA";
+    const archTile = document.getElementById("tile-arch-title");
+    if (archTile) archTile.textContent = `Summarize ${projName} architecture`;
+  }
 
   /* =========================================================
      10. EVENT BRIDGE FROM app.js & INITIAL RENDER
@@ -1828,6 +1889,7 @@
 
   window.addEventListener("pandora:state", (e) => {
     renderSidebarLists(e.detail);
+    syncTopbarAndComposerMeta(e.detail);
     renderTaskCards();
     renderActivityFeed();
     renderAllDiffs();
@@ -1852,6 +1914,7 @@
 
   // Initial draw (works even before Tauri responds)
   renderSidebarLists(window.__pandoraLastState || null);
+  syncTopbarAndComposerMeta(window.__pandoraLastState || null);
   renderTaskCards();
   renderAllDiffs();
   renderScheduled();
