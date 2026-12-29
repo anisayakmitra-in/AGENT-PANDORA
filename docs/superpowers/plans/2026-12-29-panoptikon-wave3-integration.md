@@ -4,28 +4,28 @@
 
 **Goal:** Deliver Wave 3 of PANOPTIKON across AGENT-PANDORA: fail-safe `.panoptikonignore` suppression rules, `--base <ref>` PR diff-range scanning, `pandora doctor` integrity diagnostics, `KRONOS KEEPER` installer version alignment (`install.sh` / `install.ps1`), interactive Pandora Studio Settings > Controls 31-module policy & `HADES LEDGER` UI, and a SHA-pinned GitHub Actions SARIF CI workflow.
 
-**Architecture:** All suppression parsing and git range collection live cleanly inside `crates/pandora-runtime/src/panoptikon/` with zero new crates and `#![forbid(unsafe_code)]`. CLI (`pandora panoptikon` and `pandora doctor`), Desktop Tauri/loopback HTTP bridge, Studio UI, and GitHub Actions consume those exact runtime primitives without duplicating policy or ledger logic.
+**Architecture:** All suppression parsing and git range collection live cleanly inside `crates/pandora-runtime/src/panoptikon/` with zero new crates and `#![forbid(unsafe_code)]`. CLI (`pandora panoptikon` and `pandora doctor`), Studio Studio/loopback HTTP bridge, Studio UI, and GitHub Actions consume those exact runtime primitives without duplicating policy or ledger logic.
 
-**Tech Stack:** Rust (`pandora-runtime`, `pandora-cli`, `pandora-desktop`), SQLite WAL (`.pandora/panoptikon.db`), vanilla JS/HTML/CSS (`apps/pandora-desktop/ui/`), GitHub Actions (SHA-pinned SARIF upload).
+**Tech Stack:** Rust (`pandora-runtime`, `pandora-cli`, `Pandora Studio`), SQLite WAL (`.pandora/panoptikon.db`), vanilla JS/HTML/CSS (`Studio ui/`), GitHub Actions (SHA-pinned SARIF upload).
 
 **Spec:** [2026-12-29-panoptikon-full-upgrade-design.md](file:///home/antigravity/anisayakmitra-in/AGENT-PANDORA/docs/superpowers/specs/2026-12-29-panoptikon-full-upgrade-design.md)
 
 ## Global Constraints
 
-- `#![forbid(unsafe_code)]` MUST remain active across `pandora-runtime`, `pandora-cli`, and `pandora-desktop`.
+- `#![forbid(unsafe_code)]` MUST remain active across `pandora-runtime`, `pandora-cli`, and `Pandora Studio`.
 - Zero new external Cargo dependencies.
 - All 31 canonical PANOPTIKON module names remain intact in Rust API and CLI; `MOLOCH` (#31) can NEVER be disabled or suppressed.
 - Studio UI stays strictly neutral (`#17171A` canvas, `#1E1E21` surface, `#2A2A2E` 1px borders, no purple/gold wash, no emojis).
 - Every `.github/workflows/*.yml` action reference MUST pin a full 40-char commit SHA (`scripts/validate_repo.py`).
 - All markdown docs MUST pass `python3 scripts/validate_docs.py` (no unfinished doc markers, no broken relative links).
-- Never commit untracked `apps/pandora-desktop/src-tauri/gen/schemas/linux-schema.json`.
+- Never commit untracked `generated Studio schema JSON`.
 - Never accept a task without `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` passing.
 
 ## Review Focus
 
 1. **Git option injection via `--base`:** Passing `--base --exec=...` or `--base -u` must be rejected/ignored before invoking `git diff`; pinned by `panoptikon::tests::wave3_ignore_rules_and_base_ref_validation_are_fail_safe`.
 2. **Safety-floor bypass via `.panoptikonignore`:** Writing `code:LETHE_SECRET_LITERAL`, `code:BASILISK_UNSAFE_BLOCK`, `code:HADES_LEDGER_TAMPERED`, `code:MNEMOSYNE_PINNED_FILE_TAMPERED`, or `module:moloch` into `.panoptikonignore` must NEVER suppress those critical security locks; pinned by `panoptikon::tests::wave3_ignore_rules_and_base_ref_validation_are_fail_safe`.
-3. **`MOLOCH` disable attempt over Desktop loopback HTTP:** `POST /api/panoptikon/policy` with `{"module":"moloch","enabled":false}` must return HTTP 400 and leave `MOLOCH` enabled; pinned by `tests::panoptikon_policy_and_ledger_loopback_routes_enforce_moloch_lock`.
+3. **`MOLOCH` disable attempt over Studio loopback HTTP:** `POST /api/panoptikon/policy` with `{"module":"moloch","enabled":false}` must return HTTP 400 and leave `MOLOCH` enabled; pinned by `tests::panoptikon_policy_and_ledger_loopback_routes_enforce_moloch_lock`.
 4. **Suppression transparency:** Suppressed non-critical findings must increment `PanoptikonReport.suppressed_count` and never silently vanish without an audit count; pinned by `panoptikon::tests::wave3_ignore_rules_and_base_ref_validation_are_fail_safe`.
 5. **Doctor command backward compatibility:** Adding the `panoptikon` check to `pandora doctor` must NOT mark an otherwise healthy workspace unhealthy when only warnings exist, while accurately reporting the score and counts; pinned by `commands::doctor::tests::doctor_includes_panoptikon_integrity_check`.
 
@@ -134,26 +134,26 @@ git commit -m "feat(cli): add panoptikon --base scanning, doctor integrity check
 
 ---
 
-### Task 3: Desktop Policy & Ledger IPC/HTTP API + Studio Settings > Controls Governance UI
+### Task 3: Studio Policy & Ledger IPC/HTTP API + Studio Settings > Controls Governance UI
 
 **Files:**
-- Modify: `apps/pandora-desktop/src-tauri/src/lib.rs`
-- Modify: `apps/pandora-desktop/ui/index.html`
-- Modify: `apps/pandora-desktop/ui/studio.js`
-- Modify: `apps/pandora-desktop/ui/pandora-studio.css`
+- Modify: `Studio backend src/lib.rs`
+- Modify: `Studio ui/index.html`
+- Modify: `Studio ui/studio.js`
+- Modify: `Studio ui/pandora-studio.css`
 
 **Interfaces:**
 - Consumes: `PanoptikonStore`, `ModuleId::ALL`, `ReceiptRecord`, `DistilledLesson` from `pandora_runtime::panoptikon`.
 - Produces:
-  - Tauri IPC commands & loopback HTTP routes:
+  - Studio IPC commands & loopback HTTP routes:
     - `get_panoptikon_policy` / `GET /api/panoptikon/policy` -> `{ modules: [{ number, id, name, layer, summary, enabled, locked }], moloch_locked: true }`
     - `set_panoptikon_policy` / `POST /api/panoptikon/policy` (body `{"module": string, "enabled": bool}`) -> updated policy payload (HTTP 400 when attempting to disable `MOLOCH` or unknown module)
     - `get_panoptikon_ledger` / `GET /api/panoptikon/ledger` -> `{ chain_intact, checked, errors, entries, lessons }`
   - Studio Settings > Controls UI: `#panoptikon-modules-list` (31-module toggle list with `MOLOCH` locked badge) and `#panoptikon-ledger-card` (chain status + recent audit receipts + lessons).
 
-- [ ] **Step 1: Write the failing desktop Rust test**
+- [ ] **Step 1: Write the failing studio Rust test**
 
-Add `panoptikon_policy_and_ledger_loopback_routes_enforce_moloch_lock` in `apps/pandora-desktop/src-tauri/src/lib.rs` asserting:
+Add `panoptikon_policy_and_ledger_loopback_routes_enforce_moloch_lock` in `Studio backend src/lib.rs` asserting:
 - `GET /api/panoptikon/policy` returns HTTP 200 with 31 modules and `moloch_locked == true`.
 - `POST /api/panoptikon/policy` with `{"module":"moloch","enabled":false}` returns HTTP 400.
 - `POST /api/panoptikon/policy` with `{"module":"atlas-weight","enabled":false}` returns HTTP 200 and subsequent `GET /api/panoptikon/policy` shows `atlas-weight` `enabled == false`.
@@ -161,28 +161,28 @@ Add `panoptikon_policy_and_ledger_loopback_routes_enforce_moloch_lock` in `apps/
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `cargo test --manifest-path apps/pandora-desktop/src-tauri/Cargo.toml --lib -- panoptikon_policy_and_ledger_loopback_routes_enforce_moloch_lock`
+Run: `cargo test --manifest-path Studio backend Cargo.toml --lib -- panoptikon_policy_and_ledger_loopback_routes_enforce_moloch_lock`
 Expected: FAIL (routes return 404 or types not defined).
 
-- [ ] **Step 3: Implement Desktop backend routes/IPC and Studio Settings > Controls UI**
+- [ ] **Step 3: Implement Studio backend routes/IPC and Studio Settings > Controls UI**
 
-- Add structs `PanoptikonModulePolicyItem`, `PanoptikonPolicyResponse`, `PanoptikonSetPolicyRequest`, `PanoptikonLedgerResponse` and helpers `panoptikon_policy_in`, `panoptikon_set_policy_in`, `panoptikon_ledger_in` in `apps/pandora-desktop/src-tauri/src/lib.rs`.
-- Register `get_panoptikon_policy`, `set_panoptikon_policy`, `get_panoptikon_ledger` in `tauri::generate_handler![]` and add the 3 routes in `handle_loopback_http`.
-- Update `apps/pandora-desktop/ui/index.html` inside `data-panel="controls"` to add two clean neutral cards: Integrity Modules (31) (`#panoptikon-modules-list`, `#panoptikon-module-filter`) and Audit Ledger (`#panoptikon-ledger-status`, `#panoptikon-ledger-list`, `#btn-refresh-ledger`).
-- Update `apps/pandora-desktop/ui/studio.js` with `loadPanoptikonControls()`, `togglePanoptikonModule()`, and `loadPanoptikonLedger()`, invoked when Settings > Controls opens and supporting both Tauri IPC and HTTP loopback fallback.
-- Update `apps/pandora-desktop/ui/pandora-studio.css` with compact neutral styles (`#1E1E21`, `1px solid #2A2A2E`, no glows, no purple/gold wash).
+- Add structs `PanoptikonModulePolicyItem`, `PanoptikonPolicyResponse`, `PanoptikonSetPolicyRequest`, `PanoptikonLedgerResponse` and helpers `panoptikon_policy_in`, `panoptikon_set_policy_in`, `panoptikon_ledger_in` in `Studio backend src/lib.rs`.
+- Register `get_panoptikon_policy`, `set_panoptikon_policy`, `get_panoptikon_ledger` in `Studio IPC handler macro` and add the 3 routes in `handle_loopback_http`.
+- Update `Studio ui/index.html` inside `data-panel="controls"` to add two clean neutral cards: Integrity Modules (31) (`#panoptikon-modules-list`, `#panoptikon-module-filter`) and Audit Ledger (`#panoptikon-ledger-status`, `#panoptikon-ledger-list`, `#btn-refresh-ledger`).
+- Update `Studio ui/studio.js` with `loadPanoptikonControls()`, `togglePanoptikonModule()`, and `loadPanoptikonLedger()`, invoked when Settings > Controls opens and supporting both Studio IPC and HTTP loopback fallback.
+- Update `Studio ui/pandora-studio.css` with compact neutral styles (`#1E1E21`, `1px solid #2A2A2E`, no glows, no purple/gold wash).
 
-- [ ] **Step 4: Run desktop clippy, tests, and JS syntax check**
+- [ ] **Step 4: Run studio clippy, tests, and JS syntax check**
 
-Run: `node --check apps/pandora-desktop/ui/app.js && node --check apps/pandora-desktop/ui/studio.js && cargo clippy --manifest-path apps/pandora-desktop/src-tauri/Cargo.toml --all-targets -- -D warnings && cargo test --manifest-path apps/pandora-desktop/src-tauri/Cargo.toml --lib`
-Expected: PASS (0 warnings, 11/11 desktop tests pass, JS syntax clean). Remove untracked `apps/pandora-desktop/src-tauri/gen/schemas/linux-schema.json`.
+Run: `node --check Studio ui/app.js && node --check Studio ui/studio.js && cargo clippy --manifest-path Studio backend Cargo.toml --all-targets -- -D warnings && cargo test --manifest-path Studio backend Cargo.toml --lib`
+Expected: PASS (0 warnings, 11/11 studio tests pass, JS syntax clean). Remove untracked `generated Studio schema JSON`.
 
 - [ ] **Step 5: Commit Task 3**
 
 ```bash
-rm -f apps/pandora-desktop/src-tauri/gen/schemas/linux-schema.json
-git add apps/pandora-desktop/src-tauri/src/lib.rs apps/pandora-desktop/ui/index.html apps/pandora-desktop/ui/studio.js apps/pandora-desktop/ui/pandora-studio.css
-git commit -m "feat(desktop): add PANOPTIKON policy/ledger API and Studio Settings > Controls UI"
+rm -f generated Studio schema JSON
+git add Studio backend src/lib.rs Studio ui/index.html Studio ui/studio.js Studio ui/pandora-studio.css
+git commit -m "feat(studio): add PANOPTIKON policy/ledger API and Studio Settings > Controls UI"
 ```
 
 ---
@@ -213,8 +213,8 @@ Pin exact 40-char commit SHAs already approved in `.github/workflows/security.ym
 
 Run:
 - `python3 scripts/validate_repo.py && python3 scripts/validate_docs.py`
-- `cargo fmt --all -- --check && cargo fmt --manifest-path apps/pandora-desktop/src-tauri/Cargo.toml -- --check`
-- `cargo clippy -p pandora-runtime -p pandora-cli --all-targets -- -D warnings && cargo clippy --manifest-path apps/pandora-desktop/src-tauri/Cargo.toml --all-targets -- -D warnings`
+- `cargo fmt --all -- --check && cargo fmt --manifest-path Studio backend Cargo.toml -- --check`
+- `cargo clippy -p pandora-runtime -p pandora-cli --all-targets -- -D warnings && cargo clippy --manifest-path Studio backend Cargo.toml --all-targets -- -D warnings`
 - `cargo run -q -p pandora-cli -- panoptikon scan --base main --format sarif --no-record | jq '{version, rules: (.runs[0].tool.driver.rules | length), results: (.runs[0].results | length)}'`
 - `cargo run -q -p pandora-cli -- panoptikon scan --no-record` (verify `KRONOS KEEPER` reports ZERO version drift now!)
 Expected: All pass with exit code 0, `KRONOS_VERSION_DRIFT` gone.
