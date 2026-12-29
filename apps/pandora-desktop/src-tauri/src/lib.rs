@@ -2695,6 +2695,22 @@ mod tests {
         let ign_res: serde_json::Value = serde_json::from_str(&ign_body).unwrap();
         assert_eq!(ign_res["rules_count"], 1);
 
+        let (exp_code, exp_body) =
+            handle_loopback_http(&state, "GET", "/api/panoptikon/exports", "");
+        assert_eq!(exp_code, 200);
+        let exp_res: serde_json::Value = serde_json::from_str(&exp_body).unwrap();
+        assert!(exp_res["svg"].as_str().unwrap().contains("<svg"));
+        assert!(exp_res["markdown"].as_str().unwrap().contains("PANOPTIKON"));
+        assert_eq!(exp_res["sarif"]["version"], "2.1.0");
+
+        let (tx_err_code, _) = handle_loopback_http(
+            &state,
+            "POST",
+            "/api/tx/inspect",
+            r#"{"tx_id":"missing-tx"}"#,
+        );
+        assert_eq!(tx_err_code, 400);
+
         let _ = fs::remove_dir_all(&tmp);
     }
 }
