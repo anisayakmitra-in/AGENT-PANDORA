@@ -816,6 +816,21 @@ fn run_bounded_shell_command(command: &str, workdir: &Path) -> Result<(bool, Str
         c.args(["-c", command]);
         c
     };
+    cmd.env_clear();
+    for var in [
+        "PATH",
+        "HOME",
+        "USER",
+        "LANG",
+        "LC_ALL",
+        "TMPDIR",
+        "SYSTEMROOT",
+        "COMSPEC",
+    ] {
+        if let Ok(val) = std::env::var(var) {
+            cmd.env(var, val);
+        }
+    }
     let output = cmd
         .current_dir(workdir)
         .output()

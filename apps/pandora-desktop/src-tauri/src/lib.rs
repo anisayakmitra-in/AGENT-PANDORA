@@ -132,6 +132,21 @@ fn generate_bridge_token() -> String {
     {
         return explicit.trim().to_string();
     }
+    #[cfg(unix)]
+    {
+        use std::io::Read;
+        if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+            let mut bytes = [0u8; 32];
+            if f.read_exact(&mut bytes).is_ok() {
+                let mut hex = String::with_capacity(64);
+                for b in bytes {
+                    use std::fmt::Write as _;
+                    let _ = write!(&mut hex, "{b:02x}");
+                }
+                return hex;
+            }
+        }
+    }
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -663,18 +678,34 @@ async fn run_workspace_command(
         .map_err(|_| "workspace lock poisoned")?
         .clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let out = if cfg!(windows) {
-            std::process::Command::new("powershell")
-                .args(["-NoProfile", "-Command", &trimmed])
-                .current_dir(&root)
-                .output()
+        let mut cmd = if cfg!(windows) {
+            let mut c = std::process::Command::new("powershell");
+            c.args(["-NoProfile", "-Command", &trimmed]);
+            c
         } else {
-            std::process::Command::new("sh")
-                .args(["-c", &trimmed])
-                .current_dir(&root)
-                .output()
+            let mut c = std::process::Command::new("sh");
+            c.args(["-c", &trimmed]);
+            c
+        };
+        cmd.env_clear();
+        for var in [
+            "PATH",
+            "HOME",
+            "USER",
+            "LANG",
+            "LC_ALL",
+            "TMPDIR",
+            "SYSTEMROOT",
+            "COMSPEC",
+        ] {
+            if let Ok(val) = std::env::var(var) {
+                cmd.env(var, val);
+            }
         }
-        .map_err(|e| format!("failed to run command: {e}"))?;
+        let out = cmd
+            .current_dir(&root)
+            .output()
+            .map_err(|e| format!("failed to run command: {e}"))?;
         let stdout = String::from_utf8_lossy(&out.stdout);
         let stderr = String::from_utf8_lossy(&out.stderr);
         let code = out.status.code().unwrap_or(-1);

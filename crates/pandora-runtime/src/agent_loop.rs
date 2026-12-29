@@ -1409,9 +1409,15 @@ impl AgentLoop {
                                 || verify_result.contains("failed (")
                                 || verify_result.contains("tool denied");
                             if failed {
+                                let safe_verify =
+                                    crate::content_guard::render_untrusted_tool_payload(
+                                        Some("workspace.verify"),
+                                        &verify_result,
+                                    )
+                                    .unwrap_or_else(|_| verify_result.clone());
                                 messages.push(ChatMessage::assistant(response.text())?);
                                 messages.push(ChatMessage::user(format!(
-                                    "[AUTONOMOUS VERIFICATION GATE]: File modifications were detected, but workspace verification failed before task completion:\n\n{verify_result}\n\nDiagnose the root cause, apply targeted fixes, and verify again before concluding."
+                                    "[AUTONOMOUS VERIFICATION GATE]: File modifications were detected, but workspace verification failed before task completion:\n\n{safe_verify}\n\nDiagnose the root cause, apply targeted fixes, and verify again before concluding."
                                 ))?);
                                 continue;
                             }
@@ -2115,8 +2121,16 @@ impl AgentLoop {
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
 
-            let full_path = controller.workspace().root().join(path);
-            let original_content = match std::fs::read_to_string(&full_path) {
+            let ws_path = match controller.workspace().path(path) {
+                Ok(p) => p,
+                Err(err) => {
+                    convergence.record_failure(sig);
+                    return Ok(ToolExecution::Output(format!(
+                        "error: path '{path}' rejected by workspace boundary: {err:?}"
+                    )));
+                }
+            };
+            let original_content = match std::fs::read_to_string(ws_path.absolute()) {
                 Ok(c) => c,
                 Err(err) => {
                     convergence.record_failure(sig);
@@ -2286,7 +2300,6 @@ impl AgentLoop {
         )?];
         let candidate_roots = [
             controller.workspace().root().to_path_buf(),
-            std::path::PathBuf::from("."),
             std::path::PathBuf::from(session.workspace_id().as_str()),
         ];
         fragments.extend(crate::tool_dispatch::load_feature_map_fragments(
@@ -2295,6 +2308,9 @@ impl AgentLoop {
         ));
         for g in crate::tool_dispatch::load_project_guidance(&candidate_roots) {
             if g.id == "project.agents_skills" {
+                let escaped_skills = g
+                    .content
+                    .replace("</enabled-skills>", "&lt;/enabled-skills&gt;");
                 fragments.push(context_fragment(
                     CONTEXT_SKILL_BOUNDARY_ID,
                     ContextSource::Constitutional,
@@ -2311,7 +2327,7 @@ impl AgentLoop {
                     ContextTrust::Admitted,
                     ContextClassification::Sensitive,
                     0,
-                    format!("<enabled-skills>{}</enabled-skills>", g.content),
+                    format!("<enabled-skills>{escaped_skills}</enabled-skills>"),
                     g.source_tag,
                     g.label,
                 )?);
@@ -2319,9 +2335,9 @@ impl AgentLoop {
                 fragments.push(context_fragment(
                     g.id,
                     ContextSource::Retrieved,
-                    ContextTrust::Verified,
+                    ContextTrust::Unverified,
                     ContextClassification::Internal,
-                    3,
+                    0,
                     &g.content,
                     g.source_tag,
                     g.label,

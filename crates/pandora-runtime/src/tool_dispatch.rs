@@ -29,8 +29,13 @@ pub fn requires_write_approval(tool_name: &str, arguments: &Value) -> Option<&'s
         "skill.author" => Some("author workspace skill under .agents/skills/"),
         "memory.write" => Some("update workspace MEMORY.md or USER.md"),
         "google.gmail.send" => Some("send email via Gmail"),
+        "google.gmail.reply" => Some("reply to email via Gmail"),
+        "google.gmail.draft" => Some("create Gmail draft"),
+        "google.gmail.modify_labels" => Some("modify Gmail message labels"),
         "google.calendar.create" => Some("create Google Calendar event"),
+        "google.drive.create" => Some("create Google Drive file"),
         "google.docs.create" => Some("create Google Doc"),
+        "google.docs.append" => Some("append content to Google Doc"),
         "google.sheets.append" => Some("append rows to Google Sheet"),
         "google.tasks.create" => Some("create Google Task"),
         "cronjob_manage" => {

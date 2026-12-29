@@ -64,6 +64,12 @@ impl PermitStore {
         if permits.contains_key(permit.permit_id()) {
             return Err(PermitError::AlreadyRegistered);
         }
+        if permits.len() >= 1024 {
+            let cutoff = permit.issued_at();
+            permits.retain(|_, stored| {
+                stored.state == PermitState::Active && stored.permit.expires_at() > cutoff
+            });
+        }
         permits.insert(
             permit.permit_id().clone(),
             StoredPermit {

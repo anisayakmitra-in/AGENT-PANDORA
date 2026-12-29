@@ -146,13 +146,12 @@ pub fn verify_file_handle_in_root(file: &File, root: &Path) -> Result<PathBuf, i
         .map_err(|e| Error::new(e.kind(), format!("failed to canonicalize root: {e}")))?;
 
     let fd = file.as_raw_fd();
-    let target_path = match resolve_unix_fd_path(fd) {
-        Ok(path) => path,
-        Err(_) => {
-            // Fallback for environments where descriptor path inspection is unavailable
-            return Ok(canonical_root);
-        }
-    };
+    let target_path = resolve_unix_fd_path(fd).map_err(|err| {
+        Error::new(
+            ErrorKind::PermissionDenied,
+            format!("failed to resolve file descriptor path for containment check: {err}"),
+        )
+    })?;
 
     if !target_path.starts_with(&canonical_root) {
         return Err(Error::new(

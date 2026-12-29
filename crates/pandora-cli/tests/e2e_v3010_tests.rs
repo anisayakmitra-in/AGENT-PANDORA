@@ -32,16 +32,10 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
-static PORT_COUNTER: AtomicU16 = AtomicU16::new(18080);
-
-fn next_test_port() -> u16 {
-    PORT_COUNTER.fetch_add(1, Ordering::Relaxed)
-}
 
 // ============================================================================
 // Synthetic Safe Rust Micro-Server Reference Implementation for R2 Testing
@@ -56,11 +50,11 @@ struct TestWebServer {
 
 impl TestWebServer {
     fn start() -> Self {
-        let port = next_test_port();
         let shutdown = Arc::new(AtomicBool::new(false));
         let shutdown_clone = Arc::clone(&shutdown);
 
-        let listener = TcpListener::bind(format!("127.0.0.1:{port}")).expect("bind test port");
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral test port");
+        let port = listener.local_addr().expect("read local addr").port();
         listener
             .set_nonblocking(true)
             .expect("set non-blocking listener");

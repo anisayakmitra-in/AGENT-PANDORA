@@ -120,7 +120,7 @@ struct VaultContents {
     mcp_auth: BTreeMap<String, StoredMcpAuth>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct StoredMcpAuth {
     pub server_id: String,
     pub auth_type: String,
@@ -139,6 +139,27 @@ pub struct StoredMcpAuth {
     pub scopes: Vec<String>,
     pub created_at: u64,
     pub updated_at: u64,
+}
+
+impl std::fmt::Debug for StoredMcpAuth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StoredMcpAuth")
+            .field("server_id", &self.server_id)
+            .field("auth_type", &self.auth_type)
+            .field("access_token", &"[REDACTED]")
+            .field(
+                "refresh_token",
+                &self.refresh_token.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field("header_name", &self.header_name)
+            .field("expires_at", &self.expires_at)
+            .field("token_endpoint", &self.token_endpoint)
+            .field("client_id", &self.client_id)
+            .field("scopes", &self.scopes)
+            .field("created_at", &self.created_at)
+            .field("updated_at", &self.updated_at)
+            .finish()
+    }
 }
 
 impl Drop for StoredMcpAuth {
