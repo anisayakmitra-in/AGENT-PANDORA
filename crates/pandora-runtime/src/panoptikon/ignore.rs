@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-const NON_SUPPRESSIBLE_CODES: [&str; 11] = [
+const NON_SUPPRESSIBLE_CODES: [&str; 12] = [
     "LETHE_SECRET_EXPOSURE",
     "BASILISK_UNSAFE_BLOCK",
     "BASILISK_DYNAMIC_EVAL",
@@ -27,6 +27,7 @@ const NON_SUPPRESSIBLE_CODES: [&str; 11] = [
     "HADES_HASH_TAMPERED",
     "MNEMOSYNE_PINNED_FILE_TAMPERED",
     "MNEMOSYNE_FORBID_UNSAFE_REMOVED",
+    "PROTEUS_HIDDEN_UNICODE",
     "MOLOCH_UPSTREAM_CRITICAL_BLOCK",
     "MOLOCH_MISSING_OPERATOR_CONFIRMATION",
     "MOLOCH_MISSING_PREFLIGHT_BACKUP",
@@ -37,6 +38,15 @@ pub struct PanoptikonIgnore {
     pub codes: BTreeSet<String>,
     pub path_prefixes: Vec<String>,
     pub modules: BTreeSet<ModuleId>,
+}
+
+fn normalize_ignore_path(raw: &str) -> String {
+    raw.trim()
+        .replace('\\', "/")
+        .trim_start_matches("./")
+        .trim_start_matches('/')
+        .trim_end_matches('/')
+        .to_owned()
 }
 
 impl PanoptikonIgnore {
@@ -54,7 +64,7 @@ impl PanoptikonIgnore {
                     out.codes.insert(normalized);
                 }
             } else if let Some(prefix) = trimmed.strip_prefix("path:") {
-                let clean = prefix.trim().trim_start_matches("./").to_owned();
+                let clean = normalize_ignore_path(prefix);
                 if !clean.is_empty() {
                     out.path_prefixes.push(clean);
                 }
@@ -97,12 +107,12 @@ impl PanoptikonIgnore {
             return true;
         }
         if let Some(ref loc) = finding.location {
-            let clean_loc = loc.trim_start_matches("./");
-            if self
-                .path_prefixes
-                .iter()
-                .any(|p| clean_loc == p || clean_loc.starts_with(p))
-            {
+            let clean_loc = normalize_ignore_path(loc);
+            if self.path_prefixes.iter().any(|p| {
+                clean_loc == *p
+                    || (clean_loc.starts_with(p.as_str())
+                        && clean_loc.as_bytes().get(p.len()) == Some(&b'/'))
+            }) {
                 return true;
             }
         }
@@ -110,7 +120,7 @@ impl PanoptikonIgnore {
     }
 }
 
-fn is_non_suppressible_code(code: &str) -> bool {
+pub fn is_non_suppressible_code(code: &str) -> bool {
     let upper = code.to_ascii_uppercase();
     NON_SUPPRESSIBLE_CODES.iter().any(|&c| c == upper)
 }

@@ -792,3 +792,98 @@ fn review_fix_safety_floor_blocks_real_secret_and_hades_tamper_suppression() {
         );
     }
 }
+
+#[test]
+fn wave4_sarif_locations_svg_badge_path_boundary_evaluate_one_and_layer_filter() {
+    let kernel = PanoptikonKernel::new();
+
+    // 1. SARIF: even repo-wide findings (location == None) MUST emit locations & partialFingerprints
+    let repo_wide_ctx = InspectionContext {
+        modified_files: (0..6).map(|i| format!("src/f{i}.rs")).collect(),
+        checkpoint_ready: false,
+        ..InspectionContext::default()
+    };
+    let wide_report = kernel.evaluate_all(&repo_wide_ctx);
+    let sarif = wide_report.to_sarif_json();
+    let results = sarif["runs"][0]["results"]
+        .as_array()
+        .expect("sarif results");
+    assert!(!results.is_empty());
+    for item in results {
+        let locs = item["locations"]
+            .as_array()
+            .expect("every SARIF result must include locations for GitHub Code Scanning");
+        assert!(!locs.is_empty());
+        assert!(
+            locs[0]["physicalLocation"]["artifactLocation"]["uri"]
+                .as_str()
+                .is_some_and(|u| !u.is_empty() && !u.starts_with("./"))
+        );
+        assert!(
+            locs[0]["physicalLocation"]["region"]["startLine"]
+                .as_u64()
+                .unwrap_or(0)
+                >= 1
+        );
+        assert!(
+            item["partialFingerprints"]["primaryLocationLineHash"]
+                .as_str()
+                .is_some_and(|h| !h.is_empty())
+        );
+    }
+
+    // 2. SVG badge export
+    let svg = wide_report.to_svg_badge();
+    assert!(svg.starts_with("<svg"));
+    assert!(svg.contains("PANOPTIKON"));
+    assert!(svg.contains("1000/1000"));
+
+    // 3. Path-prefix directory boundary & Windows slash normalization
+    let rules = PanoptikonIgnore::parse("path:src\ncode:KRONOS_VERSION_DRIFT\n");
+    let in_src = Finding::new("ATLAS_TODO_DEBT_SPIKE", FindingSeverity::Warn, "msg")
+        .with_location("src/a.rs");
+    let in_src_win = Finding::new("ATLAS_TODO_DEBT_SPIKE", FindingSeverity::Warn, "msg")
+        .with_location(r"src\a.rs");
+    let in_src_sibling = Finding::new("ATLAS_TODO_DEBT_SPIKE", FindingSeverity::Warn, "msg")
+        .with_location("src_secret/keys.rs");
+    assert!(rules.is_suppressed(ModuleId::AtlasWeight, &in_src));
+    assert!(rules.is_suppressed(ModuleId::AtlasWeight, &in_src_win));
+    assert!(!rules.is_suppressed(ModuleId::AtlasWeight, &in_src_sibling));
+
+    // 4. evaluate_one respects ignore_rules consistently with evaluate_all
+    let mut versions = BTreeMap::new();
+    versions.insert("Cargo.toml".to_owned(), "4.4.3".to_owned());
+    versions.insert("install.sh".to_owned(), "4.2.9".to_owned());
+    let kronos_ctx = InspectionContext {
+        workspace_versions: versions,
+        ignore_rules: rules,
+        ..InspectionContext::default()
+    };
+    let single = kernel.evaluate_one(ModuleId::KronosKeeper, &kronos_ctx);
+    assert!(single.findings.is_empty());
+
+    // 5. PanoptikonLayer::parse and evaluate_layer
+    assert_eq!(
+        PanoptikonLayer::parse("secrets"),
+        Some(PanoptikonLayer::SecretsContinuity)
+    );
+    assert_eq!(
+        PanoptikonLayer::parse("edge"),
+        Some(PanoptikonLayer::EdgeTaintResilience)
+    );
+    let layer_report = kernel.evaluate_layer(PanoptikonLayer::SecretsContinuity, &kronos_ctx);
+    assert_eq!(layer_report.total_modules, 3);
+
+    // 6. HADES LEDGER receipt records suppressed count
+    let tmp = std::env::temp_dir().join(format!(
+        "pandora-panoptikon-wave4-ledger-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).expect("create tmp dir");
+    let store = PanoptikonStore::open(&tmp).expect("open store");
+    let rep = kernel.evaluate_all(&kronos_ctx);
+    let receipt = store.record_scan_report(&rep, 7).expect("record scan");
+    assert!(receipt.payload.contains("suppressed=1"));
+    let _ = std::fs::remove_dir_all(&tmp);
+}

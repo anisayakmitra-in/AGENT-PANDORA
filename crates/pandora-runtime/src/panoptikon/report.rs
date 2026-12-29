@@ -3,6 +3,7 @@
 use super::{FindingSeverity, ModuleId, PanoptikonLayer, PanoptikonReport, VerdictStatus};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 /// Per-layer health aggregation across the 8 PANOPTIKON architectural layers.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -26,6 +27,34 @@ const ALL_LAYERS: [PanoptikonLayer; 8] = [
     PanoptikonLayer::EdgeTaintResilience,
     PanoptikonLayer::ApexCrown,
 ];
+
+fn normalize_sarif_uri(raw: Option<&str>) -> String {
+    let cleaned = raw
+        .unwrap_or("")
+        .trim()
+        .replace('\\', "/")
+        .trim_start_matches("./")
+        .trim_start_matches('/')
+        .to_owned();
+    if cleaned.is_empty() {
+        "Cargo.toml".to_owned()
+    } else {
+        cleaned
+    }
+}
+
+fn sarif_fingerprint(rule_id: &str, code: &str, uri: &str, message: &str) -> String {
+    let mut h = Sha256::new();
+    h.update(rule_id.as_bytes());
+    h.update(b"|");
+    h.update(code.as_bytes());
+    h.update(b"|");
+    h.update(uri.as_bytes());
+    h.update(b"|");
+    h.update(message.as_bytes());
+    let hex: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    hex[..32].to_owned()
+}
 
 impl PanoptikonReport {
     /// Computes an ordered 8-layer health summary across all 31 modules.
@@ -63,6 +92,7 @@ impl PanoptikonReport {
     }
 
     /// Exports this report as a valid SARIF 2.1.0 JSON object for GitHub Code Scanning / CI.
+    /// Every result is guaranteed to carry a normalized `locations` entry and `partialFingerprints`.
     pub fn to_sarif_json(&self) -> Value {
         let rules: Vec<Value> = ModuleId::ALL
             .iter()
@@ -88,11 +118,22 @@ impl PanoptikonReport {
                     FindingSeverity::Warn => "warning",
                     FindingSeverity::Info => "note",
                 };
-                let mut item = json!({
+                let uri = normalize_sarif_uri(f.location.as_deref());
+                let fp = sarif_fingerprint(&rule_id, &f.code, &uri, &f.message);
+                let item = json!({
                     "ruleId": rule_id,
                     "level": level,
                     "message": {
                         "text": format!("[{}] {}", f.code, f.message),
+                    },
+                    "locations": [{
+                        "physicalLocation": {
+                            "artifactLocation": { "uri": uri },
+                            "region": { "startLine": 1 }
+                        }
+                    }],
+                    "partialFingerprints": {
+                        "primaryLocationLineHash": fp,
                     },
                     "properties": {
                         "module": v.name,
@@ -101,13 +142,6 @@ impl PanoptikonReport {
                         "recommendation": f.recommendation,
                     }
                 });
-                if let Some(ref loc) = f.location {
-                    item["locations"] = json!([{
-                        "physicalLocation": {
-                            "artifactLocation": { "uri": loc }
-                        }
-                    }]);
-                }
                 results.push(item);
             }
         }
@@ -131,6 +165,70 @@ impl PanoptikonReport {
                 "results": results,
             }]
         })
+    }
+
+    /// Renders a self-contained Shields-style SVG badge summarizing the PANOPTIKON score & verdict.
+    pub fn to_svg_badge(&self) -> String {
+        let (status, color) = match self.overall_status {
+            VerdictStatus::Pass => ("PASS", "#22C55E"),
+            VerdictStatus::Warn => ("WARN", "#F59E0B"),
+            VerdictStatus::Block => ("BLOCK", "#EF4444"),
+        };
+        let label = format!("{}/1000 {status}", self.panoptes_score);
+        format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"212\" height=\"20\" role=\"img\" aria-label=\"PANOPTIKON: {label}\">\
+             <rect width=\"92\" height=\"20\" rx=\"3\" fill=\"#1E1E21\"/>\
+             <rect x=\"92\" width=\"120\" height=\"20\" rx=\"3\" fill=\"{color}\"/>\
+             <rect x=\"89\" width=\"6\" height=\"20\" fill=\"{color}\"/>\
+             <g fill=\"#FFFFFF\" text-anchor=\"middle\" font-family=\"system-ui,-apple-system,sans-serif\" font-size=\"11\" font-weight=\"600\">\
+             <text x=\"46\" y=\"14\">PANOPTIKON</text>\
+             <text x=\"152\" y=\"14\">{label}</text>\
+             </g></svg>"
+        )
+    }
+
+    /// Renders a compact 8-layer ASCII scorecard with progress bars for terminal output.
+    pub fn to_scorecard_text(&self) -> String {
+        let status = match self.overall_status {
+            VerdictStatus::Pass => "PASS",
+            VerdictStatus::Warn => "WARN",
+            VerdictStatus::Block => "BLOCK",
+        };
+        let mut out = format!(
+            "PANOPTIKON 8-Layer Scorecard — {status} | PANOPTES SCORE: {}/1000 ({} passed, {} warned, {} blocked{})\n",
+            self.panoptes_score,
+            self.passed,
+            self.warned,
+            self.blocked,
+            if self.suppressed_count > 0 {
+                format!(", {} suppressed", self.suppressed_count)
+            } else {
+                String::new()
+            }
+        );
+        for ls in &self.layers {
+            if ls.total == 0 {
+                continue;
+            }
+            let filled = ((ls.min_score as usize) * 10) / 1000;
+            let bar = format!(
+                "{}{}",
+                "#".repeat(filled.min(10)),
+                "-".repeat(10usize.saturating_sub(filled.min(10)))
+            );
+            let tag = if ls.blocked > 0 {
+                "BLOCK"
+            } else if ls.warned > 0 {
+                "WARN "
+            } else {
+                "PASS "
+            };
+            out.push_str(&format!(
+                "  [{bar}] {tag} {:<28} {:>4}/1000  ({}/{} ok)\n",
+                ls.label, ls.min_score, ls.passed, ls.total
+            ));
+        }
+        out
     }
 
     /// Exports this report as a clean Markdown summary suitable for PR reviews and CI artifacts.

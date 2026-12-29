@@ -43,6 +43,19 @@ pub enum PanoptikonLayer {
 }
 
 impl PanoptikonLayer {
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::VerificationCalibration => "verification",
+            Self::TruthSpecIntegrity => "truth",
+            Self::DriftLoopHygiene => "drift",
+            Self::ExecutionGuardrails => "execution",
+            Self::SecretsContinuity => "secrets",
+            Self::ImpactEnforcement => "impact",
+            Self::EdgeTaintResilience => "edge",
+            Self::ApexCrown => "apex",
+        }
+    }
+
     pub const fn label(self) -> &'static str {
         match self {
             Self::VerificationCalibration => "Verification & Calibration",
@@ -53,6 +66,25 @@ impl PanoptikonLayer {
             Self::ImpactEnforcement => "Impact & Enforcement",
             Self::EdgeTaintResilience => "Edge, Taint & Resilience",
             Self::ApexCrown => "Apex Crown",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        let norm = raw.trim().to_ascii_lowercase();
+        match norm.as_str() {
+            "1" | "verification" | "calibration" | "verification-calibration" => {
+                Some(Self::VerificationCalibration)
+            }
+            "2" | "truth" | "spec" | "truth-spec" => Some(Self::TruthSpecIntegrity),
+            "3" | "drift" | "hygiene" | "drift-loop" => Some(Self::DriftLoopHygiene),
+            "4" | "execution" | "guardrails" | "execution-guardrails" => {
+                Some(Self::ExecutionGuardrails)
+            }
+            "5" | "secrets" | "continuity" | "secrets-continuity" => Some(Self::SecretsContinuity),
+            "6" | "impact" | "enforcement" | "impact-enforcement" => Some(Self::ImpactEnforcement),
+            "7" | "edge" | "taint" | "resilience" | "edge-taint" => Some(Self::EdgeTaintResilience),
+            "8" | "apex" | "crown" | "moloch" => Some(Self::ApexCrown),
+            _ => None,
         }
     }
 }
@@ -507,6 +539,8 @@ impl ReceiptRecord {
 pub struct DiffFile {
     pub path: String,
     pub is_new_file: bool,
+    #[serde(default)]
+    pub is_deleted_file: bool,
     pub added_lines: Vec<String>,
     pub removed_lines: Vec<String>,
 }
@@ -558,6 +592,7 @@ impl InspectionContext {
                 current = Some(DiffFile {
                     path,
                     is_new_file: false,
+                    is_deleted_file: false,
                     added_lines: Vec::new(),
                     removed_lines: Vec::new(),
                 });
@@ -565,11 +600,16 @@ impl InspectionContext {
                 if let Some(ref mut f) = current {
                     f.is_new_file = true;
                 }
+            } else if raw.starts_with("deleted file mode ") {
+                if let Some(ref mut f) = current {
+                    f.is_deleted_file = true;
+                }
             } else if let Some(rest) = raw.strip_prefix("+++ b/") {
                 if current.is_none() {
                     current = Some(DiffFile {
                         path: rest.trim().to_owned(),
                         is_new_file: false,
+                        is_deleted_file: false,
                         added_lines: Vec::new(),
                         removed_lines: Vec::new(),
                     });
@@ -922,16 +962,110 @@ impl PanoptikonKernel {
         &self.modules
     }
 
-    /// Evaluates a single module by `ModuleId`.
+    fn apply_ignore_rules(
+        id: ModuleId,
+        raw_verdict: ModuleVerdict,
+        ignore_rules: &PanoptikonIgnore,
+    ) -> (ModuleVerdict, usize) {
+        if ignore_rules.is_empty() || raw_verdict.findings.is_empty() {
+            return (raw_verdict, 0);
+        }
+        let before = raw_verdict.findings.len();
+        let kept: Vec<Finding> = raw_verdict
+            .findings
+            .into_iter()
+            .filter(|f| !ignore_rules.is_suppressed(id, f))
+            .collect();
+        let removed = before.saturating_sub(kept.len());
+        if removed > 0 {
+            (ModuleVerdict::from_findings(id, kept), removed)
+        } else {
+            (
+                ModuleVerdict {
+                    findings: kept,
+                    ..raw_verdict
+                },
+                0,
+            )
+        }
+    }
+
+    fn build_report(verdicts: Vec<ModuleVerdict>, suppressed_count: usize) -> PanoptikonReport {
+        let passed = verdicts
+            .iter()
+            .filter(|v| v.status == VerdictStatus::Pass)
+            .count();
+        let warned = verdicts
+            .iter()
+            .filter(|v| v.status == VerdictStatus::Warn)
+            .count();
+        let blocked = verdicts
+            .iter()
+            .filter(|v| v.status == VerdictStatus::Block)
+            .count();
+        let panoptes_score = verdicts
+            .iter()
+            .find(|v| v.module_id == ModuleId::PanoptesScore)
+            .map(|v| v.score)
+            .unwrap_or_else(|| verdicts.iter().map(|v| v.score).min().unwrap_or(1000));
+        let overall_status = if blocked > 0 {
+            VerdictStatus::Block
+        } else if warned > 0 {
+            VerdictStatus::Warn
+        } else {
+            VerdictStatus::Pass
+        };
+        let layers = PanoptikonReport::compute_layer_summaries(&verdicts);
+        PanoptikonReport {
+            total_modules: verdicts.len(),
+            passed,
+            warned,
+            blocked,
+            panoptes_score,
+            overall_status,
+            suppressed_count,
+            layers,
+            verdicts,
+        }
+    }
+
+    /// Evaluates a single module by `ModuleId`, consistently enforcing policy and `.panoptikonignore`.
     pub fn evaluate_one(&self, id: ModuleId, ctx: &InspectionContext) -> ModuleVerdict {
         if id != ModuleId::Moloch && ctx.disabled_modules.contains(&id) {
             return ModuleVerdict::pass(id, 1000);
         }
-        self.modules
+        let raw = self
+            .modules
             .iter()
             .find(|m| m.id() == id)
             .map(|m| m.evaluate(ctx))
-            .unwrap_or_else(|| ModuleVerdict::pass(id, 1000))
+            .unwrap_or_else(|| ModuleVerdict::pass(id, 1000));
+        Self::apply_ignore_rules(id, raw, &ctx.ignore_rules).0
+    }
+
+    /// Evaluates only the modules belonging to a specific `PanoptikonLayer`.
+    pub fn evaluate_layer(
+        &self,
+        layer: PanoptikonLayer,
+        ctx: &InspectionContext,
+    ) -> PanoptikonReport {
+        let mut verdicts = Vec::new();
+        let mut suppressed_count = 0usize;
+        for module in &self.modules {
+            let id = module.id();
+            if id.layer() != layer {
+                continue;
+            }
+            let raw_verdict = if id != ModuleId::Moloch && ctx.disabled_modules.contains(&id) {
+                ModuleVerdict::pass(id, 1000)
+            } else {
+                module.evaluate(ctx)
+            };
+            let (verdict, removed) = Self::apply_ignore_rules(id, raw_verdict, &ctx.ignore_rules);
+            suppressed_count += removed;
+            verdicts.push(verdict);
+        }
+        Self::build_report(verdicts, suppressed_count)
     }
 
     /// Evaluates modules 1..=30, feeds upstream blocks into `MOLOCH` (#31), and produces a full report.
@@ -950,26 +1084,8 @@ impl PanoptikonKernel {
             } else {
                 module.evaluate(ctx)
             };
-            let verdict = if !ctx.ignore_rules.is_empty() && !raw_verdict.findings.is_empty() {
-                let before = raw_verdict.findings.len();
-                let kept: Vec<Finding> = raw_verdict
-                    .findings
-                    .into_iter()
-                    .filter(|f| !ctx.ignore_rules.is_suppressed(id, f))
-                    .collect();
-                let removed = before.saturating_sub(kept.len());
-                if removed > 0 {
-                    suppressed_count += removed;
-                    ModuleVerdict::from_findings(id, kept)
-                } else {
-                    ModuleVerdict {
-                        findings: kept,
-                        ..raw_verdict
-                    }
-                }
-            } else {
-                raw_verdict
-            };
+            let (verdict, removed) = Self::apply_ignore_rules(id, raw_verdict, &ctx.ignore_rules);
+            suppressed_count += removed;
             if verdict.status == VerdictStatus::Block {
                 upstream_blocks.push(verdict.name.clone());
             }
@@ -981,43 +1097,6 @@ impl PanoptikonKernel {
         let moloch_verdict = self.evaluate_one(ModuleId::Moloch, &moloch_ctx);
         verdicts.push(moloch_verdict);
 
-        let passed = verdicts
-            .iter()
-            .filter(|v| v.status == VerdictStatus::Pass)
-            .count();
-        let warned = verdicts
-            .iter()
-            .filter(|v| v.status == VerdictStatus::Warn)
-            .count();
-        let blocked = verdicts
-            .iter()
-            .filter(|v| v.status == VerdictStatus::Block)
-            .count();
-        let panoptes_score = verdicts
-            .iter()
-            .find(|v| v.module_id == ModuleId::PanoptesScore)
-            .map(|v| v.score)
-            .unwrap_or(1000);
-        let overall_status = if blocked > 0 {
-            VerdictStatus::Block
-        } else if warned > 0 {
-            VerdictStatus::Warn
-        } else {
-            VerdictStatus::Pass
-        };
-
-        let layers = PanoptikonReport::compute_layer_summaries(&verdicts);
-
-        PanoptikonReport {
-            total_modules: verdicts.len(),
-            passed,
-            warned,
-            blocked,
-            panoptes_score,
-            overall_status,
-            suppressed_count,
-            layers,
-            verdicts,
-        }
+        Self::build_report(verdicts, suppressed_count)
     }
 }

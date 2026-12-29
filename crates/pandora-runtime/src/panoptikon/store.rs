@@ -354,12 +354,13 @@ impl PanoptikonStore {
         let now = unix_now();
         let event_id = format!("scan-{now}-{}", report.panoptes_score);
         let payload = format!(
-            "status={:?}|score={}|passed={}|warned={}|blocked={}|ms={}",
+            "status={:?}|score={}|passed={}|warned={}|blocked={}|suppressed={}|ms={}",
             report.overall_status,
             report.panoptes_score,
             report.passed,
             report.warned,
             report.blocked,
+            report.suppressed_count,
             duration_ms
         );
         let receipt = self.append_ledger_entry(&event_id, &payload)?;
