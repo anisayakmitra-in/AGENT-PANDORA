@@ -25,7 +25,7 @@ use std::time::Instant;
 pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
     let subcommand = args.first().map(String::as_str).ok_or_else(|| {
         CliError::usage(
-            "panoptikon requires a subcommand: list | scan | inspect | gate | pin | verify-pins | ledger | lessons | policy",
+            "panoptikon requires a subcommand: list | scan | inspect | gate | pin | verify-pins | ledger | lessons | policy | install-hook",
         )
     })?;
     let parsed = parse_options(
@@ -46,6 +46,11 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
             "min-count",
             "enable",
             "disable",
+            "format",
+            "output",
+            "fail-on-block",
+            "fail-on-warn",
+            "force",
         ],
     )?;
     match subcommand {
@@ -58,8 +63,9 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "ledger" => cmd_ledger(&parsed),
         "lessons" => cmd_lessons(&parsed),
         "policy" => cmd_policy(&parsed),
+        "install-hook" => cmd_install_hook(&parsed),
         _ => Err(CliError::usage(format!(
-            "unknown panoptikon subcommand '{subcommand}'; expected list | scan | inspect | gate | pin | verify-pins | ledger | lessons | policy"
+            "unknown panoptikon subcommand '{subcommand}'; expected list | scan | inspect | gate | pin | verify-pins | ledger | lessons | policy | install-hook"
         ))),
     }
 }
@@ -174,39 +180,110 @@ fn cmd_scan(parsed: &super::ParsedArgs) -> Result<CommandResult, CliError> {
         None
     };
 
-    let status_str = match report.overall_status {
-        VerdictStatus::Pass => "PASS",
-        VerdictStatus::Warn => "WARN",
-        VerdictStatus::Block => "BLOCK",
+    let format = parsed
+        .value("format")
+        .unwrap_or("text")
+        .trim()
+        .to_ascii_lowercase();
+
+    let (rendered, payload) = match format.as_str() {
+        "sarif" => {
+            let sarif = report.to_sarif_json();
+            let text = serde_json::to_string_pretty(&sarif).map_err(|e| {
+                CliError::internal(format!("sarif serialize failed: {e}"), json!({}))
+            })?;
+            (text, sarif)
+        }
+        "markdown" | "md" => {
+            let md = report.to_markdown();
+            (
+                md.clone(),
+                json!({
+                    "format": "markdown",
+                    "markdown": md,
+                    "report": report,
+                    "duration_ms": duration_ms,
+                }),
+            )
+        }
+        "json" | "text" => {
+            let status_str = match report.overall_status {
+                VerdictStatus::Pass => "PASS",
+                VerdictStatus::Warn => "WARN",
+                VerdictStatus::Block => "BLOCK",
+            };
+            let mut summary = format!(
+                "PANOPTIKON scan: {status_str} | PANOPTES SCORE: {}/1000 | {} passed, {} warned, {} blocked ({} modules, {}ms)",
+                report.panoptes_score,
+                report.passed,
+                report.warned,
+                report.blocked,
+                report.total_modules,
+                duration_ms
+            );
+            for v in &report.verdicts {
+                for f in &v.findings {
+                    summary.push_str(&format!(
+                        "\n  [{:02} {}] {:?} ({}): {}",
+                        v.number, v.name, f.severity, f.code, f.message
+                    ));
+                }
+            }
+            (
+                summary,
+                json!({
+                    "report": report,
+                    "duration_ms": duration_ms,
+                    "ledger_receipt": receipt,
+                }),
+            )
+        }
+        other => {
+            return Err(CliError::usage(format!(
+                "unsupported format '{other}'; expected text | json | sarif | markdown"
+            )));
+        }
     };
 
-    let mut summary = format!(
-        "PANOPTIKON scan: {status_str} | PANOPTES SCORE: {}/1000 | {} passed, {} warned, {} blocked ({} modules, {}ms)",
-        report.panoptes_score,
-        report.passed,
-        report.warned,
-        report.blocked,
-        report.total_modules,
-        duration_ms
-    );
-    for v in &report.verdicts {
-        for f in &v.findings {
-            summary.push_str(&format!(
-                "\n  [{:02} {}] {:?} ({}): {}",
-                v.number, v.name, f.severity, f.code, f.message
-            ));
+    if let Some(out_path) = path_option(parsed, "output") {
+        if let Some(parent) = out_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent).map_err(|e| {
+                CliError::execution(
+                    format!("failed to create output dir '{}': {e}", parent.display()),
+                    json!({"path": out_path}),
+                )
+            })?;
         }
+        fs::write(&out_path, format!("{rendered}\n")).map_err(|e| {
+            CliError::execution(
+                format!("failed to write report to '{}': {e}", out_path.display()),
+                json!({"path": out_path}),
+            )
+        })?;
     }
 
-    Ok(success(
-        "panoptikon scan",
-        json!({
-            "report": report,
-            "duration_ms": duration_ms,
-            "ledger_receipt": receipt,
-        }),
-        summary,
-    ))
+    if parsed.has_flag("fail-on-block") && report.blocked > 0 {
+        return Err(CliError::execution(
+            format!(
+                "PANOPTIKON gate failed: {} blocking module(s) (PANOPTES SCORE {}/1000)",
+                report.blocked, report.panoptes_score
+            ),
+            payload,
+        ));
+    }
+    if parsed.has_flag("fail-on-warn") && (report.blocked > 0 || report.warned > 0) {
+        return Err(CliError::execution(
+            format!(
+                "PANOPTIKON strict gate failed: {} blocked, {} warned (PANOPTES SCORE {}/1000)",
+                report.blocked, report.warned, report.panoptes_score
+            ),
+            payload,
+        ));
+    }
+
+    Ok(success("panoptikon scan", payload, rendered))
 }
 
 fn cmd_inspect(parsed: &super::ParsedArgs) -> Result<CommandResult, CliError> {
@@ -499,6 +576,83 @@ fn cmd_policy(parsed: &super::ParsedArgs) -> Result<CommandResult, CliError> {
     ))
 }
 
+fn cmd_install_hook(parsed: &super::ParsedArgs) -> Result<CommandResult, CliError> {
+    let workspace = resolve_workspace(parsed);
+    let force = parsed.has_flag("force");
+    let git_dir = workspace.join(".git");
+    if !git_dir.exists() {
+        return Err(CliError::execution(
+            format!(
+                "no .git directory found in '{}'; initialize git before installing PANOPTIKON pre-commit hook",
+                workspace.display()
+            ),
+            json!({"workspace": workspace}),
+        ));
+    }
+    let hooks_dir = git_dir.join("hooks");
+    fs::create_dir_all(&hooks_dir).map_err(|e| {
+        CliError::execution(
+            format!(
+                "failed to create hooks directory '{}': {e}",
+                hooks_dir.display()
+            ),
+            json!({"hooks_dir": hooks_dir}),
+        )
+    })?;
+
+    let hook_path = hooks_dir.join("pre-commit");
+    if hook_path.exists() && !force {
+        return Err(CliError::usage(format!(
+            "pre-commit hook already exists at '{}'; pass --force to overwrite",
+            hook_path.display()
+        )));
+    }
+
+    let script = "#!/usr/bin/env sh\n\
+# Installed by PANOPTIKON (AGENT-PANDORA)\n\
+set -eu\n\
+if command -v pandora >/dev/null 2>&1; then\n\
+  exec pandora panoptikon scan --fail-on-block --no-record\n\
+fi\n\
+echo \"[PANOPTIKON] 'pandora' CLI not found on PATH; skipping pre-commit scan\" >&2\n\
+exit 0\n";
+
+    fs::write(&hook_path, script).map_err(|e| {
+        CliError::execution(
+            format!(
+                "failed to write pre-commit hook '{}': {e}",
+                hook_path.display()
+            ),
+            json!({"hook_path": hook_path}),
+        )
+    })?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let perms = fs::Permissions::from_mode(0o755);
+        fs::set_permissions(&hook_path, perms).map_err(|e| {
+            CliError::execution(
+                format!("failed to mark pre-commit hook executable: {e}"),
+                json!({"hook_path": hook_path}),
+            )
+        })?;
+    }
+
+    Ok(success(
+        "panoptikon install-hook",
+        json!({
+            "hook_path": hook_path,
+            "forced": force,
+            "mode": "fail-on-block",
+        }),
+        format!(
+            "PANOPTIKON pre-commit hook installed at {}",
+            hook_path.display()
+        ),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::execute;
@@ -599,6 +753,107 @@ mod tests {
         ])
         .expect("disable atlas-weight should succeed");
         assert_eq!(pol.data["disabled"], serde_json::json!(["atlas-weight"]));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn sarif_markdown_fail_on_block_and_install_hook_work() {
+        let tmp = std::env::temp_dir().join(format!(
+            "pandora-panoptikon-wave2-cli-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(tmp.join(".git/hooks")).expect("create tmp git workspace");
+        let ws = tmp.to_string_lossy().into_owned();
+
+        let bad_diff = tmp.join("bad.diff");
+        std::fs::write(
+            &bad_diff,
+            "diff --git a/src/lib.rs b/src/lib.rs\n+unsafe { std::ptr::null::<u8>().read(); }\n",
+        )
+        .expect("write bad diff");
+
+        let sarif_out = tmp.join("panoptikon.sarif");
+        let sarif_res = execute(&[
+            "scan".to_owned(),
+            "--workspace".to_owned(),
+            ws.clone(),
+            "--diff".to_owned(),
+            bad_diff.to_string_lossy().into_owned(),
+            "--format".to_owned(),
+            "sarif".to_owned(),
+            "--output".to_owned(),
+            sarif_out.to_string_lossy().into_owned(),
+            "--no-record".to_owned(),
+        ])
+        .expect("sarif scan should succeed");
+        assert_eq!(sarif_res.data["version"], "2.1.0");
+        let sarif_text = std::fs::read_to_string(&sarif_out).expect("read sarif output file");
+        let sarif_json: serde_json::Value =
+            serde_json::from_str(&sarif_text).expect("parse sarif json");
+        assert_eq!(sarif_json["version"], "2.1.0");
+        assert_eq!(
+            sarif_json["runs"][0]["tool"]["driver"]["rules"]
+                .as_array()
+                .map(Vec::len),
+            Some(31)
+        );
+
+        let md_res = execute(&[
+            "scan".to_owned(),
+            "--workspace".to_owned(),
+            ws.clone(),
+            "--diff".to_owned(),
+            bad_diff.to_string_lossy().into_owned(),
+            "--format".to_owned(),
+            "markdown".to_owned(),
+            "--no-record".to_owned(),
+        ])
+        .expect("markdown scan should succeed");
+        assert!(md_res.human.contains("## 8-Layer Health Matrix"));
+        assert!(md_res.human.contains("BASILISK WATCH"));
+
+        // --fail-on-block must return Err on blocking finding
+        let block_err = execute(&[
+            "scan".to_owned(),
+            "--workspace".to_owned(),
+            ws.clone(),
+            "--diff".to_owned(),
+            bad_diff.to_string_lossy().into_owned(),
+            "--fail-on-block".to_owned(),
+            "--no-record".to_owned(),
+        ]);
+        assert!(block_err.is_err());
+
+        // install-hook installs pre-commit, rejects second call without --force, allows with --force
+        let hook_res = execute(&[
+            "install-hook".to_owned(),
+            "--workspace".to_owned(),
+            ws.clone(),
+        ])
+        .expect("install-hook should succeed");
+        let hook_path = tmp.join(".git/hooks/pre-commit");
+        assert!(hook_path.exists());
+        assert_eq!(hook_res.data["forced"], false);
+        let content = std::fs::read_to_string(&hook_path).expect("read hook");
+        assert!(content.contains("pandora panoptikon scan --fail-on-block --no-record"));
+
+        let dup_err = execute(&[
+            "install-hook".to_owned(),
+            "--workspace".to_owned(),
+            ws.clone(),
+        ]);
+        assert!(dup_err.is_err());
+
+        let forced_res = execute(&[
+            "install-hook".to_owned(),
+            "--workspace".to_owned(),
+            ws.clone(),
+            "--force".to_owned(),
+        ])
+        .expect("install-hook --force should succeed");
+        assert_eq!(forced_res.data["forced"], true);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

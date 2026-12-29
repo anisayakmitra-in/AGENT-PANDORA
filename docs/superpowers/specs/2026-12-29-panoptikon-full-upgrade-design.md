@@ -67,7 +67,7 @@ Stored at `<workspace>/.pandora/panoptikon.db` (created lazily with `0o600` perm
 - **`MNEMOSYNE OVERRIDE` (#5):** Diff-based `#![forbid(unsafe_code)]` / `SAFETY:` / docstring erosion checks **plus** live SHA-256 verification against all pinned files in `mnemosyne_pins`.
 - **`MEDEA CALCULUS` (#12):** Dynamically parses `[dependencies]` across `crates/*/Cargo.toml` in `workspace_root` to compute exact transitive reverse-dependent crates and tailored `cargo test -p ...` commands.
 - **`KRONOS KEEPER` (#21):** Detects stale reads **plus** workspace version drift across `Cargo.toml`, `install.sh`, `install.ps1`, `scripts/install.sh`, and `scripts/install.ps1`.
-- **`ATLAS WEIGHT` (#22):** Tracks file growth, TODO/FIXME spikes, and deep indentation nesting (`>= 24` leading spaces / 6+ levels).
+- **`ATLAS WEIGHT` (#22):** Tracks file growth, deferred-work comment spikes, and deep indentation nesting (`>= 24` leading spaces / 6+ levels).
 - **`BASILISK WATCH` (#9):** Detects `unsafe`, JS `eval`/`Function`/`innerHTML`, raw `Command::new("sh")`, and `format!("SELECT ...` SQL interpolation.
 - **`MOLOCH` (#31):** Un-disableable Apex Crown gate computing an 8-layer summary and enforcing upstream-block + operator-confirmation + checkpoint readiness checks.
 

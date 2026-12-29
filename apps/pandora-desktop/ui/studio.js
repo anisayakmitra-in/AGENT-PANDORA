@@ -1148,46 +1148,109 @@
   }
 
   let integrityInFlight = false;
-  async function refreshReviewIntegrityStrip() {
+  let integrityFilter = "all";
+  let lastIntegrityReport = null;
+
+  function renderReviewIntegrityStrip(report) {
     const strip = document.getElementById("review-integrity-strip");
-    if (!strip || integrityInFlight) return;
+    if (!strip || !report || typeof report.total_modules !== "number") return;
+    lastIntegrityReport = report;
+    strip.hidden = false;
+    strip.innerHTML = "";
+
+    const head = el("div", "review-integrity-head");
+    const left = el("div", "review-integrity-left");
+    left.appendChild(
+      el("span", "review-integrity-score", `Checks: ${report.panoptes_score ?? 1000}/1000`)
+    );
+    left.appendChild(
+      el(
+        "span",
+        "review-integrity-meta",
+        `${report.passed ?? 0} passed · ${report.warned ?? 0} warnings · ${report.blocked ?? 0} blocking`
+      )
+    );
+    const right = el("div", "review-integrity-actions");
+    const rerunBtn = el("button", "m3-btn m3-btn-ghost m3-btn-xs", "Re-run");
+    rerunBtn.type = "button";
+    rerunBtn.addEventListener("click", () => refreshReviewIntegrityStrip(true));
+    right.appendChild(rerunBtn);
+    head.appendChild(left);
+    head.appendChild(right);
+    strip.appendChild(head);
+
+    if (Array.isArray(report.layers) && report.layers.length) {
+      const layerRow = el("div", "review-integrity-layers");
+      report.layers.forEach((ls) => {
+        const stateCls = ls.blocked > 0 ? "is-block" : ls.warned > 0 ? "is-warn" : "is-ok";
+        const chip = el("span", `review-layer-chip ${stateCls}`);
+        chip.title = `${ls.label}: ${ls.passed}/${ls.total} passed (min ${ls.min_score}/1000)`;
+        chip.appendChild(el("span", "review-layer-dot"));
+        chip.appendChild(el("span", "", ls.label));
+        layerRow.appendChild(chip);
+      });
+      strip.appendChild(layerRow);
+    }
+
+    const findings = [];
+    (report.verdicts || []).forEach((v) => {
+      (v.findings || []).forEach((f) => {
+        findings.push({
+          module: v.name,
+          severity: f.severity,
+          message: f.message,
+          recommendation: f.recommendation || "",
+        });
+      });
+    });
+
+    if (findings.length) {
+      const filterRow = el("div", "review-integrity-filters");
+      [
+        ["all", `All (${findings.length})`],
+        ["block", `Blocking (${findings.filter((f) => f.severity === "critical").length})`],
+        ["warn", `Warnings (${findings.filter((f) => f.severity === "high" || f.severity === "warn").length})`],
+      ].forEach(([key, label]) => {
+        const b = el("button", `review-int-filter${integrityFilter === key ? " active" : ""}`, label);
+        b.type = "button";
+        b.addEventListener("click", () => {
+          integrityFilter = key;
+          renderReviewIntegrityStrip(lastIntegrityReport);
+        });
+        filterRow.appendChild(b);
+      });
+      strip.appendChild(filterRow);
+
+      const shown = findings.filter((item) => {
+        if (integrityFilter === "block") return item.severity === "critical";
+        if (integrityFilter === "warn") return item.severity === "high" || item.severity === "warn";
+        return true;
+      });
+      const list = el("div", "review-integrity-findings");
+      shown.slice(0, 8).forEach((item) => {
+        const sevClass =
+          item.severity === "critical"
+            ? " is-block"
+            : item.severity === "high" || item.severity === "warn"
+              ? " is-warn"
+              : "";
+        const row = el("div", `review-integrity-item${sevClass}`, `• ${item.message}`);
+        if (item.recommendation) row.title = item.recommendation;
+        list.appendChild(row);
+      });
+      strip.appendChild(list);
+    }
+  }
+
+  async function refreshReviewIntegrityStrip(force) {
+    const strip = document.getElementById("review-integrity-strip");
+    if (!strip || (integrityInFlight && !force)) return;
     const inv = window.__TAURI__?.core?.invoke;
     if (!inv) return;
     integrityInFlight = true;
     try {
       const report = await inv("get_panoptikon_scan");
-      if (!report || typeof report.total_modules !== "number") return;
-      strip.hidden = false;
-      strip.innerHTML = "";
-      const head = el("div", "review-integrity-head");
-      const score = el(
-        "span",
-        "review-integrity-score",
-        `Checks: ${report.panoptes_score ?? 1000}/1000`
-      );
-      const counts = el(
-        "span",
-        "",
-        `${report.passed ?? 0} passed · ${report.warned ?? 0} warnings · ${report.blocked ?? 0} blocking`
-      );
-      head.appendChild(score);
-      head.appendChild(counts);
-      strip.appendChild(head);
-
-      const findings = [];
-      (report.verdicts || []).forEach((v) => {
-        (v.findings || []).forEach((f) => {
-          findings.push({ module: v.name, severity: f.severity, message: f.message });
-        });
-      });
-      if (findings.length) {
-        const list = el("div", "review-integrity-findings");
-        findings.slice(0, 6).forEach((item) => {
-          const sevClass = item.severity === "critical" ? " is-block" : item.severity === "high" || item.severity === "warn" ? " is-warn" : "";
-          list.appendChild(el("div", `review-integrity-item${sevClass}`, `• ${item.message}`));
-        });
-        strip.appendChild(list);
-      }
+      renderReviewIntegrityStrip(report);
     } catch (_) {
       // Optional local check — stay quiet if backend is unavailable
     } finally {

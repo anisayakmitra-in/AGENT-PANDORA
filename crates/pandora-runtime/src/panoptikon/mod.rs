@@ -12,8 +12,10 @@ pub mod layer_execution;
 pub mod layer_truth;
 pub mod layer_verification;
 pub mod moloch;
+pub mod report;
 pub mod store;
 
+pub use report::LayerSummary;
 pub use store::{DistilledLesson, GorgonMetric, PanoptikonStore, PinDrift, PinnedFileRecord};
 
 #[cfg(test)]
@@ -617,6 +619,7 @@ pub struct PanoptikonReport {
     pub blocked: usize,
     pub panoptes_score: u16,
     pub overall_status: VerdictStatus,
+    pub layers: Vec<LayerSummary>,
     pub verdicts: Vec<ModuleVerdict>,
 }
 
@@ -918,6 +921,8 @@ impl PanoptikonKernel {
             VerdictStatus::Pass
         };
 
+        let layers = PanoptikonReport::compute_layer_summaries(&verdicts);
+
         PanoptikonReport {
             total_modules: verdicts.len(),
             passed,
@@ -925,6 +930,7 @@ impl PanoptikonKernel {
             blocked,
             panoptes_score,
             overall_status,
+            layers,
             verdicts,
         }
     }

@@ -36,6 +36,12 @@ pub fn execute_direct(command: &str, args: &[String]) -> Result<CommandResult, C
     if command == "/cockpit" {
         return super::cockpit::execute(args);
     }
+    if command == "/panoptikon" {
+        if args.is_empty() {
+            return super::panoptikon::execute(&["scan".to_owned(), "--no-record".to_owned()]);
+        }
+        return super::panoptikon::execute(args);
+    }
     if command == "/panes" {
         return super::cockpit::panes(args);
     }

@@ -1085,7 +1085,7 @@ impl AgentLoop {
                     "tool execution cancelled: superseded by user message",
                 )?);
             }
-            messages.push(ChatMessage::user(task)?);
+            messages.push(ChatMessage::user(&task)?);
         }
         let mut usage = TokenUsage::default();
         let mut runs = Vec::new();
@@ -1412,6 +1412,34 @@ impl AgentLoop {
                                 messages.push(ChatMessage::assistant(response.text())?);
                                 messages.push(ChatMessage::user(format!(
                                     "[AUTONOMOUS VERIFICATION GATE]: File modifications were detected, but workspace verification failed before task completion:\n\n{verify_result}\n\nDiagnose the root cause, apply targeted fixes, and verify again before concluding."
+                                ))?);
+                                continue;
+                            }
+                            let mut pan_ctx = crate::panoptikon::ArgosCollector::collect(
+                                controller.workspace().root(),
+                            );
+                            pan_ctx.initial_goal = Some(task.to_owned());
+                            pan_ctx.agent_summary = Some(response.text().to_owned());
+                            let pan_report =
+                                crate::panoptikon::PanoptikonKernel::new().evaluate_all(&pan_ctx);
+                            if pan_report.blocked > 0 {
+                                let mut blockers = Vec::new();
+                                for v in &pan_report.verdicts {
+                                    if v.status == crate::panoptikon::VerdictStatus::Block {
+                                        for f in &v.findings {
+                                            blockers.push(format!(
+                                                "- [{} {}] {}: {}",
+                                                v.number, v.name, f.code, f.message
+                                            ));
+                                        }
+                                    }
+                                }
+                                messages.push(ChatMessage::assistant(response.text())?);
+                                messages.push(ChatMessage::user(format!(
+                                    "[PANOPTIKON INTEGRITY GATE]: Completion blocked (PANOPTES SCORE {}/1000, {} blocking module(s)):\n\n{}\n\nResolve every blocking finding before concluding.",
+                                    pan_report.panoptes_score,
+                                    pan_report.blocked,
+                                    blockers.join("\n")
                                 ))?);
                                 continue;
                             }

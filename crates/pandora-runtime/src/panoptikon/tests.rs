@@ -616,3 +616,43 @@ fn sqlite_panoptikon_store_persists_ledger_pins_lessons_and_enforces_moloch_lock
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn wave2_layer_summaries_sarif_and_markdown_export_work() {
+    let kernel = PanoptikonKernel::new();
+    let ctx = InspectionContext {
+        unified_diff: "diff --git a/src/lib.rs b/src/lib.rs\n+unsafe { std::ptr::null::<u8>().read(); }\n+let q = format!(\"SELECT * FROM users WHERE id = {}\", id);\n".to_owned(),
+        ..InspectionContext::default()
+    };
+    let report = kernel.evaluate_all(&ctx);
+
+    // 8-layer health matrix must cover every layer and sum to 31 modules
+    assert_eq!(report.layers.len(), 8);
+    let total_in_layers: usize = report.layers.iter().map(|l| l.total).sum();
+    assert_eq!(total_in_layers, 31);
+    assert!(
+        report
+            .layers
+            .iter()
+            .any(|l| l.layer == PanoptikonLayer::EdgeTaintResilience && l.blocked > 0)
+    );
+
+    // SARIF 2.1.0 export includes all 31 rules and mapped findings
+    let sarif = report.to_sarif_json();
+    assert_eq!(sarif["version"], "2.1.0");
+    let rules = sarif["runs"][0]["tool"]["driver"]["rules"]
+        .as_array()
+        .expect("sarif rules array");
+    assert_eq!(rules.len(), 31);
+    let results = sarif["runs"][0]["results"]
+        .as_array()
+        .expect("sarif results array");
+    assert!(!results.is_empty());
+    assert!(results.iter().any(|r| r["level"] == "error"));
+
+    // Markdown export contains health matrix and finding details
+    let md = report.to_markdown();
+    assert!(md.contains("# PANOPTIKON Integrity Report"));
+    assert!(md.contains("## 8-Layer Health Matrix"));
+    assert!(md.contains("BASILISK WATCH"));
+}
