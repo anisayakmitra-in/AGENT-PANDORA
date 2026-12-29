@@ -1175,3 +1175,21 @@ fn verify_pins_reports_deleted_pinned_file_as_drift() {
     assert!(drifts[0].actual_sha256.is_none());
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn to_markdown_renders_suppressed_count_when_nonzero() {
+    let kernel = PanoptikonKernel::new();
+    let rules = PanoptikonIgnore::parse("code:ATLAS_FILE_GROWTH\n");
+    let mut big_diff = "diff --git a/src/lib.rs b/src/lib.rs\n".to_owned();
+    for i in 0..500 {
+        big_diff.push_str(&format!("+let line_{i} = {i};\n"));
+    }
+    let report = kernel.evaluate_all(&InspectionContext {
+        unified_diff: big_diff,
+        ignore_rules: rules,
+        ..InspectionContext::default()
+    });
+    assert!(report.suppressed_count >= 1);
+    let md = report.to_markdown();
+    assert!(md.contains("Suppressed:"));
+}
