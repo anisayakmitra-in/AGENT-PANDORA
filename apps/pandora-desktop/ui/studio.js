@@ -2067,13 +2067,43 @@
         statusEl.textContent = `${verified} · ${res?.checked || 0} receipt(s) checked · ${lessons.length} distilled lesson(s)`;
       }
       const entries = Array.isArray(res?.entries) ? res.entries : [];
+      const metrics = Array.isArray(res?.metrics) ? res.metrics : [];
       listEl.innerHTML = "";
-      if (!entries.length && !lessons.length) {
+      if (!entries.length && !lessons.length && !metrics.length) {
         const empty = document.createElement("div");
         empty.className = "panoptikon-empty";
         empty.textContent = "No recorded audit receipts yet. Run a workspace scan to append one.";
         listEl.appendChild(empty);
         return;
+      }
+      if (metrics.length >= 2) {
+        const ordered = [...metrics].reverse();
+        const w = 160;
+        const h = 24;
+        const pts = ordered
+          .map((m, idx) => {
+            const x = (idx / Math.max(1, ordered.length - 1)) * w;
+            const score = Math.max(0, Math.min(1000, Number(m.panoptes_score ?? 1000)));
+            const y = h - 2 - (score / 1000) * (h - 4);
+            return `${x.toFixed(1)},${y.toFixed(1)}`;
+          })
+          .join(" ");
+        const sparkWrap = document.createElement("div");
+        sparkWrap.className = "panoptikon-ledger-row";
+        const svgNs = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(svgNs, "svg");
+        svg.setAttribute("width", String(w));
+        svg.setAttribute("height", String(h));
+        svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+        svg.setAttribute("aria-label", "PANOPTES score trend");
+        const poly = document.createElementNS(svgNs, "polyline");
+        poly.setAttribute("fill", "none");
+        poly.setAttribute("stroke", "var(--accent)");
+        poly.setAttribute("stroke-width", "1.75");
+        poly.setAttribute("points", pts);
+        svg.appendChild(poly);
+        sparkWrap.appendChild(svg);
+        listEl.appendChild(sparkWrap);
       }
       entries.slice(-8).reverse().forEach((entry) => {
         const item = document.createElement("div");

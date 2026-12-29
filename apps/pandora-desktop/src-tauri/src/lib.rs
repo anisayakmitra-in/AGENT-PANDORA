@@ -1171,6 +1171,7 @@ struct PanoptikonLedgerResponse {
     errors: Vec<String>,
     entries: Vec<pandora_runtime::panoptikon::ReceiptRecord>,
     lessons: Vec<pandora_runtime::panoptikon::DistilledLesson>,
+    metrics: Vec<pandora_runtime::panoptikon::GorgonMetric>,
 }
 
 fn panoptikon_policy_in(state: &DesktopState) -> Result<PanoptikonPolicyResponse, String> {
@@ -1239,18 +1240,21 @@ fn panoptikon_ledger_in(state: &DesktopState) -> Result<PanoptikonLedgerResponse
             errors: Vec::new(),
             entries: Vec::new(),
             lessons: Vec::new(),
+            metrics: Vec::new(),
         });
     }
     let store = pandora_runtime::panoptikon::PanoptikonStore::open_at(&db_path)?;
     let (checked, errors) = store.verify_ledger_chain()?;
     let entries = store.list_ledger(20)?;
     let lessons = store.distilled_lessons(2)?;
+    let metrics = store.recent_metrics(16)?;
     Ok(PanoptikonLedgerResponse {
         chain_intact: errors.is_empty(),
         checked,
         errors,
         entries,
         lessons,
+        metrics,
     })
 }
 
