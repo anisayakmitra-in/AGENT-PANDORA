@@ -656,3 +656,85 @@ fn wave2_layer_summaries_sarif_and_markdown_export_work() {
     assert!(md.contains("## 8-Layer Health Matrix"));
     assert!(md.contains("BASILISK WATCH"));
 }
+
+#[test]
+fn wave3_ignore_rules_and_base_ref_validation_are_fail_safe() {
+    assert!(is_safe_git_ref("origin/main"));
+    assert!(is_safe_git_ref("HEAD~3"));
+    assert!(!is_safe_git_ref(""));
+    assert!(!is_safe_git_ref("--exec=evil"));
+    assert!(!is_safe_git_ref("-u"));
+    assert!(!is_safe_git_ref("main;rm -rf /"));
+    assert!(!is_safe_git_ref("main..HEAD\n--flag"));
+
+    let rules = PanoptikonIgnore::parse(
+        "# Comment line\n\
+         code:KRONOS_VERSION_DRIFT\n\
+         path:scratch/\n\
+         code:LETHE_SECRET_LITERAL\n\
+         code:BASILISK_UNSAFE_BLOCK\n\
+         module:moloch\n",
+    );
+    assert!(!rules.is_empty());
+
+    let mut versions = BTreeMap::new();
+    versions.insert("Cargo.toml".to_owned(), "4.4.3".to_owned());
+    versions.insert("install.sh".to_owned(), "4.2.9".to_owned());
+
+    let ctx = InspectionContext {
+        workspace_versions: versions,
+        modified_files: vec!["scratch/temp.bak".to_owned()],
+        unified_diff: "diff --git a/src/lib.rs b/src/lib.rs\n\
+                       +const KEY: &str = \"ghp_1234567890\";\n\
+                       +unsafe { std::ptr::null::<u8>().read(); }\n"
+            .to_owned(),
+        ignore_rules: rules,
+        ..InspectionContext::default()
+    };
+
+    let kernel = PanoptikonKernel::new();
+    let report = kernel.evaluate_all(&ctx);
+
+    // Non-critical KRONOS_VERSION_DRIFT and scratch/ clutter are suppressed transparently
+    assert!(report.suppressed_count >= 2);
+    let kronos = report
+        .verdicts
+        .iter()
+        .find(|v| v.module_id == ModuleId::KronosKeeper)
+        .expect("kronos verdict");
+    assert!(kronos.findings.is_empty());
+    let thanatos = report
+        .verdicts
+        .iter()
+        .find(|v| v.module_id == ModuleId::ThanatosArchive)
+        .expect("thanatos verdict");
+    assert!(thanatos.findings.is_empty());
+
+    // Safety floor: secret literal, unsafe block, and MOLOCH can NEVER be suppressed
+    let lethe = report
+        .verdicts
+        .iter()
+        .find(|v| v.module_id == ModuleId::LetheProtocol)
+        .expect("lethe verdict");
+    assert_eq!(lethe.status, VerdictStatus::Block);
+    let basilisk = report
+        .verdicts
+        .iter()
+        .find(|v| v.module_id == ModuleId::BasiliskWatch)
+        .expect("basilisk verdict");
+    assert_eq!(basilisk.status, VerdictStatus::Block);
+    let moloch = report
+        .verdicts
+        .iter()
+        .find(|v| v.module_id == ModuleId::Moloch)
+        .expect("moloch verdict");
+    assert_eq!(moloch.status, VerdictStatus::Block);
+
+    let md = report.to_markdown();
+    assert!(md.contains("Suppressed:"));
+    let sarif = report.to_sarif_json();
+    assert_eq!(
+        sarif["runs"][0]["properties"]["suppressedCount"].as_u64(),
+        Some(report.suppressed_count as u64)
+    );
+}

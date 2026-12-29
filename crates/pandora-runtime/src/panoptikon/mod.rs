@@ -4,6 +4,7 @@
 //! and ARGOS-PERPETUA (`ArgosCollector`), inverted into deterministic, pure-Rust,
 //! user-sovereign coding-agent safeguards with zero telemetry and zero external dependencies.
 
+pub mod ignore;
 pub mod layer_continuity;
 pub mod layer_drift;
 pub mod layer_edge;
@@ -15,6 +16,7 @@ pub mod moloch;
 pub mod report;
 pub mod store;
 
+pub use ignore::PanoptikonIgnore;
 pub use report::LayerSummary;
 pub use store::{DistilledLesson, GorgonMetric, PanoptikonStore, PinDrift, PinnedFileRecord};
 
@@ -537,6 +539,8 @@ pub struct InspectionContext {
     pub operator_confirmed: bool,
     pub checkpoint_ready: bool,
     pub upstream_blocks: Vec<String>,
+    #[serde(default)]
+    pub ignore_rules: PanoptikonIgnore,
 }
 
 impl InspectionContext {
@@ -619,8 +623,27 @@ pub struct PanoptikonReport {
     pub blocked: usize,
     pub panoptes_score: u16,
     pub overall_status: VerdictStatus,
+    pub suppressed_count: usize,
     pub layers: Vec<LayerSummary>,
     pub verdicts: Vec<ModuleVerdict>,
+}
+
+/// Validates a git ref name before passing it to `git diff` so flags or shell chars cannot inject.
+pub fn is_safe_git_ref(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 200
+        || trimmed.starts_with('-')
+        || trimmed.contains("..")
+        || trimmed.contains("@{")
+        || trimmed.ends_with('.')
+        || trimmed.ends_with('/')
+    {
+        return false;
+    }
+    trimmed
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-' | '~' | '^'))
 }
 
 /// ARGOS-PERPETUA — Local-only read-only workspace snapshot collector.
@@ -628,31 +651,60 @@ pub struct ArgosCollector;
 
 impl ArgosCollector {
     /// Collects unstaged + staged git diffs, modified paths, Cargo reverse-dependency graph,
-    /// repo version strings, `.pandora/tx/` state, and persisted `PanoptikonStore` pins/policies.
+    /// repo version strings, `.pandora/tx/` state, `.panoptikonignore`, and persisted `PanoptikonStore` pins/policies.
     pub fn collect(workspace_root: &Path) -> InspectionContext {
-        let unstaged =
-            run_git_readonly(workspace_root, &["diff", "--no-color"]).unwrap_or_default();
+        Self::collect_since(workspace_root, None)
+    }
+
+    /// Collects workspace state plus an optional `<base_ref>...HEAD` PR/branch diff range.
+    pub fn collect_since(workspace_root: &Path, base_ref: Option<&str>) -> InspectionContext {
+        let mut diff_parts: Vec<String> = Vec::new();
+        let mut modified_set: BTreeSet<String> = BTreeSet::new();
+
+        if let Some(base) = base_ref.map(str::trim).filter(|s| is_safe_git_ref(s)) {
+            let range = format!("{base}...HEAD");
+            if let Some(range_diff) =
+                run_git_readonly(workspace_root, &["diff", "--no-color", &range])
+                && !range_diff.trim().is_empty()
+            {
+                diff_parts.push(range_diff);
+            }
+            if let Some(range_files) =
+                run_git_readonly(workspace_root, &["diff", "--name-only", &range])
+            {
+                for line in range_files.lines() {
+                    let p = line.trim();
+                    if !p.is_empty() {
+                        modified_set.insert(p.to_owned());
+                    }
+                }
+            }
+        }
+
         let staged = run_git_readonly(workspace_root, &["diff", "--cached", "--no-color"])
             .unwrap_or_default();
-        let unified_diff = match (unstaged.is_empty(), staged.is_empty()) {
-            (true, true) => String::new(),
-            (false, true) => unstaged,
-            (true, false) => staged,
-            (false, false) => format!("{staged}\n{unstaged}"),
-        };
+        if !staged.trim().is_empty() {
+            diff_parts.push(staged);
+        }
+        let unstaged =
+            run_git_readonly(workspace_root, &["diff", "--no-color"]).unwrap_or_default();
+        if !unstaged.trim().is_empty() {
+            diff_parts.push(unstaged);
+        }
+        let unified_diff = diff_parts.join("\n");
 
         let status_raw =
             run_git_readonly(workspace_root, &["status", "--porcelain"]).unwrap_or_default();
-        let mut modified_files = Vec::new();
         for line in status_raw.lines() {
             if line.len() >= 4 {
                 let path = line[3..].trim();
                 let target = path.split(" -> ").last().unwrap_or(path);
                 if !target.is_empty() {
-                    modified_files.push(target.to_owned());
+                    modified_set.insert(target.to_owned());
                 }
             }
         }
+        let modified_files: Vec<String> = modified_set.into_iter().collect();
 
         let tx_dir = workspace_root.join(".pandora/tx");
         let orphan_tx_count = std::fs::read_dir(&tx_dir)
@@ -661,6 +713,7 @@ impl ArgosCollector {
         let checkpoint_ready = tx_dir.is_dir() || modified_files.is_empty();
         let crate_reverse_deps = collect_cargo_reverse_deps(workspace_root);
         let workspace_versions = collect_workspace_versions(workspace_root);
+        let ignore_rules = PanoptikonIgnore::load_from_workspace(workspace_root);
 
         let mut pin_drifts = Vec::new();
         let mut receipts = Vec::new();
@@ -691,6 +744,7 @@ impl ArgosCollector {
             orphan_tx_count,
             disabled_modules,
             checkpoint_ready,
+            ignore_rules,
             ..InspectionContext::default()
         }
     }
@@ -874,16 +928,37 @@ impl PanoptikonKernel {
     pub fn evaluate_all(&self, ctx: &InspectionContext) -> PanoptikonReport {
         let mut verdicts = Vec::with_capacity(self.modules.len());
         let mut upstream_blocks = ctx.upstream_blocks.clone();
+        let mut suppressed_count = 0usize;
 
         for module in &self.modules {
             let id = module.id();
             if id == ModuleId::Moloch {
                 continue;
             }
-            let verdict = if ctx.disabled_modules.contains(&id) {
+            let raw_verdict = if ctx.disabled_modules.contains(&id) {
                 ModuleVerdict::pass(id, 1000)
             } else {
                 module.evaluate(ctx)
+            };
+            let verdict = if !ctx.ignore_rules.is_empty() && !raw_verdict.findings.is_empty() {
+                let before = raw_verdict.findings.len();
+                let kept: Vec<Finding> = raw_verdict
+                    .findings
+                    .into_iter()
+                    .filter(|f| !ctx.ignore_rules.is_suppressed(id, f))
+                    .collect();
+                let removed = before.saturating_sub(kept.len());
+                if removed > 0 {
+                    suppressed_count += removed;
+                    ModuleVerdict::from_findings(id, kept)
+                } else {
+                    ModuleVerdict {
+                        findings: kept,
+                        ..raw_verdict
+                    }
+                }
+            } else {
+                raw_verdict
             };
             if verdict.status == VerdictStatus::Block {
                 upstream_blocks.push(verdict.name.clone());
@@ -930,6 +1005,7 @@ impl PanoptikonKernel {
             blocked,
             panoptes_score,
             overall_status,
+            suppressed_count,
             layers,
             verdicts,
         }

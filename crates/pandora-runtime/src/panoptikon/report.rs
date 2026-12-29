@@ -124,6 +124,10 @@ impl PanoptikonReport {
                         "rules": rules,
                     }
                 },
+                "properties": {
+                    "panoptesScore": self.panoptes_score,
+                    "suppressedCount": self.suppressed_count,
+                },
                 "results": results,
             }]
         })
@@ -136,10 +140,19 @@ impl PanoptikonReport {
             VerdictStatus::Warn => "WARN",
             VerdictStatus::Block => "BLOCK",
         };
+        let suppressed_line = if self.suppressed_count > 0 {
+            format!(
+                "- **Suppressed:** `{}` finding(s) via `.panoptikonignore`\n",
+                self.suppressed_count
+            )
+        } else {
+            String::new()
+        };
         let mut md = format!(
             "# PANOPTIKON Integrity Report — {status}\n\n\
              - **PANOPTES SCORE:** `{}/1000`\n\
-             - **Modules:** `{}` total (`{}` passed, `{}` warned, `{}` blocked)\n\n\
+             - **Modules:** `{}` total (`{}` passed, `{}` warned, `{}` blocked)\n\
+             {suppressed_line}\n\
              ## 8-Layer Health Matrix\n\n\
              | Layer | Modules | Passed | Warned | Blocked | Min Score |\n\
              |---|---:|---:|---:|---:|---:|\n",
