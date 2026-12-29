@@ -159,8 +159,9 @@ impl RecoveryArchive {
     }
 
     pub fn open(encoded: &[u8], passphrase: &str) -> Result<RecoveryBundle, RecoveryArchiveError> {
+        const MAX_ENCODED_ARCHIVE_BYTES: usize = 192 * 1024 * 1024;
         validate_passphrase(passphrase)?;
-        if encoded.len() > MAX_ARCHIVE_BYTES {
+        if encoded.len() > MAX_ENCODED_ARCHIVE_BYTES {
             return Err(RecoveryArchiveError::TooLarge);
         }
         let envelope: ArchiveEnvelope =

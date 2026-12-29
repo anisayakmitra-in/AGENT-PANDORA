@@ -2926,7 +2926,7 @@ fn is_allowed_loopback_origin(origin: &str, local_port: u16) -> bool {
     if host != "127.0.0.1" && !host.eq_ignore_ascii_case("localhost") {
         return false;
     }
-    parsed.port().is_none_or(|p| p == local_port)
+    parsed.port() == Some(local_port)
 }
 
 fn write_json_response(

@@ -546,6 +546,54 @@ pub fn load_oauth_accounts(
         .unwrap_or_default()
 }
 
+fn write_secret_file_0600(path: &std::path::Path, bytes: &[u8]) -> Result<(), CliError> {
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && meta.file_type().is_symlink()
+    {
+        return Err(CliError::configuration(
+            "refusing to write secret file through symlink",
+            json!({"path": path}),
+        ));
+    }
+    let tmp_path = path.with_extension("tmp.secret");
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut f = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&tmp_path)
+            .map_err(|_| {
+                CliError::configuration(
+                    "could not create restricted secret file",
+                    json!({"path": path}),
+                )
+            })?;
+        f.write_all(bytes)
+            .and_then(|()| f.sync_all())
+            .map_err(|_| {
+                let _ = fs::remove_file(&tmp_path);
+                CliError::configuration(
+                    "could not write restricted secret file",
+                    json!({"path": path}),
+                )
+            })?;
+    }
+    #[cfg(not(unix))]
+    {
+        fs::write(&tmp_path, bytes).map_err(|_| {
+            CliError::configuration("could not write secret file", json!({"path": path}))
+        })?;
+    }
+    fs::rename(&tmp_path, path).map_err(|_| {
+        let _ = fs::remove_file(&tmp_path);
+        CliError::configuration("could not commit secret file", json!({"path": path}))
+    })
+}
+
 fn save_oauth_accounts(
     config: &pandora_runtime::config::RuntimeConfig,
     accounts: &[OAuthAccountEntry],
@@ -557,12 +605,7 @@ fn save_oauth_accounts(
     let mut data = serde_json::to_vec_pretty(accounts)
         .map_err(|_| CliError::internal("could not serialize OAuth accounts store", json!({})))?;
     data.push(b'\n');
-    fs::write(&path, data).map_err(|_| {
-        CliError::configuration(
-            "could not write OAuth accounts store",
-            json!({"path": path}),
-        )
-    })
+    write_secret_file_0600(&path, &data)
 }
 
 pub fn record_account_credential(
@@ -745,8 +788,7 @@ pub fn start_oauth_login(
     })?;
     let pending_bytes = serde_json::to_vec_pretty(&pending)
         .map_err(|_| CliError::internal("could not serialize OAuth pending state", json!({})))?;
-    fs::write(oauth_pending_path(config), pending_bytes)
-        .map_err(|_| CliError::configuration("could not save OAuth pending flow", json!({})))?;
+    write_secret_file_0600(&oauth_pending_path(config), &pending_bytes)?;
     Ok(pending)
 }
 
@@ -1174,8 +1216,7 @@ pub fn write_dotenv_var(
     }
     let mut serialized = lines.join("\n");
     serialized.push('\n');
-    fs::write(&path, serialized)
-        .map_err(|_| CliError::configuration("could not write .env file", json!({"path": path})))?;
+    write_secret_file_0600(&path, serialized.as_bytes())?;
     Ok(path)
 }
 

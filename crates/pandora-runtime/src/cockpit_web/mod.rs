@@ -705,6 +705,16 @@ impl CockpitWebServer {
         controller: Arc<Mutex<CockpitController>>,
         approval_store: Option<Arc<ApprovalStore>>,
     ) -> IoResult<Self> {
+        let is_loopback = bind_addr.eq_ignore_ascii_case("localhost")
+            || bind_addr
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback());
+        if !is_loopback {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                format!("cockpit_web refuses to bind non-loopback address '{bind_addr}'"),
+            ));
+        }
         let addr_str = format!("{bind_addr}:{port}");
         let listener = TcpListener::bind(&addr_str)?;
         listener.set_nonblocking(true)?;
