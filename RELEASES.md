@@ -15,8 +15,8 @@ recommended install targets.
 
 The canonical published prerelease tags for this line are `v2.0.0-alpha.1`
 through `v2.0.0-alpha.6`, followed by `v2.0.0-beta.1` through `v2.0.0-beta.10`,
-and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, `v4.2.3`, `v4.2.4`, `v4.2.5`, `v4.2.6`, `v4.2.7`, `v4.2.9`, `v4.3.0`, `v4.3.1`, `v4.3.2`, `v4.3.3`, `v4.3.4`, `v4.3.5`, `v4.3.6`, `v4.3.7`, `v4.3.8`, `v4.3.9`, `v4.3.11`, `v4.4.0`, `v4.4.1`, `v4.4.2`, and `v4.4.3`. The active release identity
-is `v4.4.3`.
+and the stable releases `v2.0.0`, `v3.0.0`, `v3.0.1`, `v3.0.2`, `v3.0.3`, `v3.0.4`, `v3.0.5`, `v3.0.6`, `v3.0.7`, `v3.0.8`, `v3.0.9`, `v3.0.10`, `v3.1.0`, `v3.1.1`, `v3.1.2`, `v3.1.3`, `v3.1.4`, `v3.1.5`, `v4.0.0`, `v4.0.1`, `v4.0.2`, `v4.0.3`, `v4.0.4`, `v4.0.5`, `v4.0.6`, `v4.0.7`, `v4.0.8`, `v4.0.9`, `v4.0.10`, `v4.1.0`, `v4.1.1`, `v4.1.2`, `v4.1.3`, `v4.1.4`, `v4.1.5`, `v4.1.6`, `v4.1.7`, `v4.1.8`, `v4.1.9`, `v4.2.0`, `v4.2.1`, `v4.2.2`, `v4.2.3`, `v4.2.4`, `v4.2.5`, `v4.2.6`, `v4.2.7`, `v4.2.9`, `v4.3.0`, `v4.3.1`, `v4.3.2`, `v4.3.3`, `v4.3.4`, `v4.3.5`, `v4.3.6`, `v4.3.7`, `v4.3.8`, `v4.3.9`, `v4.3.11`, `v4.4.0`, `v4.4.1`, `v4.4.2`, `v4.4.3`, and `v4.4.4`. The active release identity
+is `v4.4.4`.
 
 ## Source-bound release scope
 
@@ -33,6 +33,10 @@ Release-candidate and stable use the same `cli-only` boundary as alpha and beta.
 No release channel requires a platform signature: binaries are not
 Authenticode- or codesign-signed and are not notarized.
 
+
+## v4.4.4
+
+`v4.4.4` ships the 31-module PANOPTIKON local defense & quality suite (with atomic SQLite WAL ledger transactions, strict pin path containment, and SARIF 2.1.0 Code Scanning integration), security hardening across `pandora-sandbox`, `secret_vault`, `cockpit_web`, and `cron_engine`, Studio dynamic bridge & error-surfacing polish, `tokio 1.55.0`, and `macos-latest` CI reliability.
 
 ## v4.4.3
 

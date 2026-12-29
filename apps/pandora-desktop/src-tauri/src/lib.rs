@@ -635,11 +635,28 @@ fn rollback_tx_in(state: &DesktopState, tx_id: &str) -> Result<PatchTxReceipt, S
     PatchTxEngine::new(&root).rollback(tx_id)
 }
 
+fn inspect_tx_in(state: &DesktopState, tx_id: &str) -> Result<PatchTxReceipt, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    PatchTxEngine::new(&root).inspect(tx_id)
+}
+
 #[tauri::command]
 fn list_patch_transactions(
     state: State<'_, Arc<DesktopState>>,
 ) -> Result<Vec<PatchTxSummary>, String> {
     list_tx_in(&state)
+}
+
+#[tauri::command]
+fn inspect_patch_transaction(
+    tx_id: String,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<PatchTxReceipt, String> {
+    inspect_tx_in(&state, &tx_id)
 }
 
 #[tauri::command]
@@ -1271,6 +1288,149 @@ async fn get_panoptikon_ledger(
         .map_err(|e| format!("panoptikon ledger join error: {e}"))?
 }
 
+#[derive(Serialize)]
+struct PanoptikonPinsResponse {
+    pins: Vec<pandora_runtime::panoptikon::PinnedFileRecord>,
+    drifts: Vec<pandora_runtime::panoptikon::PinDrift>,
+}
+
+#[derive(Deserialize)]
+struct PanoptikonPinRequest {
+    rel_path: String,
+}
+
+#[derive(Serialize)]
+struct PanoptikonIgnoreResponse {
+    content: String,
+    rules_count: usize,
+}
+
+#[derive(Deserialize)]
+struct PanoptikonIgnoreRequest {
+    content: String,
+}
+
+fn panoptikon_pins_in(state: &DesktopState) -> Result<PanoptikonPinsResponse, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let db_path = pandora_runtime::panoptikon::PanoptikonStore::default_db_path(&root);
+    if !db_path.is_file() {
+        return Ok(PanoptikonPinsResponse {
+            pins: Vec::new(),
+            drifts: Vec::new(),
+        });
+    }
+    let store = pandora_runtime::panoptikon::PanoptikonStore::open_at(&db_path)?;
+    let pins = store.list_pins()?;
+    let drifts = store.verify_pins(&root)?;
+    Ok(PanoptikonPinsResponse { pins, drifts })
+}
+
+fn pin_panoptikon_file_in(
+    state: &DesktopState,
+    rel_path: &str,
+) -> Result<PanoptikonPinsResponse, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let store = pandora_runtime::panoptikon::PanoptikonStore::open(&root)?;
+    let _ = store.pin_file(&root, rel_path)?;
+    let pins = store.list_pins()?;
+    let drifts = store.verify_pins(&root)?;
+    Ok(PanoptikonPinsResponse { pins, drifts })
+}
+
+fn panoptikon_ignore_in(state: &DesktopState) -> Result<PanoptikonIgnoreResponse, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let ignore_path = root.join(".panoptikonignore");
+    let content = std::fs::read_to_string(&ignore_path).unwrap_or_default();
+    let parsed = pandora_runtime::panoptikon::PanoptikonIgnore::parse(&content);
+    let rules_count = parsed.codes.len() + parsed.path_prefixes.len() + parsed.modules.len();
+    Ok(PanoptikonIgnoreResponse {
+        content,
+        rules_count,
+    })
+}
+
+fn save_panoptikon_ignore_in(
+    state: &DesktopState,
+    content: &str,
+) -> Result<PanoptikonIgnoreResponse, String> {
+    if content.len() > 64 * 1024 {
+        return Err(".panoptikonignore exceeds 64 KiB limit".to_string());
+    }
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let ignore_path = root.join(".panoptikonignore");
+    if let Ok(meta) = std::fs::symlink_metadata(&ignore_path)
+        && meta.file_type().is_symlink()
+    {
+        return Err("refusing to write .panoptikonignore through symlink".to_string());
+    }
+    std::fs::write(&ignore_path, content)
+        .map_err(|e| format!("failed to write .panoptikonignore: {e}"))?;
+    let parsed = pandora_runtime::panoptikon::PanoptikonIgnore::parse(content);
+    let rules_count = parsed.codes.len() + parsed.path_prefixes.len() + parsed.modules.len();
+    Ok(PanoptikonIgnoreResponse {
+        content: content.to_string(),
+        rules_count,
+    })
+}
+
+#[tauri::command]
+async fn get_panoptikon_pins(
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<PanoptikonPinsResponse, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || panoptikon_pins_in(&shared))
+        .await
+        .map_err(|e| format!("panoptikon pins join error: {e}"))?
+}
+
+#[tauri::command]
+async fn pin_panoptikon_file(
+    state: State<'_, Arc<DesktopState>>,
+    rel_path: String,
+) -> Result<PanoptikonPinsResponse, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || pin_panoptikon_file_in(&shared, &rel_path))
+        .await
+        .map_err(|e| format!("panoptikon pin join error: {e}"))?
+}
+
+#[tauri::command]
+async fn get_panoptikon_ignore(
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<PanoptikonIgnoreResponse, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || panoptikon_ignore_in(&shared))
+        .await
+        .map_err(|e| format!("panoptikon ignore join error: {e}"))?
+}
+
+#[tauri::command]
+async fn save_panoptikon_ignore(
+    state: State<'_, Arc<DesktopState>>,
+    content: String,
+) -> Result<PanoptikonIgnoreResponse, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || save_panoptikon_ignore_in(&shared, &content))
+        .await
+        .map_err(|e| format!("panoptikon ignore save join error: {e}"))?
+}
+
 fn git_review_in(state: &DesktopState) -> Result<GitReviewSnapshot, String> {
     let root = state
         .workspace_root
@@ -1798,7 +1958,25 @@ pub fn handle_loopback_http_with_auth(
             }
         }
         ("GET", "/api/panoptikon/ledger") => json_res(panoptikon_ledger_in(state), 400),
+        ("GET", "/api/panoptikon/pins") => json_res(panoptikon_pins_in(state), 400),
+        ("POST", "/api/panoptikon/pins") => {
+            match serde_json::from_str::<PanoptikonPinRequest>(body) {
+                Ok(p) => json_res(pin_panoptikon_file_in(state, &p.rel_path), 400),
+                Err(e) => json_err(400, format!("invalid panoptikon pin payload: {e}")),
+            }
+        }
+        ("GET", "/api/panoptikon/ignore") => json_res(panoptikon_ignore_in(state), 400),
+        ("POST", "/api/panoptikon/ignore") => {
+            match serde_json::from_str::<PanoptikonIgnoreRequest>(body) {
+                Ok(p) => json_res(save_panoptikon_ignore_in(state, &p.content), 400),
+                Err(e) => json_err(400, format!("invalid panoptikon ignore payload: {e}")),
+            }
+        }
         ("GET", "/api/tx") => json_res(list_tx_in(state), 400),
+        ("POST", "/api/tx/inspect") => match serde_json::from_str::<HttpRollbackTxPayload>(body) {
+            Ok(p) => json_res(inspect_tx_in(state, &p.tx_id), 400),
+            Err(e) => json_err(400, format!("invalid tx inspect payload: {e}")),
+        },
         ("GET", "/api/harnesses") => (
             200,
             serde_json::to_string(&detect_acp_harnesses()).unwrap_or_else(|_| "[]".to_string()),
@@ -2013,9 +2191,14 @@ pub fn run() {
             get_panoptikon_policy,
             set_panoptikon_policy,
             get_panoptikon_ledger,
+            get_panoptikon_pins,
+            pin_panoptikon_file,
+            get_panoptikon_ignore,
+            save_panoptikon_ignore,
             get_git_review,
             commit_reviewed_changes,
             list_patch_transactions,
+            inspect_patch_transaction,
             rollback_patch_transaction,
             list_acp_harnesses,
             list_harness_handoffs,
@@ -2457,6 +2640,28 @@ mod tests {
         assert_eq!(led_code, 200);
         let ledger: serde_json::Value = serde_json::from_str(&led_body).unwrap();
         assert_eq!(ledger["chain_intact"], true);
+
+        fs::write(tmp.join("AGENTS.md"), "# Invariant").unwrap();
+        let (pin_code, pin_body) = handle_loopback_http(
+            &state,
+            "POST",
+            "/api/panoptikon/pins",
+            r#"{"rel_path":"AGENTS.md"}"#,
+        );
+        assert_eq!(pin_code, 200);
+        let pin_res: serde_json::Value = serde_json::from_str(&pin_body).unwrap();
+        assert_eq!(pin_res["pins"].as_array().unwrap().len(), 1);
+        assert!(pin_res["drifts"].as_array().unwrap().is_empty());
+
+        let (ign_code, ign_body) = handle_loopback_http(
+            &state,
+            "POST",
+            "/api/panoptikon/ignore",
+            r#"{"content":"code:ATLAS_FILE_GROWTH\n"}"#,
+        );
+        assert_eq!(ign_code, 200);
+        let ign_res: serde_json::Value = serde_json::from_str(&ign_body).unwrap();
+        assert_eq!(ign_res["rules_count"], 1);
 
         let _ = fs::remove_dir_all(&tmp);
     }

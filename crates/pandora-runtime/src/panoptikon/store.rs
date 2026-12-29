@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
@@ -73,12 +73,44 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 
 fn normalize_rel_path(rel_path: &str) -> Result<String, String> {
     let trimmed = rel_path.trim().replace('\\', "/");
-    if trimmed.is_empty() || trimmed.starts_with('/') || trimmed.contains("..") {
+    let bytes = trimmed.as_bytes();
+    let has_drive_prefix = bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':';
+    let has_unc_prefix = trimmed.starts_with("//");
+    let p = Path::new(&trimmed);
+    if trimmed.is_empty()
+        || has_drive_prefix
+        || has_unc_prefix
+        || p.is_absolute()
+        || p.components().any(|c| {
+            matches!(
+                c,
+                Component::Prefix(_) | Component::RootDir | Component::ParentDir
+            )
+        })
+    {
         return Err(format!(
             "pinned path '{rel_path}' must be workspace-relative without '..'"
         ));
     }
     Ok(trimmed)
+}
+
+fn resolve_contained_file(workspace_root: &Path, rel_path: &str) -> Result<PathBuf, String> {
+    let clean = normalize_rel_path(rel_path)?;
+    let canonical_root = fs::canonicalize(workspace_root)
+        .map_err(|e| format!("failed to canonicalize workspace root: {e}"))?;
+    let candidate = workspace_root.join(&clean);
+    let meta = fs::symlink_metadata(&candidate)
+        .map_err(|e| format!("failed to inspect '{}': {e}", candidate.display()))?;
+    if meta.file_type().is_symlink() {
+        return Err(format!("refusing to follow symlink at '{clean}'"));
+    }
+    let canonical = fs::canonicalize(&candidate)
+        .map_err(|e| format!("failed to canonicalize '{clean}': {e}"))?;
+    if !canonical.starts_with(&canonical_root) {
+        return Err(format!("path '{clean}' escapes workspace root"));
+    }
+    Ok(canonical)
 }
 
 impl PanoptikonStore {
@@ -160,14 +192,33 @@ impl PanoptikonStore {
         &self.path
     }
 
-    /// Appends a hash-chained receipt into `hades_ledger`.
-    pub fn append_ledger_entry(
+    fn with_immediate_tx<T>(
         &self,
+        f: impl FnOnce(&Connection) -> Result<T, String>,
+    ) -> Result<T, String> {
+        self.conn
+            .execute_batch("BEGIN IMMEDIATE;")
+            .map_err(|e| format!("failed to begin panoptikon transaction: {e}"))?;
+        match f(&self.conn) {
+            Ok(val) => {
+                self.conn
+                    .execute_batch("COMMIT;")
+                    .map_err(|e| format!("failed to commit panoptikon transaction: {e}"))?;
+                Ok(val)
+            }
+            Err(err) => {
+                let _ = self.conn.execute_batch("ROLLBACK;");
+                Err(err)
+            }
+        }
+    }
+
+    fn append_ledger_entry_tx(
+        conn: &Connection,
         event_id: &str,
         payload: &str,
     ) -> Result<ReceiptRecord, String> {
-        let prev_hash: String = self
-            .conn
+        let prev_hash: String = conn
             .query_row(
                 "SELECT hash FROM hades_ledger ORDER BY seq DESC LIMIT 1",
                 [],
@@ -177,12 +228,11 @@ impl PanoptikonStore {
 
         let hash = ReceiptRecord::compute_hash(&prev_hash, payload);
         let ts = unix_now() as i64;
-        self.conn
-            .execute(
-                "INSERT INTO hades_ledger (id, ts, prev_hash, payload, hash) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![event_id, ts, prev_hash, payload, hash],
-            )
-            .map_err(|e| format!("failed to append hades ledger entry: {e}"))?;
+        conn.execute(
+            "INSERT INTO hades_ledger (id, ts, prev_hash, payload, hash) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![event_id, ts, prev_hash, payload, hash],
+        )
+        .map_err(|e| format!("failed to append hades ledger entry: {e}"))?;
 
         Ok(ReceiptRecord {
             id: event_id.to_owned(),
@@ -190,6 +240,15 @@ impl PanoptikonStore {
             payload: payload.to_owned(),
             hash,
         })
+    }
+
+    /// Appends a hash-chained receipt into `hades_ledger`.
+    pub fn append_ledger_entry(
+        &self,
+        event_id: &str,
+        payload: &str,
+    ) -> Result<ReceiptRecord, String> {
+        self.with_immediate_tx(|conn| Self::append_ledger_entry_tx(conn, event_id, payload))
     }
 
     /// Returns up to `limit` most recent ledger entries in chronological order.
@@ -271,7 +330,7 @@ impl PanoptikonStore {
         rel_path: &str,
     ) -> Result<PinnedFileRecord, String> {
         let clean = normalize_rel_path(rel_path)?;
-        let full = workspace_root.join(&clean);
+        let full = resolve_contained_file(workspace_root, &clean)?;
         let bytes = fs::read(&full)
             .map_err(|e| format!("failed to read '{}' for pinning: {e}", full.display()))?;
         let digest = sha256_hex(&bytes);
@@ -318,8 +377,9 @@ impl PanoptikonStore {
         let pins = self.list_pins()?;
         let mut drifts = Vec::new();
         for pin in pins {
-            let full = workspace_root.join(&pin.rel_path);
-            match fs::read(&full) {
+            match resolve_contained_file(workspace_root, &pin.rel_path)
+                .and_then(|full| fs::read(&full).map_err(|e| e.to_string()))
+            {
                 Ok(bytes) => {
                     let actual = sha256_hex(&bytes);
                     if actual != pin.sha256 {
@@ -363,10 +423,10 @@ impl PanoptikonStore {
             report.suppressed_count,
             duration_ms
         );
-        let receipt = self.append_ledger_entry(&event_id, &payload)?;
+        self.with_immediate_tx(|conn| {
+            let receipt = Self::append_ledger_entry_tx(conn, &event_id, &payload)?;
 
-        self.conn
-            .execute(
+            conn.execute(
                 "INSERT INTO gorgon_metrics (ts, panoptes_score, warnings, blocks, duration_ms)
                  VALUES (?1, ?2, ?3, ?4, ?5)",
                 params![
@@ -379,11 +439,10 @@ impl PanoptikonStore {
             )
             .map_err(|e| format!("failed to insert gorgon_metrics: {e}"))?;
 
-        for v in &report.verdicts {
-            for f in &v.findings {
-                let sig = format!("{}:{}", v.name, f.code);
-                self.conn
-                    .execute(
+            for v in &report.verdicts {
+                for f in &v.findings {
+                    let sig = format!("{}:{}", v.name, f.code);
+                    conn.execute(
                         "INSERT INTO sisyphus_friction (signature, module_name, count, last_seen, sample_message)
                          VALUES (?1, ?2, 1, ?3, ?4)
                          ON CONFLICT(signature) DO UPDATE SET
@@ -393,9 +452,10 @@ impl PanoptikonStore {
                         params![sig, v.name, now as i64, f.message],
                     )
                     .map_err(|e| format!("failed to upsert sisyphus_friction: {e}"))?;
+                }
             }
-        }
-        Ok(receipt)
+            Ok(receipt)
+        })
     }
 
     /// Returns recurring findings (`count >= min_count`) distilled into candidate rules (`OUROBOROS LOOP`).

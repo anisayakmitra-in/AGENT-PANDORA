@@ -1149,6 +1149,7 @@
 
   let integrityInFlight = false;
   let integrityFilter = "all";
+  let integrityLayerFilter = null;
   let lastIntegrityReport = null;
 
   function renderReviewIntegrityStrip(report) {
@@ -1158,18 +1159,45 @@
     strip.hidden = false;
     strip.innerHTML = "";
 
+    const scoreVal = Math.max(0, Math.min(1000, Number(report.panoptes_score ?? 1000)));
     const head = el("div", "review-integrity-head");
-    const left = el("div", "review-integrity-left");
-    left.appendChild(
-      el("span", "review-integrity-score", `Checks: ${report.panoptes_score ?? 1000}/1000`)
-    );
-    left.appendChild(
+    const left = el("div", "review-gauge-wrap");
+
+    const svgNs = "http://www.w3.org/2000/svg";
+    const gauge = document.createElementNS(svgNs, "svg");
+    gauge.setAttribute("viewBox", "0 0 36 36");
+    gauge.setAttribute("class", "panoptes-gauge");
+    gauge.setAttribute("aria-hidden", "true");
+    const r = 15;
+    const circ = 2 * Math.PI * r;
+    const track = document.createElementNS(svgNs, "circle");
+    track.setAttribute("cx", "18");
+    track.setAttribute("cy", "18");
+    track.setAttribute("r", String(r));
+    track.setAttribute("class", "panoptes-gauge-track");
+    const arc = document.createElementNS(svgNs, "circle");
+    arc.setAttribute("cx", "18");
+    arc.setAttribute("cy", "18");
+    arc.setAttribute("r", String(r));
+    const arcState = (report.blocked ?? 0) > 0 ? " is-block" : (report.warned ?? 0) > 0 ? " is-warn" : "";
+    arc.setAttribute("class", `panoptes-gauge-arc${arcState}`);
+    arc.setAttribute("stroke-dasharray", circ.toFixed(2));
+    arc.setAttribute("stroke-dashoffset", (circ * (1 - scoreVal / 1000)).toFixed(2));
+    gauge.appendChild(track);
+    gauge.appendChild(arc);
+
+    const scoreCol = el("div", "review-integrity-left");
+    scoreCol.appendChild(el("span", "review-integrity-score", `PANOPTES: ${scoreVal}/1000`));
+    scoreCol.appendChild(
       el(
         "span",
         "review-integrity-meta",
         `${report.passed ?? 0} passed · ${report.warned ?? 0} warnings · ${report.blocked ?? 0} blocking`
       )
     );
+    left.appendChild(gauge);
+    left.appendChild(scoreCol);
+
     const right = el("div", "review-integrity-actions");
     const rerunBtn = el("button", "m3-btn m3-btn-ghost m3-btn-xs", "Re-run");
     rerunBtn.type = "button";
@@ -1180,20 +1208,32 @@
     strip.appendChild(head);
 
     if (Array.isArray(report.layers) && report.layers.length) {
-      const layerRow = el("div", "review-integrity-layers");
+      const matrix = el("div", "review-layer-matrix");
       report.layers.forEach((ls) => {
         const stateCls = ls.blocked > 0 ? "is-block" : ls.warned > 0 ? "is-warn" : "is-ok";
-        const chip = el("span", `review-layer-chip ${stateCls}`);
-        chip.title = `${ls.label}: ${ls.passed}/${ls.total} passed (min ${ls.min_score}/1000)`;
-        chip.appendChild(el("span", "review-layer-dot"));
-        chip.appendChild(el("span", "", ls.label));
-        layerRow.appendChild(chip);
+        const isActive = integrityLayerFilter === ls.label;
+        const tile = el("button", `review-layer-tile ${stateCls}${isActive ? " active" : ""}`);
+        tile.type = "button";
+        tile.title = `${ls.label}: ${ls.passed}/${ls.total} passed (min ${ls.min_score}/1000)`;
+        tile.addEventListener("click", () => {
+          integrityLayerFilter = integrityLayerFilter === ls.label ? null : ls.label;
+          renderReviewIntegrityStrip(lastIntegrityReport);
+        });
+        const tHead = el("div", "review-layer-tile-head");
+        tHead.appendChild(el("span", "", ls.label));
+        tHead.appendChild(el("span", "review-layer-dot"));
+        tile.appendChild(tHead);
+        tile.appendChild(
+          el("div", "review-layer-tile-meta", `${ls.passed}/${ls.total} ok · min ${ls.min_score}`)
+        );
+        matrix.appendChild(tile);
       });
-      strip.appendChild(layerRow);
+      strip.appendChild(matrix);
     }
 
     const findings = [];
     (report.verdicts || []).forEach((v) => {
+      if (integrityLayerFilter && v.layer !== integrityLayerFilter) return;
       (v.findings || []).forEach((f) => {
         findings.push({
           module: v.name,
@@ -1251,8 +1291,9 @@
     try {
       const report = await inv("get_panoptikon_scan");
       renderReviewIntegrityStrip(report);
-    } catch (_) {
-      // Optional local check — stay quiet if backend is unavailable
+    } catch (err) {
+      strip.hidden = false;
+      strip.textContent = `Integrity check error: ${err?.message || err || "unavailable"}`;
     } finally {
       integrityInFlight = false;
     }
@@ -1854,6 +1895,8 @@
     if (section === "controls") {
       loadPanoptikonControls();
       loadPanoptikonLedger();
+      loadPanoptikonPins();
+      loadPanoptikonIgnore();
     }
   }
   document.querySelectorAll(".settings-link").forEach((btn) => {
@@ -1920,7 +1963,11 @@
     });
   }
 
-  const PANOPTIKON_BRIDGE_BASE = "http://127.0.0.1:47120";
+  const PANOPTIKON_BRIDGE_BASE =
+    window.__PANDORA_BRIDGE_URL__ ||
+    (window.location?.origin?.startsWith("http")
+      ? window.location.origin
+      : "http://127.0.0.1:47120");
   async function callPanoptikonApi(tauriCmd, tauriArgs, httpPath, httpOpts = {}) {
     const inv = window.__TAURI__?.core?.invoke;
     if (inv) {
@@ -1944,12 +1991,14 @@
       const res = await callPanoptikonApi("get_panoptikon_policy", {}, "/api/panoptikon/policy");
       panoptikonPolicyCache = Array.isArray(res?.modules) ? res.modules : [];
       renderPanoptikonPolicyList();
-    } catch (_) {
+    } catch (err) {
       if (listEl) {
         listEl.innerHTML = "";
         const msg = document.createElement("div");
         msg.className = "panoptikon-empty";
-        msg.textContent = "Workspace check controls unavailable (local runtime offline).";
+        msg.textContent = window.__TAURI__?.core?.invoke
+          ? `Failed to load workspace check policy: ${err?.message || err || "error"}`
+          : "Workspace check controls unavailable (local runtime offline).";
         listEl.appendChild(msg);
       }
     }
@@ -2011,13 +2060,248 @@
           listEl.appendChild(row);
         });
       }
-    } catch (_) {
-      if (statusEl) statusEl.textContent = "Audit ledger unavailable (local runtime offline)";
+    } catch (err) {
+      if (statusEl) {
+        statusEl.textContent = window.__TAURI__?.core?.invoke
+          ? `Ledger unavailable: ${err?.message || err || "error"}`
+          : "Audit ledger unavailable (local runtime offline)";
+      }
     }
   }
 
   document.getElementById("panoptikon-module-filter")?.addEventListener("input", renderPanoptikonPolicyList);
   document.getElementById("btn-refresh-ledger")?.addEventListener("click", loadPanoptikonLedger);
+
+  async function loadPanoptikonPins() {
+    const statusEl = document.getElementById("panoptikon-pins-status");
+    const listEl = document.getElementById("panoptikon-pins-list");
+    if (!listEl) return;
+    try {
+      const res = await callPanoptikonApi("get_panoptikon_pins", {}, "/api/panoptikon/pins");
+      const pins = Array.isArray(res?.pins) ? res.pins : [];
+      const drifts = Array.isArray(res?.drifts) ? res.drifts : [];
+      const driftSet = new Set(drifts.map((d) => d.rel_path));
+      if (statusEl) {
+        statusEl.textContent = drifts.length
+          ? `${pins.length} pinned · ${drifts.length} drift alert(s)`
+          : `${pins.length} pinned · all intact`;
+      }
+      listEl.innerHTML = "";
+      if (!pins.length) {
+        listEl.appendChild(el("div", "panoptikon-empty", "No pinned invariant files yet."));
+        return;
+      }
+      pins.forEach((p) => {
+        const drifted = driftSet.has(p.rel_path);
+        const row = el(
+          "div",
+          "panoptikon-ledger-row",
+          `${drifted ? "[DRIFT]" : "[OK]"} ${p.rel_path} · ${String(p.sha256 || "").slice(0, 12)}`
+        );
+        listEl.appendChild(row);
+      });
+    } catch (err) {
+      if (window.__TAURI__?.core?.invoke && statusEl) {
+        statusEl.textContent = `Pins unavailable: ${err?.message || err || "error"}`;
+      }
+    }
+  }
+
+  async function pinWorkspaceFile() {
+    const inp = document.getElementById("panoptikon-pin-input");
+    const relPath = (inp?.value || "").trim();
+    if (!relPath) {
+      toast("Enter a workspace-relative path to pin");
+      return;
+    }
+    try {
+      await callPanoptikonApi("pin_panoptikon_file", { relPath }, "/api/panoptikon/pins", {
+        method: "POST",
+        body: JSON.stringify({ rel_path: relPath }),
+      });
+      if (inp) inp.value = "";
+      toast(`Pinned ${relPath}`);
+      loadPanoptikonPins();
+    } catch (err) {
+      toast(String(err?.message || err || "Failed to pin file"));
+    }
+  }
+
+  async function loadPanoptikonIgnore() {
+    const area = document.getElementById("panoptikon-ignore-text");
+    const statusEl = document.getElementById("panoptikon-ignore-status");
+    if (!area) return;
+    try {
+      const res = await callPanoptikonApi("get_panoptikon_ignore", {}, "/api/panoptikon/ignore");
+      area.value = res?.content || "";
+      if (statusEl) {
+        statusEl.textContent = `${res?.rules_count ?? 0} active rule(s) (MOLOCH & Critical remain locked)`;
+      }
+    } catch (_) {}
+  }
+
+  async function savePanoptikonIgnore() {
+    const area = document.getElementById("panoptikon-ignore-text");
+    const statusEl = document.getElementById("panoptikon-ignore-status");
+    if (!area) return;
+    try {
+      const res = await callPanoptikonApi(
+        "save_panoptikon_ignore",
+        { content: area.value },
+        "/api/panoptikon/ignore",
+        { method: "POST", body: JSON.stringify({ content: area.value }) }
+      );
+      if (statusEl) {
+        statusEl.textContent = `${res?.rules_count ?? 0} active rule(s) saved`;
+      }
+      toast("Saved .panoptikonignore rules");
+    } catch (err) {
+      toast(String(err?.message || err || "Failed to save .panoptikonignore"));
+    }
+  }
+
+  document.getElementById("btn-pin-file")?.addEventListener("click", pinWorkspaceFile);
+  document.getElementById("btn-save-ignore")?.addEventListener("click", savePanoptikonIgnore);
+
+  async function refreshFactoryPanels() {
+    const txList = document.getElementById("factory-tx-list");
+    const harnessRow = document.getElementById("factory-harnesses-list");
+    const handoffList = document.getElementById("factory-handoffs-list");
+    if (!txList && !harnessRow && !handoffList) return;
+
+    if (txList) {
+      try {
+        const txs = await callPanoptikonApi("list_patch_transactions", {}, "/api/tx");
+        txList.innerHTML = "";
+        if (!Array.isArray(txs) || !txs.length) {
+          txList.appendChild(el("div", "panoptikon-empty", "No patch checkpoints recorded yet."));
+        } else {
+          txs.slice(0, 8).forEach((tx) => {
+            const row = el("div", "factory-tx-row");
+            const meta = el("div", "factory-tx-meta");
+            meta.appendChild(
+              el("div", "factory-tx-id", `${tx.tx_id} [${tx.status}] · ${(tx.files_changed || []).length} file(s)`)
+            );
+            meta.appendChild(el("div", "factory-tx-desc", tx.description || ""));
+            const actions = el("div", "factory-tx-actions");
+            const inspectBtn = el("button", "m3-btn m3-btn-ghost m3-btn-xs", "Diff");
+            inspectBtn.type = "button";
+            inspectBtn.addEventListener("click", () => inspectPatchTx(tx.tx_id));
+            actions.appendChild(inspectBtn);
+            if (tx.status !== "rolled_back") {
+              const rbBtn = el("button", "m3-btn m3-btn-outlined m3-btn-xs", "Rollback");
+              rbBtn.type = "button";
+              rbBtn.addEventListener("click", () => rollbackPatchTx(tx.tx_id));
+              actions.appendChild(rbBtn);
+            }
+            row.appendChild(meta);
+            row.appendChild(actions);
+            txList.appendChild(row);
+          });
+        }
+      } catch (_) {}
+    }
+
+    if (harnessRow) {
+      try {
+        const harnesses = await callPanoptikonApi("list_acp_harnesses", {}, "/api/harnesses");
+        harnessRow.innerHTML = "";
+        (Array.isArray(harnesses) ? harnesses : []).forEach((h) => {
+          const pill = el(
+            "span",
+            `factory-harness-pill${h.installed ? " is-installed" : ""}`,
+            `${h.spec?.display_name || h.spec?.id}: ${h.installed ? "ready" : "missing"}`
+          );
+          harnessRow.appendChild(pill);
+        });
+      } catch (_) {}
+    }
+
+    if (handoffList) {
+      try {
+        const handoffs = await callPanoptikonApi("list_harness_handoffs", {}, "/api/handoffs");
+        handoffList.innerHTML = "";
+        if (!Array.isArray(handoffs) || !handoffs.length) {
+          handoffList.appendChild(el("div", "panoptikon-empty", "No handoff packets recorded yet."));
+        } else {
+          handoffs.slice(0, 6).forEach((pkt) => {
+            const row = el("div", "factory-handoff-row");
+            const meta = el("div", "factory-handoff-meta");
+            meta.appendChild(
+              el(
+                "div",
+                "factory-tx-id",
+                `${pkt.handoff_id}: ${pkt.from_harness} -> ${pkt.to_harness} · ${String(pkt.integrity_sha256 || "").slice(0, 10)}`
+              )
+            );
+            meta.appendChild(el("div", "factory-tx-desc", pkt.goal || ""));
+            row.appendChild(meta);
+            handoffList.appendChild(row);
+          });
+        }
+      } catch (_) {}
+    }
+  }
+
+  async function inspectPatchTx(txId) {
+    const diffEl = document.getElementById("factory-tx-diff-view");
+    if (!diffEl) return;
+    try {
+      const receipt = await callPanoptikonApi(
+        "inspect_patch_transaction",
+        { txId },
+        "/api/tx/inspect",
+        { method: "POST", body: JSON.stringify({ tx_id: txId }) }
+      );
+      diffEl.hidden = false;
+      diffEl.textContent = receipt?.unified_diff || `No unified diff for ${txId}`;
+    } catch (err) {
+      toast(String(err?.message || err || "Could not inspect patch transaction"));
+    }
+  }
+
+  async function rollbackPatchTx(txId) {
+    try {
+      await callPanoptikonApi(
+        "rollback_patch_transaction",
+        { txId },
+        "/api/tx/rollback",
+        { method: "POST", body: JSON.stringify({ tx_id: txId }) }
+      );
+      toast(`Rolled back ${txId}`);
+      refreshFactoryPanels();
+    } catch (err) {
+      toast(String(err?.message || err || "Rollback failed"));
+    }
+  }
+
+  async function launchHarnessHandoff() {
+    const sel = document.getElementById("handoff-harness-select");
+    const goalInp = document.getElementById("handoff-goal-input");
+    const toHarness = sel?.value || "agy";
+    const goal = (goalInp?.value || "").trim();
+    if (!goal) {
+      toast("Enter a handoff goal");
+      return;
+    }
+    try {
+      await callPanoptikonApi(
+        "create_harness_handoff",
+        { toHarness, goal },
+        "/api/handoffs",
+        { method: "POST", body: JSON.stringify({ to_harness: toHarness, goal }) }
+      );
+      if (goalInp) goalInp.value = "";
+      toast(`Handoff packet created for ${toHarness}`);
+      refreshFactoryPanels();
+    } catch (err) {
+      toast(String(err?.message || err || "Could not create handoff"));
+    }
+  }
+
+  document.getElementById("btn-refresh-factory")?.addEventListener("click", refreshFactoryPanels);
+  document.getElementById("btn-launch-handoff")?.addEventListener("click", launchHarnessHandoff);
+  document.getElementById("nav-factory")?.addEventListener("click", refreshFactoryPanels);
 
   // Profile name sync
   const profileInp = document.getElementById("profile-name");
@@ -2104,6 +2388,101 @@
   syncPetMascot(localStorage.getItem(PET_KEY) === "1");
   petToggleApp?.addEventListener("change", () => syncPetMascot(petToggleApp.checked));
   petToggleTab?.addEventListener("change", () => syncPetMascot(petToggleTab.checked));
+
+  // UI Mode toggle (Spatial 3D reactive vs Neutral Studio flat) + rAF-batched pointer spotlight/tilt
+  const UI_MODE_KEY = "pandora-studio-ui-mode";
+  const uiModeSelect = document.getElementById("ui-mode-select");
+  const uiModeToggleBtn = document.getElementById("toggle-ui-mode-btn");
+  const reducedMotionMq = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  function applyUiMode(mode) {
+    const clean = mode === "neutral" ? "neutral" : "spatial";
+    document.body.dataset.uiMode = clean;
+    if (uiModeSelect) uiModeSelect.value = clean;
+    if (uiModeToggleBtn) {
+      const isSpatial = clean === "spatial";
+      uiModeToggleBtn.setAttribute("aria-pressed", String(isSpatial));
+      const lbl = uiModeToggleBtn.querySelector(".tb-lbl");
+      if (lbl) lbl.textContent = isSpatial ? "Spatial 3D" : "Neutral";
+    }
+    try { localStorage.setItem(UI_MODE_KEY, clean); } catch (_) {}
+  }
+
+  let savedUiMode = "spatial";
+  try {
+    const storedMode = localStorage.getItem(UI_MODE_KEY);
+    if (storedMode === "neutral" || storedMode === "spatial") savedUiMode = storedMode;
+  } catch (_) {}
+  applyUiMode(savedUiMode);
+
+  uiModeSelect?.addEventListener("change", () => applyUiMode(uiModeSelect.value));
+  uiModeToggleBtn?.addEventListener("click", () => {
+    const next = document.body.dataset.uiMode === "spatial" ? "neutral" : "spatial";
+    applyUiMode(next);
+    toast(next === "spatial" ? "Spatial 3D UI enabled" : "Neutral Studio UI enabled");
+  });
+
+  const mainStage = document.getElementById("main-content");
+  if (mainStage) {
+    let rafPending = false;
+    let lastClientX = 0;
+    let lastClientY = 0;
+    let activeHoverEl = null;
+
+    const resetTilt = (node) => {
+      if (!node) return;
+      node.style.removeProperty("--rx");
+      node.style.removeProperty("--ry");
+      node.style.removeProperty("--tz");
+    };
+
+    mainStage.addEventListener("pointermove", (ev) => {
+      if (document.body.dataset.uiMode !== "spatial" || reducedMotionMq.matches) return;
+      lastClientX = ev.clientX;
+      lastClientY = ev.clientY;
+      const target = ev.target instanceof Element
+        ? ev.target.closest(".prompt-chip.tile, .m3-card, .composer-box, .panoptikon-mod-row")
+        : null;
+      if (activeHoverEl && activeHoverEl !== target) resetTilt(activeHoverEl);
+      activeHoverEl = target;
+
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(() => {
+        rafPending = false;
+        const stageRect = mainStage.getBoundingClientRect();
+        const cardRect = activeHoverEl ? activeHoverEl.getBoundingClientRect() : null;
+        mainStage.style.setProperty("--mx", `${lastClientX - stageRect.left}px`);
+        mainStage.style.setProperty("--my", `${lastClientY - stageRect.top}px`);
+
+        if (activeHoverEl && cardRect && cardRect.width > 0 && cardRect.height > 0) {
+          const x = lastClientX - cardRect.left;
+          const y = lastClientY - cardRect.top;
+          activeHoverEl.style.setProperty("--x", `${x}px`);
+          activeHoverEl.style.setProperty("--y", `${y}px`);
+          if (activeHoverEl.classList.contains("prompt-chip")) {
+            const nx = (x / cardRect.width - 0.5) * 2;
+            const ny = (y / cardRect.height - 0.5) * 2;
+            activeHoverEl.style.setProperty("--ry", `${(nx * 5).toFixed(2)}deg`);
+            activeHoverEl.style.setProperty("--rx", `${(-ny * 5).toFixed(2)}deg`);
+            activeHoverEl.style.setProperty("--tz", "4px");
+          }
+        }
+      });
+    }, { passive: true });
+
+    mainStage.addEventListener("pointerleave", () => {
+      resetTilt(activeHoverEl);
+      activeHoverEl = null;
+    });
+
+    reducedMotionMq.addEventListener("change", () => {
+      if (reducedMotionMq.matches) {
+        resetTilt(activeHoverEl);
+        activeHoverEl = null;
+      }
+    });
+  }
 
   // Real-density topbar context pill + composer runtime meta + project-aware suggestion tile
   function syncTopbarAndComposerMeta(state) {

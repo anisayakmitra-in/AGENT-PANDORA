@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="pandora-studio.css" />
   </head>
-  <body data-theme="aurora">
+  <body data-theme="aurora" data-ui-mode="spatial">
     <a class="skip-link" href="#main-content">Skip to main content</a>
     <div id="app-shell" class="m3-shell">
       <div id="drawer-scrim" class="drawer-scrim" hidden></div>
@@ -37,7 +37,7 @@
             <button class="pop-item" role="menuitem" type="button" data-goto="provider"><span>Settings</span><kbd>Ctrl+,</kbd></button>
             <button class="pop-item" role="menuitem" type="button" data-goto="cockpit"><span>Activity</span><kbd>Alt+3</kbd></button>
             <button class="pop-item" role="menuitem" type="button" data-action="palette"><span>Commands</span><kbd>Ctrl+K</kbd></button>
-            <span id="version-badge" class="pop-note">v4.4.3 Studio</span>
+            <span id="version-badge" class="pop-note">v4.4.4 Studio</span>
           </div>
         </div>
 
@@ -150,6 +150,10 @@
           </div>
 
           <div class="topbar-right">
+            <button id="toggle-ui-mode-btn" class="tb-toggle-btn" type="button" aria-pressed="true" title="Toggle UI Style (Spatial 3D / Neutral)" aria-label="Toggle UI Style">
+              <svg class="sb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7l9-5zM12 22V12M21 7l-9 5-9-5"/></svg>
+              <span class="tb-lbl">Spatial 3D</span>
+            </button>
             <button id="topbar-share-btn" class="m3-btn m3-btn-ghost m3-btn-sm" type="button" title="Share">
               <svg class="sb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M16 6l-4-4-4 4M12 2v13"/></svg>
               <span class="tb-lbl">Share</span>
@@ -494,6 +498,45 @@
                     <button class="m3-btn m3-btn-outlined m3-btn-sm factory-run-btn" type="button" data-task="chaos_probe">Run</button>
                   </article>
                 </div>
+
+                <div class="factory-panels-grid">
+                  <section class="m3-card factory-panel-card" aria-label="PatchTx Checkpoint Timeline">
+                    <div class="panoptikon-controls-head">
+                      <div>
+                        <div class="panoptikon-controls-title">PatchTx Checkpoint Timeline</div>
+                        <div class="panoptikon-controls-sub">Atomic workspace patches with SHA-256 verification &amp; 1-click rollback</div>
+                      </div>
+                      <button id="btn-refresh-factory" class="ghost-btn" type="button">Refresh</button>
+                    </div>
+                    <div id="factory-tx-list" class="factory-tx-list">
+                      <div class="panoptikon-empty">No patch checkpoints recorded yet.</div>
+                    </div>
+                    <div id="factory-tx-diff-view" class="factory-tx-diff-view" hidden></div>
+                  </section>
+
+                  <section class="m3-card factory-panel-card" aria-label="Cross-Harness Handoffs">
+                    <div class="panoptikon-controls-head">
+                      <div>
+                        <div class="panoptikon-controls-title">Cross-Harness Handoffs</div>
+                        <div class="panoptikon-controls-sub">Detected ACP harnesses &amp; SHA-256 verified task handoff replay</div>
+                      </div>
+                    </div>
+                    <div id="factory-harnesses-list" class="factory-harnesses-row"></div>
+                    <div class="factory-handoff-form">
+                      <select id="handoff-harness-select" class="m3-textfield factory-select" aria-label="Target harness">
+                        <option value="agy">Antigravity (agy)</option>
+                        <option value="dsh">DeepSeek Harness (dsh)</option>
+                        <option value="grok">Grok CLI (grok)</option>
+                        <option value="kiro">Kiro CLI (kiro)</option>
+                      </select>
+                      <input id="handoff-goal-input" class="m3-textfield factory-goal-input" type="text" placeholder="Handoff goal (links active PatchTx checkpoints)..." aria-label="Handoff goal" />
+                      <button id="btn-launch-handoff" class="m3-btn m3-btn-filled m3-btn-sm" type="button">Launch Handoff</button>
+                    </div>
+                    <div id="factory-handoffs-list" class="factory-handoffs-list">
+                      <div class="panoptikon-empty">No handoff packets recorded yet.</div>
+                    </div>
+                  </section>
+                </div>
               </section>
 
               <!-- TAB 5: REVIEW (Diff view ONLY) -->
@@ -768,7 +811,7 @@
                       <h3>General</h3>
                       <div class="m3-card">
                         <p class="m3-overline">Zero telemetry, zero analytics, zero tracking cookies. Model calls go only to the provider you configure.</p>
-                        <div class="kv-row"><span>Version</span><span>4.4.3 Studio</span></div>
+                        <div class="kv-row"><span>Version</span><span>4.4.4 Studio</span></div>
                         <div class="kv-row"><span>Runtime</span><span>Local</span></div>
                       </div>
                     </div>
@@ -789,6 +832,11 @@
                           <option value="aurora">Dark (Default)</option>
                           <option value="oled">Black</option>
                           <option value="light">Light</option>
+                        </select>
+                        <label class="m3-label" for="ui-mode-select">UI Style</label>
+                        <select id="ui-mode-select" class="m3-textfield" aria-label="UI Style">
+                          <option value="spatial">Spatial 3D (Reactive)</option>
+                          <option value="neutral">Neutral Studio (Flat)</option>
                         </select>
                         <label class="m3-label" for="appearance-accent">Accent</label>
                         <input id="appearance-accent" class="color-input" type="color" value="#8B7CF6" />
@@ -916,6 +964,33 @@
                         <div id="panoptikon-ledger-list" class="panoptikon-ledger-list">
                           <div class="panoptikon-empty">No recorded audit entries yet.</div>
                         </div>
+                      </div>
+
+                      <div id="panoptikon-pins-card" class="m3-card panoptikon-controls-card">
+                        <div class="panoptikon-controls-head">
+                          <div>
+                            <div class="panoptikon-controls-title">Pinned Invariants (MNEMOSYNE)</div>
+                            <div id="panoptikon-pins-status" class="panoptikon-controls-sub">SHA-256 tamper-checked workspace files</div>
+                          </div>
+                        </div>
+                        <div class="panoptikon-pin-form">
+                          <input id="panoptikon-pin-input" class="m3-textfield" type="text" placeholder="Relative path (e.g. Cargo.toml, AGENTS.md)" aria-label="Relative file path to pin" />
+                          <button id="btn-pin-file" class="m3-btn m3-btn-outlined m3-btn-sm" type="button">Pin File</button>
+                        </div>
+                        <div id="panoptikon-pins-list" class="panoptikon-ledger-list">
+                          <div class="panoptikon-empty">No pinned invariant files yet.</div>
+                        </div>
+                      </div>
+
+                      <div id="panoptikon-ignore-card" class="m3-card panoptikon-controls-card">
+                        <div class="panoptikon-controls-head">
+                          <div>
+                            <div class="panoptikon-controls-title">Suppression Rules (.panoptikonignore)</div>
+                            <div id="panoptikon-ignore-status" class="panoptikon-controls-sub">Non-critical overrides (MOLOCH &amp; Critical remain locked)</div>
+                          </div>
+                          <button id="btn-save-ignore" class="m3-btn m3-btn-outlined m3-btn-sm" type="button">Save Rules</button>
+                        </div>
+                        <textarea id="panoptikon-ignore-text" class="m3-textfield panoptikon-ignore-textarea" rows="4" placeholder="# code:ATLAS_FILE_GROWTH&#10;# path:docs/&#10;# module:atlas-weight" aria-label="Panoptikon ignore rules"></textarea>
                       </div>
                     </div>
 

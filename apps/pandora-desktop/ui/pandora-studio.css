@@ -48,6 +48,11 @@
   --c-diff-add: #22C55E;
   --c-diff-del: #F87171;
   --c-full-access: #F59E0B;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
 }
 
 /* Dark theme (DEFAULT — Neutral) */
@@ -1659,6 +1664,357 @@ textarea.m3-textfield {
   padding: 6px 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
+/* === Spatial 3D & Reactive UI Mode (body[data-ui-mode="spatial"]) === */
+body[data-ui-mode="spatial"] #main-content {
+  position: relative;
+  isolation: isolate;
 }
+
+body[data-ui-mode="spatial"] #main-content::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image: radial-gradient(rgba(139, 124, 246, 0.22) 1px, transparent 1px);
+  background-size: 24px 24px;
+  -webkit-mask-image: radial-gradient(220px circle at var(--mx, 50%) var(--my, 30%), #000 0%, transparent 72%);
+  mask-image: radial-gradient(220px circle at var(--mx, 50%) var(--my, 30%), #000 0%, transparent 72%);
+  opacity: 0;
+  transition: opacity 0.45s var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body[data-ui-mode="spatial"] #main-content:hover::before {
+    opacity: 0.7;
+  }
+}
+
+body[data-ui-mode="spatial"] #main-content > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Cursor-reactive 1px border sheen & subtle surface glow */
+body[data-ui-mode="spatial"] .m3-card,
+body[data-ui-mode="spatial"] .prompt-chip.tile,
+body[data-ui-mode="spatial"] .composer-box,
+body[data-ui-mode="spatial"] .panoptikon-mod-row {
+  position: relative;
+  overflow: hidden;
+  transition: transform 240ms var(--ease-out), border-color 220ms var(--ease-out);
+}
+
+body[data-ui-mode="spatial"] .m3-card::before,
+body[data-ui-mode="spatial"] .prompt-chip.tile::before,
+body[data-ui-mode="spatial"] .composer-box::before,
+body[data-ui-mode="spatial"] .panoptikon-mod-row::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(220px circle at var(--x, 50%) var(--y, 0%), rgba(139, 124, 246, 0.75), transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.5s var(--ease-out);
+}
+
+body[data-ui-mode="spatial"] .m3-card::after,
+body[data-ui-mode="spatial"] .prompt-chip.tile::after,
+body[data-ui-mode="spatial"] .composer-box::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(260px circle at var(--x, 50%) var(--y, 0%), rgba(139, 124, 246, 0.09), transparent 62%);
+  opacity: 0;
+  transition: opacity 0.5s var(--ease-out);
+}
+
+body[data-ui-mode="spatial"] .m3-card > *,
+body[data-ui-mode="spatial"] .prompt-chip.tile > *,
+body[data-ui-mode="spatial"] .composer-box > *,
+body[data-ui-mode="spatial"] .panoptikon-mod-row > * {
+  position: relative;
+  z-index: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body[data-ui-mode="spatial"] .m3-card:hover::before,
+  body[data-ui-mode="spatial"] .prompt-chip.tile:hover::before,
+  body[data-ui-mode="spatial"] .composer-box:hover::before,
+  body[data-ui-mode="spatial"] .composer-box:focus-within::before,
+  body[data-ui-mode="spatial"] .panoptikon-mod-row:hover::before {
+    opacity: 1;
+    transition-duration: 0.25s;
+  }
+
+  body[data-ui-mode="spatial"] .m3-card:hover::after,
+  body[data-ui-mode="spatial"] .prompt-chip.tile:hover::after,
+  body[data-ui-mode="spatial"] .composer-box:hover::after {
+    opacity: 1;
+    transition-duration: 0.35s;
+  }
+}
+
+@media (hover: none) {
+  body[data-ui-mode="spatial"] .m3-card::before,
+  body[data-ui-mode="spatial"] .prompt-chip.tile::before {
+    --x: 50%;
+    --y: 0%;
+    opacity: 0.45;
+  }
+}
+
+/* Restrained 3D perspective tilt on hero prompt tiles & logo */
+body[data-ui-mode="spatial"] .tiles {
+  perspective: 900px;
+}
+
+body[data-ui-mode="spatial"] .prompt-chip.tile {
+  transform-style: preserve-3d;
+  transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(var(--tz, 0px));
+  will-change: transform;
+}
+
+body[data-ui-mode="spatial"] .prompt-chip.tile strong {
+  transform: translateZ(10px);
+}
+
+body[data-ui-mode="spatial"] .sb-logo {
+  transition: transform 320ms var(--ease-spring);
+}
+
+body[data-ui-mode="spatial"] .sb-title:hover .sb-logo {
+  transform: perspective(220px) rotateY(-12deg) rotateX(8deg) scale(1.06);
+}
+
+/* Tactile press feedback */
+body[data-ui-mode="spatial"] .m3-btn:active,
+body[data-ui-mode="spatial"] .tb-toggle-btn:active,
+body[data-ui-mode="spatial"] .prompt-chip.tile:active,
+body[data-ui-mode="spatial"] .m3-nav-item:active {
+  transform: scale(0.97);
+  transition-duration: 160ms;
+}
+
+/* Smooth panel & popover entrances (command palette stays 0ms instant) */
+@keyframes spatialPanelIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+body[data-ui-mode="spatial"] .tab.active {
+  animation: spatialPanelIn 220ms var(--ease-out) both;
+}
+
+body[data-ui-mode="spatial"] .popover {
+  transform-origin: top center;
+  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+
+@starting-style {
+  body[data-ui-mode="spatial"] .popover:not([hidden]) {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-ui-mode="spatial"] #main-content::before {
+    display: none;
+  }
+  body[data-ui-mode="spatial"] .prompt-chip.tile,
+  body[data-ui-mode="spatial"] .sb-logo,
+  body[data-ui-mode="spatial"] .m3-btn:active,
+  body[data-ui-mode="spatial"] .tb-toggle-btn:active,
+  body[data-ui-mode="spatial"] .m3-nav-item:active {
+    transform: none !important;
+    transition: opacity 200ms ease-out !important;
+  }
+  body[data-ui-mode="spatial"] .tab.active {
+    animation: none;
+    transition: opacity 220ms ease-out;
+  }
+  body[data-ui-mode="spatial"] .popover {
+    transition: opacity 180ms ease-out;
+  }
+}
+
+/* === PANOPTIKON 8-Layer Matrix, Gauge, Pins & Factory PatchTx/Handoff UI === */
+.review-gauge-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.panoptes-gauge {
+  width: 38px;
+  height: 38px;
+  flex: none;
+}
+.panoptes-gauge-track {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 3.5;
+}
+.panoptes-gauge-arc {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+  transition: stroke-dashoffset 480ms var(--ease-out);
+}
+.panoptes-gauge-arc.is-warn { stroke: var(--amber); }
+.panoptes-gauge-arc.is-block { stroke: var(--danger); }
+
+.review-layer-matrix {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 8px;
+  margin: 8px 0;
+}
+.review-layer-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: var(--r-card);
+  border: 1px solid var(--border);
+  background: var(--surface-card);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+.review-layer-tile:hover { border-color: var(--border-strong); }
+.review-layer-tile.active { border-color: var(--accent); background: var(--accent-soft); }
+.review-layer-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.review-layer-tile-meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+}
+
+.panoptikon-pin-form,
+.factory-handoff-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.panoptikon-pin-form .m3-textfield { flex: 1; min-width: 180px; }
+.panoptikon-ignore-textarea {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  resize: vertical;
+}
+
+.factory-panels-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+.factory-panel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+.factory-tx-list,
+.factory-handoffs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.factory-tx-row,
+.factory-handoff-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--r-btn);
+  border: 1px solid var(--border);
+  background: var(--canvas);
+}
+.factory-tx-meta,
+.factory-handoff-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.factory-tx-id {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.factory-tx-desc {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.factory-tx-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.factory-tx-diff-view {
+  margin-top: 6px;
+  padding: 10px;
+  border-radius: var(--r-btn);
+  border: 1px solid var(--border);
+  background: var(--surface-code);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.factory-harnesses-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.factory-harness-pill {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  background: var(--canvas);
+}
+.factory-harness-pill.is-installed {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.factory-select { width: auto; min-width: 155px; }
+.factory-goal-input { flex: 1; min-width: 160px; }
