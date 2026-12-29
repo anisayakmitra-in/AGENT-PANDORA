@@ -1280,6 +1280,15 @@
 
     if (findings.length) {
       const filterRow = el("div", "review-integrity-filters");
+      if (integrityLayerFilter) {
+        const clr = el("button", "review-int-filter active", `Layer: ${integrityLayerFilter} ×`);
+        clr.type = "button";
+        clr.addEventListener("click", () => {
+          integrityLayerFilter = null;
+          renderReviewIntegrityStrip(lastIntegrityReport);
+        });
+        filterRow.appendChild(clr);
+      }
       [
         ["all", `All (${findings.length})`],
         ["block", `Blocking (${findings.filter((f) => f.severity === "critical").length})`],
