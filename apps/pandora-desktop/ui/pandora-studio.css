@@ -1900,7 +1900,16 @@ body[data-ui-mode="spatial"] .popover {
   transition: border-color 180ms var(--ease-out), transform 180ms var(--ease-out);
 }
 .review-layer-tile:hover { border-color: var(--border-strong); }
+.review-layer-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .review-layer-tile.active { border-color: var(--accent); background: var(--accent-soft); }
+body[data-ui-mode="spatial"] .review-layer-tile:hover {
+  transform: translateY(-1px);
+  border-color: rgba(139, 124, 246, 0.55);
+}
+body[data-ui-mode="spatial"] .factory-tx-row:hover,
+body[data-ui-mode="spatial"] .factory-handoff-row:hover {
+  border-color: rgba(139, 124, 246, 0.45);
+}
 .review-layer-tile-head {
   display: flex;
   align-items: center;
