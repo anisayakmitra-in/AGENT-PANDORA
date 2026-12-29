@@ -148,6 +148,7 @@ pub mod pac_bayes_monitor;
 pub mod package_admission;
 pub mod package_distribution;
 pub mod package_store;
+pub mod panoptikon;
 pub mod parliament;
 pub mod patch_tx;
 pub mod path_integral_thermodynamics;

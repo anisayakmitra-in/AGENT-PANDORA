@@ -943,20 +943,29 @@ fn execute_factory_task_sync(
             )
         }
         "review" => {
+            let ctx = pandora_runtime::panoptikon::ArgosCollector::collect(&root);
+            let report = pandora_runtime::panoptikon::PanoptikonKernel::new().evaluate_all(&ctx);
             let out = std::process::Command::new("git")
                 .args(["diff", "--stat"])
                 .current_dir(&root)
                 .output()
                 .map_err(|e| format!("git diff failed: {e}"))?;
             let txt = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            (
-                out.status.success(),
-                if txt.is_empty() {
-                    "Working tree clean — no unreviewed diff.".to_string()
-                } else {
-                    txt
-                },
-            )
+            let header = format!(
+                "Integrity {}/1000 ({} passed, {} warned, {} blocked across {} checks)",
+                report.panoptes_score,
+                report.passed,
+                report.warned,
+                report.blocked,
+                report.total_modules
+            );
+            let ok = out.status.success() && report.blocked == 0;
+            let body = if txt.is_empty() {
+                format!("{header} — Working tree clean.")
+            } else {
+                format!("{header}\n{txt}")
+            };
+            (ok, body)
         }
         "ratchet" => {
             let out = if cfg!(windows) {
@@ -1060,6 +1069,28 @@ async fn run_factory_task(
     tauri::async_runtime::spawn_blocking(move || execute_factory_task_sync(&shared, &task_kind))
         .await
         .map_err(|e| format!("factory join error: {e}"))?
+}
+
+fn panoptikon_scan_in(
+    state: &DesktopState,
+) -> Result<pandora_runtime::panoptikon::PanoptikonReport, String> {
+    let root = state
+        .workspace_root
+        .lock()
+        .map_err(|_| "workspace lock poisoned")?
+        .clone();
+    let ctx = pandora_runtime::panoptikon::ArgosCollector::collect(&root);
+    Ok(pandora_runtime::panoptikon::PanoptikonKernel::new().evaluate_all(&ctx))
+}
+
+#[tauri::command]
+async fn get_panoptikon_scan(
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<pandora_runtime::panoptikon::PanoptikonReport, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || panoptikon_scan_in(&shared))
+        .await
+        .map_err(|e| format!("panoptikon scan join error: {e}"))?
 }
 
 fn git_review_in(state: &DesktopState) -> Result<GitReviewSnapshot, String> {
@@ -1580,6 +1611,7 @@ pub fn handle_loopback_http_with_auth(
             }
         }
         ("GET", "/api/git/review") => json_res(git_review_in(state), 400),
+        ("GET", "/api/panoptikon/scan") => json_res(panoptikon_scan_in(state), 400),
         ("GET", "/api/tx") => json_res(list_tx_in(state), 400),
         ("GET", "/api/harnesses") => (
             200,
@@ -1791,6 +1823,7 @@ pub fn run() {
             select_session,
             set_feature_flag,
             run_factory_task,
+            get_panoptikon_scan,
             get_git_review,
             commit_reviewed_changes,
             list_patch_transactions,
@@ -2163,6 +2196,26 @@ mod tests {
         let oversized = "x".repeat(5 * 1024 * 1024 + 1);
         let write_err = write_file_in(&state, "huge.txt", &oversized).unwrap_err();
         assert!(write_err.contains("5 MB"));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn panoptikon_loopback_scan_returns_all_31_modules() {
+        let tmp = std::env::temp_dir().join(format!(
+            "pandora_desktop_panoptikon_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let state = DesktopState::default();
+        *state.workspace_root.lock().unwrap() = tmp.clone();
+
+        let (code, body) = handle_loopback_http(&state, "GET", "/api/panoptikon/scan", "");
+        assert_eq!(code, 200);
+        let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["total_modules"], 31);
+        assert_eq!(parsed["panoptes_score"], 1000);
 
         let _ = fs::remove_dir_all(&tmp);
     }

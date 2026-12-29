@@ -1144,6 +1144,55 @@
     }
     renderSidePanelFiles(files);
     renderSummaryStrip(files);
+    refreshReviewIntegrityStrip();
+  }
+
+  let integrityInFlight = false;
+  async function refreshReviewIntegrityStrip() {
+    const strip = document.getElementById("review-integrity-strip");
+    if (!strip || integrityInFlight) return;
+    const inv = window.__TAURI__?.core?.invoke;
+    if (!inv) return;
+    integrityInFlight = true;
+    try {
+      const report = await inv("get_panoptikon_scan");
+      if (!report || typeof report.total_modules !== "number") return;
+      strip.hidden = false;
+      strip.innerHTML = "";
+      const head = el("div", "review-integrity-head");
+      const score = el(
+        "span",
+        "review-integrity-score",
+        `Checks: ${report.panoptes_score ?? 1000}/1000`
+      );
+      const counts = el(
+        "span",
+        "",
+        `${report.passed ?? 0} passed · ${report.warned ?? 0} warnings · ${report.blocked ?? 0} blocking`
+      );
+      head.appendChild(score);
+      head.appendChild(counts);
+      strip.appendChild(head);
+
+      const findings = [];
+      (report.verdicts || []).forEach((v) => {
+        (v.findings || []).forEach((f) => {
+          findings.push({ module: v.name, severity: f.severity, message: f.message });
+        });
+      });
+      if (findings.length) {
+        const list = el("div", "review-integrity-findings");
+        findings.slice(0, 6).forEach((item) => {
+          const sevClass = item.severity === "critical" ? " is-block" : item.severity === "high" || item.severity === "warn" ? " is-warn" : "";
+          list.appendChild(el("div", `review-integrity-item${sevClass}`, `• ${item.message}`));
+        });
+        strip.appendChild(list);
+      }
+    } catch (_) {
+      // Optional local check — stay quiet if backend is unavailable
+    } finally {
+      integrityInFlight = false;
+    }
   }
 
   document.querySelectorAll("[data-diff-scope]").forEach((btn) => {

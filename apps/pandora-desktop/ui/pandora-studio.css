@@ -1469,6 +1469,38 @@ textarea.m3-textfield {
   .composer-footer .chip-btn { padding: 2px 6px; }
 }
 
+.review-integrity-strip {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  padding: 10px 14px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.review-integrity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.review-integrity-score {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--fg);
+}
+.review-integrity-findings {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+.review-integrity-item { color: var(--text-secondary); }
+.review-integrity-item.is-block { color: var(--danger); }
+.review-integrity-item.is-warn { color: var(--warning); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
