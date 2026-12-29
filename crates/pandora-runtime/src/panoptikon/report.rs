@@ -81,8 +81,8 @@ fn sarif_fingerprint(rule_id: &str, code: &str, uri: &str, idx: usize, message: 
     h.update(idx.to_string().as_bytes());
     h.update(b"|");
     h.update(message.as_bytes());
-    let hex: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    hex[..32].to_owned()
+    let digest = h.finalize();
+    pandora_types::encode_hex_lower(&digest[..16])
 }
 
 impl PanoptikonReport {

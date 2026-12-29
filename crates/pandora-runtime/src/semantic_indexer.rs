@@ -184,10 +184,119 @@ impl TropicalVector {
     }
 
     #[inline]
-    fn similarity_fused(
+    fn similarity_fused_const<const REQUIRE_POS: bool>(&self, other: &Self) -> (Option<f32>, bool) {
+        let mut raw_max = [f32::NEG_INFINITY; 4];
+        let mut full_max_d = [f32::NEG_INFINITY; 4];
+        let mut full_min_d = [f32::INFINITY; 4];
+        let mut act_max_d = [f32::NEG_INFINITY; 4];
+        let mut act_min_d = [f32::INFINITY; 4];
+        let mut pos_sum = [0.0f32; 4];
+        let mut non_finite = 0u32;
+        let mut diff_eq = 0u32;
+        let mut other_non_neutral = 0u32;
+        let mut active_count = 0u32;
+
+        // 32 chunks x 4 lanes = 128 coordinates; fits in 16 XMM registers without spills.
+        let mut chunk = 0usize;
+        while chunk < TROPICAL_DIMENSION {
+            let a_chunk = &self.0[chunk..chunk + 4];
+            let b_chunk = &other.0[chunk..chunk + 4];
+            let mut k = 0usize;
+            while k < 4 {
+                let a = a_chunk[k];
+                let b = b_chunk[k];
+                non_finite |= ((a.to_bits() & 0x7f80_0000) == 0x7f80_0000) as u32
+                    | ((b.to_bits() & 0x7f80_0000) == 0x7f80_0000) as u32;
+                diff_eq |= (a != b) as u32;
+                if REQUIRE_POS {
+                    other_non_neutral |= (b != 0.0) as u32;
+                }
+                let sum = a + b;
+                raw_max[k] = if sum > raw_max[k] { sum } else { raw_max[k] };
+                let d = a - b;
+                full_max_d[k] = if d > full_max_d[k] { d } else { full_max_d[k] };
+                full_min_d[k] = if d < full_min_d[k] { d } else { full_min_d[k] };
+
+                let a_gt = a > 0.5;
+                let b_gt = b > 0.5;
+                let is_act = a_gt | b_gt;
+                active_count += is_act as u32;
+                let act_hi = if is_act { d } else { f32::NEG_INFINITY };
+                let act_lo = if is_act { d } else { f32::INFINITY };
+                act_max_d[k] = if act_hi > act_max_d[k] {
+                    act_hi
+                } else {
+                    act_max_d[k]
+                };
+                act_min_d[k] = if act_lo < act_min_d[k] {
+                    act_lo
+                } else {
+                    act_min_d[k]
+                };
+                let both_act = a_gt & b_gt;
+                pos_sum[k] += if both_act { sum } else { 0.0 };
+                k += 1;
+            }
+            chunk += 4;
+        }
+
+        if non_finite != 0 {
+            return self.similarity_fused_non_finite::<REQUIRE_POS>(other);
+        }
+
+        let all_eq = diff_eq == 0;
+        let mut s_raw_max = raw_max[0];
+        let mut s_full_max_d = full_max_d[0];
+        let mut s_full_min_d = full_min_d[0];
+        let mut s_act_max_d = act_max_d[0];
+        let mut s_act_min_d = act_min_d[0];
+        let mut s_pos_sum = pos_sum[0];
+        let mut k = 1usize;
+        while k < 4 {
+            if raw_max[k] > s_raw_max {
+                s_raw_max = raw_max[k];
+            }
+            if full_max_d[k] > s_full_max_d {
+                s_full_max_d = full_max_d[k];
+            }
+            if full_min_d[k] < s_full_min_d {
+                s_full_min_d = full_min_d[k];
+            }
+            if act_max_d[k] > s_act_max_d {
+                s_act_max_d = act_max_d[k];
+            }
+            if act_min_d[k] < s_act_min_d {
+                s_act_min_d = act_min_d[k];
+            }
+            s_pos_sum += pos_sum[k];
+            k += 1;
+        }
+
+        if REQUIRE_POS && (other_non_neutral == 0 || s_raw_max <= 0.0) {
+            return (None, all_eq);
+        }
+        let hilbert_disp = if all_eq {
+            0.0
+        } else if active_count > 0 {
+            (s_act_max_d - s_act_min_d).max(0.0)
+        } else {
+            (s_full_max_d - s_full_min_d).max(0.0)
+        };
+        let z = if s_pos_sum > 0.0 {
+            (s_pos_sum - 0.05 * hilbert_disp).max(0.01)
+        } else {
+            s_raw_max - 0.05 * hilbert_disp
+        };
+        let clamped = z.clamp(-20.0, 20.0);
+        let sim = (1.0 / (1.0 + (-clamped).exp())).clamp(0.0, 1.0);
+        (Some(sim), all_eq)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn similarity_fused_non_finite<const REQUIRE_POS: bool>(
         &self,
         other: &Self,
-        require_positive_non_neutral: bool,
     ) -> (Option<f32>, bool) {
         let mut all_eq = true;
         let mut other_neutral = true;
@@ -205,7 +314,7 @@ impl TropicalVector {
             if a != b {
                 all_eq = false;
             }
-            if require_positive_non_neutral && b != 0.0 && b != f32::NEG_INFINITY {
+            if REQUIRE_POS && b != 0.0 && b != f32::NEG_INFINITY {
                 other_neutral = false;
             }
             let sum = a + b;
@@ -235,7 +344,7 @@ impl TropicalVector {
             }
         }
 
-        if require_positive_non_neutral
+        if REQUIRE_POS
             && (other_neutral || raw_max.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater))
         {
             return (None, all_eq);
@@ -268,7 +377,7 @@ impl TropicalVector {
     /// $\sigma(z) = \frac{1}{1 + e^{-z}}$.
     #[inline]
     pub fn similarity(&self, other: &Self) -> f32 {
-        self.similarity_fused(other, false).0.unwrap_or(0.0)
+        self.similarity_fused_const::<false>(other).0.unwrap_or(0.0)
     }
 
     /// Computes a bounded metric distance in $[0.0, 2.0]$ suitable for HNSW graph search.
@@ -277,7 +386,7 @@ impl TropicalVector {
         if std::ptr::eq(self, other) {
             return 0.0;
         }
-        let (sim, all_eq) = self.similarity_fused(other, false);
+        let (sim, all_eq) = self.similarity_fused_const::<false>(other);
         if all_eq {
             0.0
         } else {
@@ -524,7 +633,7 @@ impl TropicalProjector {
         let mut results: Vec<(usize, f32)> = docs
             .iter()
             .filter_map(|(doc_id, doc_vec)| {
-                let (maybe_sim, _) = query.similarity_fused(doc_vec, true);
+                let (maybe_sim, _) = query.similarity_fused_const::<true>(doc_vec);
                 maybe_sim.map(|sim| (*doc_id, sim))
             })
             .collect();

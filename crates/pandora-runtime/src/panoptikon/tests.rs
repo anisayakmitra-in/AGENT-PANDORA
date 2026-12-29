@@ -1181,9 +1181,9 @@ fn verify_pins_reports_deleted_pinned_file_as_drift() {
 #[test]
 fn to_markdown_renders_suppressed_count_when_nonzero() {
     let kernel = PanoptikonKernel::new();
-    let rules = PanoptikonIgnore::parse("code:ATLAS_FILE_GROWTH\n");
+    let rules = PanoptikonIgnore::parse("code:ATLAS_MONOLITH_GROWTH\n");
     let mut big_diff = "diff --git a/src/lib.rs b/src/lib.rs\n".to_owned();
-    for i in 0..500 {
+    for i in 0..605 {
         big_diff.push_str(&format!("+let line_{i} = {i};\n"));
     }
     let report = kernel.evaluate_all(&InspectionContext {

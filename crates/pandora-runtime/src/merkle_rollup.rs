@@ -459,7 +459,7 @@ impl RollupEpoch {
 
 /// Encodes byte slice to lowercase hex string.
 pub fn encode_hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    pandora_types::encode_hex_lower(bytes)
 }
 
 /// Decodes 64-character hex string into a 32-byte array.

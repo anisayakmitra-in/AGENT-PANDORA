@@ -510,7 +510,7 @@ fn scope_digest(tenant_id: &TenantId, workspace_id: &WorkspaceId) -> String {
     hasher.update([0]);
     hasher.update(workspace_id.as_str().as_bytes());
     let digest = hasher.finalize();
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    pandora_types::encode_hex_lower(&digest)
 }
 
 fn scope_aad(tenant_id: &TenantId, workspace_id: &WorkspaceId) -> Vec<u8> {

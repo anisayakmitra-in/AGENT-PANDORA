@@ -240,7 +240,7 @@ impl fmt::Display for GatewayError {
 impl std::error::Error for GatewayError {}
 
 pub(crate) fn to_hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    pandora_types::encode_hex_lower(bytes)
 }
 
 pub(crate) fn hex_to_bytes(s: &str) -> Result<Vec<u8>, GatewayError> {

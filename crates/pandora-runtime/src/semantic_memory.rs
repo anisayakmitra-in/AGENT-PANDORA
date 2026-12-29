@@ -171,36 +171,100 @@ const STOP_WORDS: &[&str] = &[
     "yourselves",
 ];
 
-/// 64-bit FNV-1a hash with custom seed for deterministic hashing.
+/// Fused dual-seed 64-bit FNV-1a hash — reads each byte once for both bucket index and sign.
 #[inline]
-fn hash64_seed(bytes: &[u8], seed: u64) -> u64 {
-    let mut h = 0xcbf29ce484222325 ^ seed;
+fn hash64_dual_seed(bytes: &[u8], seed1: u64, seed2: u64) -> (u64, u64) {
+    const OFFSET: u64 = 0xcbf29ce484222325;
+    const PRIME: u64 = 0x100000001b3;
+    let mut h1 = OFFSET ^ seed1;
+    let mut h2 = OFFSET ^ seed2;
     for &b in bytes {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x100000001b3);
+        let bv = b as u64;
+        h1 = (h1 ^ bv).wrapping_mul(PRIME);
+        h2 = (h2 ^ bv).wrapping_mul(PRIME);
     }
-    h
+    (h1, h2)
 }
 
-/// Streaming 64-bit FNV-1a hash equivalent to `hash64_seed(format!("^{s}$").as_bytes(), seed)`.
+/// Streaming dual-seed 64-bit FNV-1a hash equivalent to hashing `^{s}$`.
 #[inline]
-fn hash64_seed_bounded(bytes: &[u8], seed: u64) -> u64 {
-    let mut h = 0xcbf29ce484222325 ^ seed;
-    h ^= b'^' as u64;
-    h = h.wrapping_mul(0x100000001b3);
+fn hash64_dual_seed_bounded(bytes: &[u8], seed1: u64, seed2: u64) -> (u64, u64) {
+    const OFFSET: u64 = 0xcbf29ce484222325;
+    const PRIME: u64 = 0x100000001b3;
+    let mut h1 = ((OFFSET ^ seed1) ^ (b'^' as u64)).wrapping_mul(PRIME);
+    let mut h2 = ((OFFSET ^ seed2) ^ (b'^' as u64)).wrapping_mul(PRIME);
     for &b in bytes {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x100000001b3);
+        let bv = b as u64;
+        h1 = (h1 ^ bv).wrapping_mul(PRIME);
+        h2 = (h2 ^ bv).wrapping_mul(PRIME);
     }
-    h ^= b'$' as u64;
-    h = h.wrapping_mul(0x100000001b3);
-    h
+    h1 = (h1 ^ (b'$' as u64)).wrapping_mul(PRIME);
+    h2 = (h2 ^ (b'$' as u64)).wrapping_mul(PRIME);
+    (h1, h2)
 }
 
 /// Iterates over lowercase alphanumeric tokens (handling camelCase boundaries)
 /// while filtering stop words, reusing a single scratch buffer to avoid heap
 /// allocations for stop words and callers that only inspect token slices.
 pub(crate) fn for_each_token(text: &str, mut visit: impl FnMut(&str)) {
+    if text.is_ascii() {
+        let mut stack_buf = [0u8; 64];
+        let mut stack_len = 0usize;
+        let mut overflow = String::new();
+        let mut prev_lower = false;
+
+        let flush_ascii = |stack_buf: &[u8; 64],
+                           stack_len: &mut usize,
+                           overflow: &mut String,
+                           visit: &mut dyn FnMut(&str)| {
+            if !overflow.is_empty() {
+                if !is_stop_word(overflow) {
+                    visit(overflow);
+                }
+                overflow.clear();
+                *stack_len = 0;
+                return;
+            }
+            if *stack_len == 0 {
+                return;
+            }
+            if let Ok(word) = std::str::from_utf8(&stack_buf[..*stack_len])
+                && !is_stop_word(word)
+            {
+                visit(word);
+            }
+            *stack_len = 0;
+        };
+
+        for &b in text.as_bytes() {
+            if b.is_ascii_alphanumeric() {
+                let is_upper = b.is_ascii_uppercase();
+                if prev_lower && is_upper && (stack_len > 0 || !overflow.is_empty()) {
+                    flush_ascii(&stack_buf, &mut stack_len, &mut overflow, &mut visit);
+                }
+                let lower = b.to_ascii_lowercase();
+                if overflow.is_empty() && stack_len < stack_buf.len() {
+                    stack_buf[stack_len] = lower;
+                    stack_len += 1;
+                } else {
+                    if overflow.is_empty()
+                        && let Ok(prefix) = std::str::from_utf8(&stack_buf[..stack_len])
+                    {
+                        overflow.push_str(prefix);
+                        stack_len = 0;
+                    }
+                    overflow.push(lower as char);
+                }
+                prev_lower = b.is_ascii_lowercase();
+            } else {
+                flush_ascii(&stack_buf, &mut stack_len, &mut overflow, &mut visit);
+                prev_lower = false;
+            }
+        }
+        flush_ascii(&stack_buf, &mut stack_len, &mut overflow, &mut visit);
+        return;
+    }
+
     let mut current_word = String::new();
     let mut prev_char: Option<char> = None;
 
@@ -295,6 +359,8 @@ fn is_stop_word(word: &str) -> bool {
     STOP_WORDS.binary_search(&word).is_ok()
 }
 
+const BM25_DENSE_MAX_DOC_ID: usize = 65_536;
+
 /// In-memory Okapi BM25 sparse inverted index.
 #[derive(Clone, Debug)]
 pub struct SparseBm25Index {
@@ -302,6 +368,10 @@ pub struct SparseBm25Index {
     postings: HashMap<String, Vec<(usize, u32)>>,
     /// Document lengths (total token count per doc_id)
     doc_lengths: HashMap<usize, usize>,
+    /// Dense mirror of `doc_lengths` for `doc_id < BM25_DENSE_MAX_DOC_ID` (eliminates SipHash per posting)
+    doc_lengths_dense: Vec<u32>,
+    /// Largest indexed `doc_id` (used to decide flat-array vs HashMap accumulation in `score`)
+    max_doc_id: usize,
     /// Number of indexed documents
     doc_count: usize,
     /// Total token count across all documents
@@ -319,6 +389,8 @@ impl SparseBm25Index {
         Self {
             postings: HashMap::new(),
             doc_lengths: HashMap::new(),
+            doc_lengths_dense: Vec::new(),
+            max_doc_id: 0,
             doc_count: 0,
             total_tokens: 0,
         }
@@ -351,9 +423,24 @@ impl SparseBm25Index {
         doc_count: usize,
         total_tokens: usize,
     ) -> Self {
+        let mut max_doc_id = 0usize;
+        for &id in doc_lengths.keys() {
+            if id > max_doc_id {
+                max_doc_id = id;
+            }
+        }
+        let mut doc_lengths_dense = Vec::new();
+        if !doc_lengths.is_empty() && max_doc_id < BM25_DENSE_MAX_DOC_ID {
+            doc_lengths_dense.resize(max_doc_id + 1, 0);
+            for (&id, &len) in &doc_lengths {
+                doc_lengths_dense[id] = len.min(u32::MAX as usize) as u32;
+            }
+        }
         Self {
             postings,
             doc_lengths,
+            doc_lengths_dense,
+            max_doc_id,
             doc_count,
             total_tokens,
         }
@@ -383,6 +470,15 @@ impl SparseBm25Index {
         term_freqs: &[(String, u32)],
     ) {
         self.doc_lengths.insert(doc_id, doc_length);
+        if doc_id > self.max_doc_id {
+            self.max_doc_id = doc_id;
+        }
+        if doc_id < BM25_DENSE_MAX_DOC_ID {
+            if self.doc_lengths_dense.len() <= doc_id {
+                self.doc_lengths_dense.resize(doc_id + 1, 0);
+            }
+            self.doc_lengths_dense[doc_id] = doc_length.min(u32::MAX as usize) as u32;
+        }
         self.total_tokens += doc_length;
         self.doc_count += 1;
 
@@ -407,42 +503,76 @@ impl SparseBm25Index {
     /// Scores all documents against a query string.
     /// Returns a list of `(doc_id, bm25_score)` sorted in descending score order.
     pub fn score(&self, query: &str) -> Vec<(usize, f32)> {
-        let query_tokens = tokenize(query);
-        if query_tokens.is_empty() || self.doc_count == 0 {
+        if self.doc_count == 0 {
             return Vec::new();
         }
+        let mut unique_query_tokens = tokenize(query);
+        if unique_query_tokens.is_empty() {
+            return Vec::new();
+        }
+        unique_query_tokens.sort_unstable();
+        unique_query_tokens.dedup();
 
         let avgdl = self.avg_doc_length();
         let k1_one_minus_b = BM25_K1 * (1.0 - BM25_B);
         let k1_b_over_avgdl = BM25_K1 * BM25_B / avgdl;
-        let mut scores: HashMap<usize, f32> = HashMap::new();
-
-        let mut unique_query_tokens = query_tokens;
-        unique_query_tokens.sort();
-        unique_query_tokens.dedup();
-
         let n_docs = self.doc_count as f32;
 
-        for q in unique_query_tokens {
-            if let Some(postings_list) = self.postings.get(&q) {
-                let n_q = postings_list.len() as f32;
-                // Robertson-Spärck Jones IDF formula with +1.0 floor smoothing
-                let idf = ((n_docs - n_q + 0.5) / (n_q + 0.5) + 1.0).ln().max(0.1);
-                let idf_k1_plus_1 = idf * (BM25_K1 + 1.0);
+        let mut scored_docs: Vec<(usize, f32)> = if self.max_doc_id < BM25_DENSE_MAX_DOC_ID
+            && self.doc_lengths_dense.len() > self.max_doc_id
+        {
+            let mut scores = vec![0.0f32; self.max_doc_id + 1];
+            let mut touched = Vec::with_capacity(self.doc_count.min(256));
+            let dense_lens = self.doc_lengths_dense.as_slice();
 
-                for &(doc_id, tf) in postings_list {
-                    let doc_len = *self.doc_lengths.get(&doc_id).unwrap_or(&1) as f32;
-                    let tf_f = tf as f32;
-                    let denom = tf_f + k1_one_minus_b + k1_b_over_avgdl * doc_len;
-                    let term_score = (idf_k1_plus_1 * tf_f) / denom;
+            for q in &unique_query_tokens {
+                if let Some(postings_list) = self.postings.get(q) {
+                    let n_q = postings_list.len() as f32;
+                    let idf = ((n_docs - n_q + 0.5) / (n_q + 0.5) + 1.0).ln().max(0.1);
+                    let idf_k1_plus_1 = idf * (BM25_K1 + 1.0);
 
-                    *scores.entry(doc_id).or_insert(0.0) += term_score;
+                    for &(doc_id, tf) in postings_list {
+                        let dl = dense_lens[doc_id];
+                        let doc_len = if dl > 0 { dl as f32 } else { 1.0 };
+                        let tf_f = tf as f32;
+                        let denom = tf_f + k1_one_minus_b + k1_b_over_avgdl * doc_len;
+                        let term_score = (idf_k1_plus_1 * tf_f) / denom;
+
+                        let prev = scores[doc_id];
+                        if prev == 0.0 {
+                            touched.push(doc_id);
+                        }
+                        scores[doc_id] = prev + term_score;
+                    }
                 }
             }
-        }
 
-        let mut scored_docs: Vec<(usize, f32)> = scores.into_iter().collect();
-        scored_docs.sort_by(|a, b| {
+            touched.into_iter().map(|id| (id, scores[id])).collect()
+        } else {
+            let mut scores: HashMap<usize, f32> = HashMap::new();
+
+            for q in &unique_query_tokens {
+                if let Some(postings_list) = self.postings.get(q) {
+                    let n_q = postings_list.len() as f32;
+                    // Robertson-Spärck Jones IDF formula with +1.0 floor smoothing
+                    let idf = ((n_docs - n_q + 0.5) / (n_q + 0.5) + 1.0).ln().max(0.1);
+                    let idf_k1_plus_1 = idf * (BM25_K1 + 1.0);
+
+                    for &(doc_id, tf) in postings_list {
+                        let doc_len = *self.doc_lengths.get(&doc_id).unwrap_or(&1) as f32;
+                        let tf_f = tf as f32;
+                        let denom = tf_f + k1_one_minus_b + k1_b_over_avgdl * doc_len;
+                        let term_score = (idf_k1_plus_1 * tf_f) / denom;
+
+                        *scores.entry(doc_id).or_insert(0.0) += term_score;
+                    }
+                }
+            }
+
+            scores.into_iter().collect()
+        };
+
+        scored_docs.sort_unstable_by(|a, b| {
             b.1.partial_cmp(&a.1)
                 .unwrap_or(std::cmp::Ordering::Equal)
                 .then_with(|| a.0.cmp(&b.0))
@@ -500,9 +630,9 @@ impl DenseFeatureHasher {
     fn normalize_l2(vector: &mut [f32; DENSE_DIMENSION]) {
         let norm_sq: f32 = crate::arch_simd::simd_norm_sq_128(vector);
         if norm_sq > 1e-9 {
-            let norm = norm_sq.sqrt();
+            let inv_norm = 1.0 / norm_sq.sqrt();
             for val in vector.iter_mut() {
-                *val /= norm;
+                *val *= inv_norm;
             }
         }
     }
@@ -582,9 +712,12 @@ impl DenseFeatureHasher {
         weight: f32,
         vector: &mut [f32; DENSE_DIMENSION],
     ) {
-        let h1 = hash64_seed_bounded(bytes, 0xcbf29ce484222325);
-        let h2 = hash64_seed_bounded(bytes, 0x9e3779b97f4a7c15);
-        let index = (h1 % (self.dimension as u64)) as usize;
+        let (h1, h2) = hash64_dual_seed_bounded(bytes, 0xcbf29ce484222325, 0x9e3779b97f4a7c15);
+        let index = if self.dimension == DENSE_DIMENSION {
+            (h1 as usize) & (DENSE_DIMENSION - 1)
+        } else {
+            (h1 % (self.dimension as u64)) as usize
+        };
         let sign = if (h2 & 1) == 0 { 1.0f32 } else { -1.0f32 };
         vector[index] += weight * sign;
     }
@@ -597,10 +730,13 @@ impl DenseFeatureHasher {
         weight: f32,
         vector: &mut [f32; DENSE_DIMENSION],
     ) {
-        let h1 = hash64_seed(bytes, 0xcbf29ce484222325);
-        let h2 = hash64_seed(bytes, 0x9e3779b97f4a7c15);
+        let (h1, h2) = hash64_dual_seed(bytes, 0xcbf29ce484222325, 0x9e3779b97f4a7c15);
 
-        let index = (h1 % (self.dimension as u64)) as usize;
+        let index = if self.dimension == DENSE_DIMENSION {
+            (h1 as usize) & (DENSE_DIMENSION - 1)
+        } else {
+            (h1 % (self.dimension as u64)) as usize
+        };
         let sign = if (h2 & 1) == 0 { 1.0f32 } else { -1.0f32 };
 
         vector[index] += weight * sign;

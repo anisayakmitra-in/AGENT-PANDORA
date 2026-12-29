@@ -838,7 +838,7 @@ fn compare_package_identity(left: &PackageManifest, right: &PackageManifest) -> 
 
 pub fn hash_artifact(artifact: &[u8]) -> String {
     let digest = Sha256::digest(artifact);
-    format!("sha256:{digest:x}")
+    crate::encode_prefixed_hex_lower("sha256:", &digest)
 }
 
 fn package_id(value: impl Into<String>) -> Result<PackageId, PackageManifestError> {

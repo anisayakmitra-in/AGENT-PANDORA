@@ -43,7 +43,7 @@ impl PanoptikonModule for PanoptesScore {
 
     fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
         let mut findings = Vec::new();
-        for file in ctx.parsed_diff() {
+        for file in ctx.parsed_diff_ref() {
             let is_test_file = is_real_test_file(&file.path);
             let is_js_ts = file.path.ends_with(".js")
                 || file.path.ends_with(".ts")
@@ -211,7 +211,7 @@ impl PanoptikonModule for CassandraInverted {
             "routes.rs",
         ];
         let mut findings = Vec::new();
-        for path in ctx.all_touched_files() {
+        for path in ctx.all_touched_files_ref() {
             let lower = path.to_ascii_lowercase();
             if let Some(hit) = HIGH_RISK_TOKENS.iter().find(|k| lower.contains(*k)) {
                 findings.push(
@@ -223,14 +223,14 @@ impl PanoptikonModule for CassandraInverted {
                             path, hit
                         ),
                     )
-                    .with_location(path)
+                    .with_location(path.clone())
                     .with_recommendation(
                         "Run full security & integration test targets before merging.",
                     ),
                 );
             }
         }
-        for file in ctx.parsed_diff() {
+        for file in ctx.parsed_diff_ref() {
             let removed_pub = file
                 .removed_lines
                 .iter()
@@ -246,7 +246,7 @@ impl PanoptikonModule for CassandraInverted {
                             removed_pub, file.path
                         ),
                     )
-                    .with_location(file.path)
+                    .with_location(file.path.clone())
                     .with_recommendation(
                         "Verify all downstream callers and workspace crates compile.",
                     ),
@@ -268,7 +268,7 @@ impl PanoptikonModule for AnankeBind {
 
     fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
         let mut findings = Vec::new();
-        for file in ctx.parsed_diff() {
+        for file in ctx.parsed_diff_ref() {
             let is_manifest = file.path.ends_with("Cargo.toml")
                 || file.path.ends_with("package.json")
                 || file.path.ends_with("pubspec.yaml");
@@ -317,7 +317,7 @@ impl PanoptikonModule for AnankeBind {
                             file.added_lines.len()
                         ),
                     )
-                    .with_location(file.path)
+                    .with_location(file.path.clone())
                     .with_recommendation(
                         "Confirm dependency upgrades were intentional and audited.",
                     ),

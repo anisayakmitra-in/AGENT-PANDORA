@@ -288,12 +288,7 @@ impl DotManager {
     }
 
     fn sha256_hex(bytes: &[u8]) -> String {
-        let digest = Sha256::digest(bytes);
-        let mut out = String::with_capacity(64);
-        for b in digest {
-            out.push_str(&format!("{b:02x}"));
-        }
-        out
+        pandora_types::encode_hex_lower(&Sha256::digest(bytes))
     }
 
     pub fn load_snapshot(&self) -> Result<DotRegistrySnapshot, DotError> {

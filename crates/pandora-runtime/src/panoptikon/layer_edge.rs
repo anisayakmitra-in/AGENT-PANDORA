@@ -18,8 +18,12 @@ impl PanoptikonModule for BasiliskWatch {
 
     fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
         let mut findings = Vec::new();
-        for file in ctx.parsed_diff() {
+        for file in ctx.parsed_diff_ref() {
             let is_test = file.path.contains("test");
+            let is_rs = file.path.ends_with(".rs");
+            let is_js_or_ts = file.path.ends_with(".js") || file.path.ends_with(".ts");
+            let is_js_family =
+                is_js_or_ts || file.path.ends_with(".jsx") || file.path.ends_with(".tsx");
             let mut in_inline_cfg_test = false;
             let mut added_unwraps = 0usize;
             for line in &file.added_lines {
@@ -30,7 +34,7 @@ impl PanoptikonModule for BasiliskWatch {
                 if t.starts_with("#[cfg(test)]") {
                     in_inline_cfg_test = true;
                 }
-                if file.path.ends_with(".rs")
+                if is_rs
                     && !in_inline_cfg_test
                     && (t.starts_with("unsafe ") || t.contains(" unsafe {"))
                 {
@@ -46,12 +50,7 @@ impl PanoptikonModule for BasiliskWatch {
                         ),
                     );
                 }
-                if (file.path.ends_with(".js")
-                    || file.path.ends_with(".ts")
-                    || file.path.ends_with(".jsx")
-                    || file.path.ends_with(".tsx"))
-                    && (t.contains("eval(") || t.contains("new Function("))
-                {
+                if is_js_family && (t.contains("eval(") || t.contains("new Function(")) {
                     findings.push(
                         Finding::new(
                             "BASILISK_DYNAMIC_EVAL",
@@ -64,10 +63,7 @@ impl PanoptikonModule for BasiliskWatch {
                         ),
                     );
                 }
-                if (file.path.ends_with(".js")
-                    || file.path.ends_with(".ts")
-                    || file.path.ends_with(".jsx")
-                    || file.path.ends_with(".tsx"))
+                if is_js_family
                     && ((t.contains(".innerHTML =") || t.contains(".outerHTML ="))
                         && !t.contains("= \"\"")
                         && !t.contains("= ''")
@@ -83,10 +79,7 @@ impl PanoptikonModule for BasiliskWatch {
                         .with_recommendation("Use textContent or safe DOM node builders."),
                     );
                 }
-                if !is_test
-                    && (file.path.ends_with(".js") || file.path.ends_with(".ts"))
-                    && (t.contains("child_process") && t.contains("exec("))
-                {
+                if !is_test && is_js_or_ts && (t.contains("child_process") && t.contains("exec(")) {
                     findings.push(
                         Finding::new(
                             "BASILISK_RAW_SHELL_SPAWN",
@@ -101,7 +94,7 @@ impl PanoptikonModule for BasiliskWatch {
                 }
                 if !is_test
                     && !in_inline_cfg_test
-                    && file.path.ends_with(".rs")
+                    && is_rs
                     && t.contains("format!(\"")
                     && (t.contains("SELECT ")
                         || t.contains("DELETE FROM ")
@@ -120,7 +113,7 @@ impl PanoptikonModule for BasiliskWatch {
                 }
                 if !is_test
                     && !in_inline_cfg_test
-                    && file.path.ends_with(".rs")
+                    && is_rs
                     && (t.contains("Command::new(\"sh\")")
                         || t.contains("Command::new(\"bash\")")
                         || t.contains("Command::new(\"cmd\")"))
@@ -280,9 +273,9 @@ impl PanoptikonModule for ProteusMask {
             '\u{2068}', '\u{2069}', '\u{200B}', '\u{FEFF}',
         ];
         let mut findings = Vec::new();
-        for file in ctx.parsed_diff() {
+        for file in ctx.parsed_diff_ref() {
             for line in &file.added_lines {
-                if line.chars().any(|c| BIDI_AND_ZW.contains(&c)) {
+                if !line.is_ascii() && line.chars().any(|c| BIDI_AND_ZW.contains(&c)) {
                     findings.push(
                         Finding::new(
                             "PROTEUS_HIDDEN_UNICODE",
@@ -298,10 +291,12 @@ impl PanoptikonModule for ProteusMask {
                         ),
                     );
                 }
-                let lower = line.to_ascii_lowercase();
-                if lower.contains("</enabled-skills>")
-                    || lower.contains("ignore previous instructions")
-                {
+                let bytes = line.as_bytes();
+                let has_breakout = (bytes.contains(&b'<')
+                    && super::contains_ascii_ci(bytes, b"</enabled-skills>"))
+                    || (bytes.len() >= 27
+                        && super::contains_ascii_ci(bytes, b"ignore previous instructions"));
+                if has_breakout {
                     findings.push(
                         Finding::new(
                             "PROTEUS_PROMPT_INJECTION_PAYLOAD",

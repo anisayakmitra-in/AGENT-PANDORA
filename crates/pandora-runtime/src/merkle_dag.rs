@@ -328,10 +328,7 @@ impl MerkleDagAuditLog {
         parent_hashes.sort();
 
         let canonical_hash = Self::compute_dag_hash(&payload_hash, &parent_hashes);
-        let hex_id = canonical_hash
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>();
+        let hex_id = pandora_types::encode_hex_lower(&canonical_hash);
 
         // Check if node already exists (idempotent addition)
         if let Some(existing) = self.dag_nodes.get(&hex_id) {

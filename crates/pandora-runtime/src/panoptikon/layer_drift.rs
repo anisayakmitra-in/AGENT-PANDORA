@@ -66,7 +66,7 @@ impl PanoptikonModule for IronMirror {
             return ModuleVerdict::pass(self.id(), 1000);
         }
         let mut findings = Vec::new();
-        for path in ctx.all_touched_files() {
+        for path in ctx.all_touched_files_ref() {
             let inside = ctx
                 .allowed_scopes
                 .iter()
@@ -82,7 +82,7 @@ impl PanoptikonModule for IronMirror {
                             ctx.allowed_scopes.join(", ")
                         ),
                     )
-                    .with_location(path)
+                    .with_location(path.clone())
                     .with_recommendation(
                         "Revert out-of-scope edits or expand task scope explicitly.",
                     ),
@@ -115,7 +115,7 @@ impl PanoptikonModule for NarcissusTrap {
             return ModuleVerdict::pass(self.id(), 1000);
         }
 
-        let touched = ctx.all_touched_files();
+        let touched = ctx.all_touched_files_ref();
         if touched.len() < 4 {
             return ModuleVerdict::pass(self.id(), 1000);
         }
@@ -161,7 +161,7 @@ impl PanoptikonModule for ScyllaCharybdis {
 
     fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
         let mut findings = Vec::new();
-        let touched = ctx.all_touched_files();
+        let touched = ctx.all_touched_files_ref();
         if touched.len() >= 15 {
             findings.push(
                 Finding::new(
@@ -177,11 +177,11 @@ impl PanoptikonModule for ScyllaCharybdis {
                 ),
             );
         }
-        for file in ctx.parsed_diff() {
+        for file in ctx.parsed_diff_ref() {
             if file
                 .added_lines
                 .iter()
-                .any(|l| l.to_ascii_uppercase().contains("DROP TABLE"))
+                .any(|l| super::contains_ascii_ci(l.as_bytes(), b"drop table"))
             {
                 findings.push(
                     Finding::new(
@@ -189,7 +189,7 @@ impl PanoptikonModule for ScyllaCharybdis {
                         FindingSeverity::High,
                         format!("Destructive DROP TABLE detected in '{}'", file.path),
                     )
-                    .with_location(file.path)
+                    .with_location(file.path.clone())
                     .with_recommendation(
                         "Test migration in an isolated worktree against a snapshot backup first.",
                     ),
@@ -211,7 +211,7 @@ impl PanoptikonModule for AtlasWeight {
 
     fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
         let mut findings = Vec::new();
-        for file in ctx.parsed_diff() {
+        for file in ctx.parsed_diff_ref() {
             if file.added_lines.len() > 600 {
                 findings.push(
                     Finding::new(
@@ -241,7 +241,7 @@ impl PanoptikonModule for AtlasWeight {
                 .added_lines
                 .iter()
                 .filter(|l| {
-                    let spaces = l.chars().take_while(|c| *c == ' ').count();
+                    let spaces = l.bytes().take_while(|&b| b == b' ').count();
                     spaces >= 24 && !l.trim().is_empty()
                 })
                 .count();
@@ -272,7 +272,7 @@ impl PanoptikonModule for AtlasWeight {
                             file.path
                         ),
                     )
-                    .with_location(file.path)
+                    .with_location(file.path.clone())
                     .with_recommendation("Resolve deferred placeholders or track them explicitly."),
                 );
             }

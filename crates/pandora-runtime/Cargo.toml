@@ -33,3 +33,7 @@ wat.workspace = true
 name = "r3_throughput_bench"
 harness = false
 
+[[bench]]
+name = "repo_micro_bench"
+harness = false
+

@@ -392,10 +392,7 @@ impl OrchestrationEngine {
             hasher.update(art.sha256);
         }
         let digest_bytes = hasher.finalize();
-        let aggregate_digest = digest_bytes
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>();
+        let aggregate_digest = pandora_types::encode_hex_lower(&digest_bytes);
 
         Ok(DiamondReceipt {
             topology: ExecutionTopology::Diamond,

@@ -3305,10 +3305,7 @@ pub fn read_index_stats(
     let vocab_size = u32::from_le_bytes(bytes[32..36].try_into().unwrap());
     let mut hash_bytes = [0u8; 32];
     hash_bytes.copy_from_slice(&bytes[36..68]);
-    let corpus_hash = hash_bytes
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<String>();
+    let corpus_hash = pandora_types::encode_hex_lower(&hash_bytes);
 
     let is_fresh = if let Some(vfs) = vfs {
         if checksum_valid {

@@ -49,10 +49,7 @@ impl ArtifactRef {
     }
 
     pub fn hex_digest(&self) -> String {
-        self.sha256
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>()
+        crate::encode_hex_lower(&self.sha256)
     }
 
     pub fn verify_bytes(&self, bytes: &[u8]) -> bool {

@@ -216,3 +216,29 @@ pub use worktree::{
     FinalizeAction, PrBranchResult, WorktreeInfo, WorktreeMergeResult, WorktreeStatus,
     WorktreeTaskContext,
 };
+
+const HEX_LOWER: &[u8; 16] = b"0123456789abcdef";
+
+/// Encodes `bytes` as lowercase hexadecimal in a single heap allocation with zero `std::fmt` overhead.
+#[inline]
+pub fn encode_hex_lower(bytes: &[u8]) -> String {
+    let mut out = Vec::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX_LOWER[(b >> 4) as usize]);
+        out.push(HEX_LOWER[(b & 0x0f) as usize]);
+    }
+    // SAFETY-free: every pushed byte is guaranteed ASCII hex (`0-9`, `a-f`).
+    String::from_utf8(out).unwrap_or_default()
+}
+
+/// Encodes `prefix` followed by lowercase hexadecimal `bytes` in a single allocation.
+#[inline]
+pub fn encode_prefixed_hex_lower(prefix: &str, bytes: &[u8]) -> String {
+    let mut out = Vec::with_capacity(prefix.len() + bytes.len() * 2);
+    out.extend_from_slice(prefix.as_bytes());
+    for &b in bytes {
+        out.push(HEX_LOWER[(b >> 4) as usize]);
+        out.push(HEX_LOWER[(b & 0x0f) as usize]);
+    }
+    String::from_utf8(out).unwrap_or_default()
+}
