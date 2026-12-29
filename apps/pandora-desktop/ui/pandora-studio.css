@@ -2031,3 +2031,7 @@ body[data-ui-mode="spatial"] .factory-handoff-row:hover {
   opacity: 0.55;
   cursor: not-allowed;
 }
+#toggle-ui-mode-btn[aria-pressed="true"] {
+  border-color: rgba(139, 124, 246, 0.45);
+  color: var(--text);
+}
