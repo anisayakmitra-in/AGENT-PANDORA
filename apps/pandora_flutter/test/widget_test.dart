@@ -212,6 +212,43 @@ class _FakeCockpitRepo extends CockpitRepository {
     'allowed': true,
     'target': {'canonical_url': url, 'is_onion_v3': url.contains('.onion')},
   };
+
+  @override
+  Future<Map<String, dynamic>> loadPanoptikonScan() async => {
+    'panoptes_score': 980,
+    'passed': 30,
+    'warned': 1,
+    'blocked': 0,
+  };
+
+  @override
+  Future<Map<String, dynamic>> loadPanoptikonPins() async => {
+    'pins': [
+      {'rel_path': 'Cargo.toml', 'sha256': 'abc123'},
+    ],
+    'drifts': const [],
+  };
+
+  @override
+  Future<Map<String, dynamic>> pinPanoptikonFile(String relPath) async => {
+    'pins': [
+      {'rel_path': relPath, 'sha256': 'abc123'},
+    ],
+    'drifts': const [],
+  };
+
+  @override
+  Future<Map<String, dynamic>> loadPanoptikonLedger() async => {
+    'chain_intact': true,
+    'checked': 1,
+    'entries': const [],
+  };
+
+  @override
+  Future<Map<String, dynamic>> inspectPatchTransaction(String txId) async => {
+    'tx_id': txId,
+    'unified_diff': '',
+  };
 }
 
 void main() {
@@ -377,4 +414,27 @@ void main() {
       expect(find.textContaining('CLEARNET OK'), findsOneWidget);
     },
   );
+
+  testWidgets('Tasks tab scans PANOPTIKON 31 modules and displays score', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final vm = MissionControlViewModel(repository: _FakeCockpitRepo());
+    await vm.refresh();
+    await tester.pumpWidget(PandoraCockpitApp(viewModel: vm));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Tasks'));
+    await tester.pumpAndSettle();
+    final scanBtn = find.byKey(const ValueKey('refresh_panoptikon_btn'));
+    await tester.ensureVisible(scanBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(scanBtn);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('PANOPTES: 980/1000'), findsOneWidget);
+    expect(find.textContaining('Pinned invariants: 1'), findsOneWidget);
+  });
 }
