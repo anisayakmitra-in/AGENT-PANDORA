@@ -1150,7 +1150,9 @@ fn argos_collector_handles_non_git_temp_workspace_gracefully() {
 
 #[test]
 fn panoptikon_ignore_ignores_comments_and_blank_lines() {
-    let rules = PanoptikonIgnore::parse("\n  # comment line\n   \n# another comment\ncode:ATLAS_FILE_GROWTH\n");
+    let rules = PanoptikonIgnore::parse(
+        "\n  # comment line\n   \n# another comment\ncode:ATLAS_FILE_GROWTH\n",
+    );
     assert_eq!(rules.codes.len(), 1);
     assert!(rules.codes.contains("ATLAS_FILE_GROWTH"));
     assert!(rules.path_prefixes.is_empty());
@@ -1192,4 +1194,23 @@ fn to_markdown_renders_suppressed_count_when_nonzero() {
     assert!(report.suppressed_count >= 1);
     let md = report.to_markdown();
     assert!(md.contains("Suppressed:"));
+}
+
+#[test]
+fn panoptikon_store_append_ledger_links_consecutive_hashes() {
+    let tmp = std::env::temp_dir().join(format!("pandora-ledger-link-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let store = PanoptikonStore::open(&tmp).expect("open store");
+
+    let r1 = store
+        .append_ledger_entry("ev-1", "first")
+        .expect("append 1");
+    let r2 = store
+        .append_ledger_entry("ev-2", "second")
+        .expect("append 2");
+    assert_eq!(r2.prev_hash, r1.hash);
+    let (count, errors) = store.verify_ledger_chain().expect("verify");
+    assert_eq!(count, 2);
+    assert!(errors.is_empty());
+    let _ = std::fs::remove_dir_all(&tmp);
 }
