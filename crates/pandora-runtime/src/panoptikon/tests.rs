@@ -140,7 +140,7 @@ fn layer_drift_modules_catch_loops_scope_drift_debt_and_destructive_sql() {
 
     // #6 IRON MIRROR
     let mirror_ctx = InspectionContext {
-        allowed_scopes: vec!["apps/pandora-desktop/ui/".to_owned()],
+        allowed_scopes: vec!["crates/pandora-cli/src/".to_owned()],
         modified_files: vec!["crates/pandora-runtime/src/lib.rs".to_owned()],
         ..InspectionContext::default()
     };

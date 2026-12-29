@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-29  
 **Branch:** `feat/panoptikon-31-modules`  
-**Target Codebase:** `AGENT-PANDORA` (`crates/pandora-runtime`, `crates/pandora-cli`, `apps/pandora-desktop`)
+**Target Codebase:** `AGENT-PANDORA` (`crates/pandora-runtime`, `crates/pandora-cli`, Pandora Studio)
 
 ---
 
@@ -26,12 +26,12 @@ PANOPTIKON preserves all **31 canonical module names** plus the **Permanence Ker
 - Back stateful modules (`HADES LEDGER`, `MNEMOSYNE OVERRIDE`, `SISYPHUS ENGINE`, `OUROBOROS LOOP`, `GORGON ARRAY`, per-module policy toggles) with a real **SQLite WAL store** (`.pandora/panoptikon.db`).
 - Deepen static & workspace analysis in `ARGOS-PERPETUA` and core modules: staged + unstaged diffs, real workspace Cargo reverse-dependency graph (`MEDEA CALCULUS`), Shannon-entropy secret detection (`LETHE PROTOCOL`), multi-language reward-hacking checks (`PANOPTES SCORE`), repo version-drift detection (`KRONOS KEEPER`), and real `.pandora/tx/` orphan/checkpoint checks (`THANATOS ARCHIVE` / `LEVIATHAN PROTOCOL`).
 - Expose 8 CLI subcommands (`list`, `scan`, `inspect`, `gate`, `pin`, `verify-pins`, `ledger`, `lessons`, `policy` — full JSON + human output + bash/zsh/fish/PowerShell completions).
-- Wire `PanoptikonKernel` into `pandora-desktop` (`Cold Diff Review` task + loopback `GET /api/panoptikon/scan`) and surface a minimal, neutral **Review Integrity Strip** in Pandora Studio without introducing jargon or visual clutter.
+- Wire `PanoptikonKernel` into Pandora Studio (`Cold Diff Review` task + loopback `GET /api/panoptikon/scan`) and surface a minimal, neutral **Review Integrity Strip** without introducing jargon or visual clutter.
 
 ### Non-Goals
 - No cloud telemetry, remote reporting, or external SaaS dependencies.
 - No LLM API calls required for deterministic baseline scans (must execute in milliseconds offline).
-- No modification to `.pandora/tx/` schema or breaking changes to existing Tauri IPC commands.
+- No modification to `.pandora/tx/` schema or breaking changes to existing Studio IPC commands.
 
 ### Anti-Goals
 - No placeholder/stub modules returning unconditional `Pass` without real evaluation logic.
@@ -75,10 +75,10 @@ Stored at `<workspace>/.pandora/panoptikon.db` (created lazily with `0o600` perm
 Subcommands: `list`, `scan`, `inspect`, `gate`, `pin`, `verify-pins`, `ledger`, `lessons`, `policy` (all supporting `--json` and wired into bash, zsh, fish, and PowerShell completions).
 
 ### 4.4 Pandora Desktop & Studio UI Integration
-- `apps/pandora-desktop/src-tauri/src/lib.rs`:
+- Studio backend (`src/lib.rs`):
   - Upgrade `"review"` (`Cold Diff Review`) task to run `ArgosCollector::collect(&root)` + `PanoptikonKernel::new().evaluate_all(&ctx)` and report live score + findings.
-  - Add Tauri command `get_panoptikon_scan` + local loopback endpoint `GET /api/panoptikon/scan`.
-- `apps/pandora-desktop/ui/`:
+  - Add IPC command `get_panoptikon_scan` + local loopback endpoint `GET /api/panoptikon/scan`.
+- Studio UI (`ui/`):
   - Render a compact, neutral **Integrity Bar** inside `#tab-review` showing score (`Integrity 1000/1000`), finding counts, and plain-English expandable findings (matching `#17171A` / `#1E1E21` / `1px solid #2A2A2E`).
 
 ---
@@ -88,6 +88,6 @@ Subcommands: `list`, `scan`, `inspect`, `gate`, `pin`, `verify-pins`, `ledger`, 
 2. `cargo clippy -p pandora-runtime -p pandora-cli --all-targets -- -D warnings` + Desktop `cargo clippy --all-targets -- -D warnings`
 3. `cargo test -p pandora-runtime --lib panoptikon` (all 31 modules + SQLite store + entropy + Cargo reverse deps + version drift + pin tamper detection)
 4. `cargo test -p pandora-cli --bin pandora -- panoptikon completions usage root_command every_documented`
-5. `cargo test --manifest-path apps/pandora-desktop/src-tauri/Cargo.toml --lib`
-6. `node --check apps/pandora-desktop/ui/app.js && node --check apps/pandora-desktop/ui/studio.js`
+5. `cargo test` on the Studio backend crate (`--lib`)
+6. `node --check` on Studio `ui/app.js` and `ui/studio.js`
 7. Live CLI end-to-end smoke test (`list`, `scan`, `pin`, `verify-pins`, `ledger --verify`, `lessons`, `gate`).

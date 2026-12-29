@@ -56,7 +56,7 @@ impl PanoptikonModule for MedeaCalculus {
                     "pandora-runtime" => downstream.extend([
                         "pandora-service".to_owned(),
                         "pandora-cli".to_owned(),
-                        "pandora-desktop".to_owned(),
+                        "pandora-studio".to_owned(),
                     ]),
                     _ => {}
                 }
