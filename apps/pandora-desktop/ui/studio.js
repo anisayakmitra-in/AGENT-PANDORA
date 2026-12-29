@@ -1199,9 +1199,43 @@
     left.appendChild(scoreCol);
 
     const right = el("div", "review-integrity-actions");
+    const copyMdBtn = el("button", "m3-btn m3-btn-ghost m3-btn-xs", "Copy MD");
+    copyMdBtn.type = "button";
+    copyMdBtn.addEventListener("click", async () => {
+      try {
+        const exp = await callPanoptikonApi("get_panoptikon_exports", {}, "/api/panoptikon/exports");
+        if (navigator.clipboard?.writeText && exp?.markdown) {
+          await navigator.clipboard.writeText(exp.markdown);
+          toast("Copied PANOPTIKON Markdown report");
+        }
+      } catch (err) {
+        toast(String(err?.message || err || "Export failed"));
+      }
+    });
+    const dlSvgBtn = el("button", "m3-btn m3-btn-ghost m3-btn-xs", "SVG");
+    dlSvgBtn.type = "button";
+    dlSvgBtn.addEventListener("click", async () => {
+      try {
+        const exp = await callPanoptikonApi("get_panoptikon_exports", {}, "/api/panoptikon/exports");
+        if (exp?.svg) {
+          const blob = new Blob([exp.svg], { type: "image/svg+xml" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "panoptikon-badge.svg";
+          a.click();
+          URL.revokeObjectURL(url);
+          toast("Downloaded panoptikon-badge.svg");
+        }
+      } catch (err) {
+        toast(String(err?.message || err || "SVG export failed"));
+      }
+    });
     const rerunBtn = el("button", "m3-btn m3-btn-ghost m3-btn-xs", "Re-run");
     rerunBtn.type = "button";
     rerunBtn.addEventListener("click", () => refreshReviewIntegrityStrip(true));
+    right.appendChild(copyMdBtn);
+    right.appendChild(dlSvgBtn);
     right.appendChild(rerunBtn);
     head.appendChild(left);
     head.appendChild(right);

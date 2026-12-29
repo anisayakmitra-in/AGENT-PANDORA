@@ -1389,6 +1389,32 @@ fn save_panoptikon_ignore_in(
     })
 }
 
+#[derive(Serialize)]
+struct PanoptikonExportsResponse {
+    svg: String,
+    markdown: String,
+    sarif: serde_json::Value,
+}
+
+fn panoptikon_exports_in(state: &DesktopState) -> Result<PanoptikonExportsResponse, String> {
+    let report = panoptikon_scan_in(state)?;
+    Ok(PanoptikonExportsResponse {
+        svg: report.to_svg_badge(),
+        markdown: report.to_markdown(),
+        sarif: report.to_sarif_json(),
+    })
+}
+
+#[tauri::command]
+async fn get_panoptikon_exports(
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<PanoptikonExportsResponse, String> {
+    let shared = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || panoptikon_exports_in(&shared))
+        .await
+        .map_err(|e| format!("panoptikon exports join error: {e}"))?
+}
+
 #[tauri::command]
 async fn get_panoptikon_pins(
     state: State<'_, Arc<DesktopState>>,
@@ -1950,6 +1976,7 @@ pub fn handle_loopback_http_with_auth(
         }
         ("GET", "/api/git/review") => json_res(git_review_in(state), 400),
         ("GET", "/api/panoptikon/scan") => json_res(panoptikon_scan_in(state), 400),
+        ("GET", "/api/panoptikon/exports") => json_res(panoptikon_exports_in(state), 400),
         ("GET", "/api/panoptikon/policy") => json_res(panoptikon_policy_in(state), 400),
         ("POST", "/api/panoptikon/policy") => {
             match serde_json::from_str::<PanoptikonSetPolicyRequest>(body) {
@@ -2188,6 +2215,7 @@ pub fn run() {
             set_feature_flag,
             run_factory_task,
             get_panoptikon_scan,
+            get_panoptikon_exports,
             get_panoptikon_policy,
             set_panoptikon_policy,
             get_panoptikon_ledger,

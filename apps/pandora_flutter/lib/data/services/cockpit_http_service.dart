@@ -257,6 +257,59 @@ class CockpitHttpService {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> inspectPatchTransaction(String txId) async {
+    final uri = _loopbackUri('/api/tx/inspect');
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'tx_id': txId}),
+      timeout: const Duration(seconds: 6),
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Inspect tx HTTP ${response.statusCode}: ${response.body}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchPanoptikonScan() async {
+    final uri = _loopbackUri('/api/panoptikon/scan');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 10));
+    if (response.statusCode != 200) {
+      throw Exception('Panoptikon scan HTTP ${response.statusCode}: ${response.body}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchPanoptikonPins() async {
+    final uri = _loopbackUri('/api/panoptikon/pins');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 6));
+    if (response.statusCode != 200) {
+      throw Exception('Panoptikon pins HTTP ${response.statusCode}: ${response.body}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> pinPanoptikonFile(String relPath) async {
+    final uri = _loopbackUri('/api/panoptikon/pins');
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'rel_path': relPath}),
+      timeout: const Duration(seconds: 6),
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Pin file HTTP ${response.statusCode}: ${response.body}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchPanoptikonLedger() async {
+    final uri = _loopbackUri('/api/panoptikon/ledger');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 6));
+    if (response.statusCode != 200) {
+      throw Exception('Panoptikon ledger HTTP ${response.statusCode}: ${response.body}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   Future<List<Map<String, dynamic>>> fetchDots() async {
     final uri = _loopbackUri('/api/dots');
     final response = await _client.get(uri).timeout(const Duration(seconds: 4));
