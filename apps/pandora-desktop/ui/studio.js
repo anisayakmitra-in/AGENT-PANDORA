@@ -2112,6 +2112,10 @@
         poly.setAttribute("points", pts);
         svg.appendChild(poly);
         sparkWrap.appendChild(svg);
+        const latest = ordered[ordered.length - 1];
+        const lbl = document.createElement("span");
+        lbl.textContent = ` Trend (${ordered.length} scans · latest ${latest?.panoptes_score ?? 1000}/1000)`;
+        sparkWrap.appendChild(lbl);
         listEl.appendChild(sparkWrap);
       }
       entries.slice(-8).reverse().forEach((entry) => {
