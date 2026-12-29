@@ -513,6 +513,10 @@ fn read_file_in(state: &DesktopState, rel_path: &str) -> Result<String, String> 
 }
 
 fn write_file_in(state: &DesktopState, rel_path: &str, content: &str) -> Result<String, String> {
+    const MAX_WORKSPACE_WRITE_BYTES: usize = 5 * 1024 * 1024;
+    if content.len() > MAX_WORKSPACE_WRITE_BYTES {
+        return Err("file content exceeds 5 MB limit".to_string());
+    }
     let root = state
         .workspace_root
         .lock()
@@ -884,18 +888,17 @@ fn purge_local_data() -> Result<String, String> {
     purge_local_data_at(&dir)
 }
 
-#[tauri::command]
-fn set_feature_flag(
-    key: String,
+fn set_feature_flag_on(
+    state: &DesktopState,
+    key: &str,
     enabled: bool,
-    state: State<'_, Arc<DesktopState>>,
 ) -> Result<FeatureFlags, String> {
     let flags = {
         let mut guard = state
             .feature_flags
             .lock()
             .map_err(|_| "flags lock poisoned")?;
-        match key.as_str() {
+        match key {
             "jepa_surprise_gating" => guard.jepa_surprise_gating = enabled,
             "automated_check_brake" => guard.automated_check_brake = enabled,
             "cold_diff_review_brake" => guard.cold_diff_review_brake = enabled,
@@ -903,8 +906,17 @@ fn set_feature_flag(
         }
         guard.clone()
     };
-    persist_studio_state(&state);
+    persist_studio_state(state);
     Ok(flags)
+}
+
+#[tauri::command]
+fn set_feature_flag(
+    key: String,
+    enabled: bool,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<FeatureFlags, String> {
+    set_feature_flag_on(&state, &key, enabled)
 }
 
 fn execute_factory_task_sync(
@@ -1204,6 +1216,12 @@ struct HttpSanitizeHtmlPayload {
     html: String,
 }
 
+#[derive(Deserialize)]
+struct HttpSetFlagPayload {
+    key: String,
+    enabled: bool,
+}
+
 fn dots_data_dir(state: &DesktopState) -> Result<PathBuf, String> {
     if let Ok(explicit) = std::env::var("PANDORA_DATA_DIR")
         && !explicit.trim().is_empty()
@@ -1216,6 +1234,242 @@ fn dots_data_dir(state: &DesktopState) -> Result<PathBuf, String> {
         .map_err(|_| "workspace lock poisoned")?
         .clone();
     Ok(root.join(".pandora"))
+}
+
+fn list_dots_value(state: &DesktopState) -> Result<serde_json::Value, String> {
+    let dir = dots_data_dir(state)?;
+    let dots = pandora_runtime::dots::DotManager::from_data_dir(&dir)
+        .list_dots()
+        .unwrap_or_default();
+    Ok(serde_json::json!({ "dots": dots, "count": dots.len() }))
+}
+
+fn spawn_dot_value(
+    state: &DesktopState,
+    dot_id: &str,
+    name: &str,
+    goal: &str,
+    role_raw: &str,
+) -> Result<serde_json::Value, String> {
+    let clean_name = name.trim();
+    let clean_goal = goal.trim();
+    if clean_name.len() < 2 {
+        return Err("dot name must be at least 2 characters".to_string());
+    }
+    if clean_name.len() > 120 {
+        return Err("dot name must be at most 120 characters".to_string());
+    }
+    if clean_goal.len() < 3 {
+        return Err("dot goal must be at least 3 characters".to_string());
+    }
+    if clean_goal.len() > 2000 {
+        return Err("dot goal must be at most 2000 characters".to_string());
+    }
+    let dir = dots_data_dir(state)?;
+    let id = if dot_id.trim().is_empty() {
+        format!(
+            "dot-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0)
+        )
+    } else {
+        dot_id.trim().to_string()
+    };
+    let role = if role_raw.trim().is_empty() {
+        pandora_runtime::dots::DotRole::parse("specialist")
+    } else {
+        pandora_runtime::dots::DotRole::parse(role_raw.trim())
+    };
+    pandora_runtime::dots::DotManager::from_data_dir(&dir)
+        .spawn_dot(&id, clean_name, role, clean_goal, Vec::new(), Vec::new())
+        .map(|dot| serde_json::json!({ "dot": dot }))
+        .map_err(|e| e.to_string())
+}
+
+fn pause_dot_value(
+    state: &DesktopState,
+    dot_id: &str,
+    reason: &str,
+) -> Result<serde_json::Value, String> {
+    let dir = dots_data_dir(state)?;
+    let why = if reason.trim().is_empty() {
+        "desktop-cockpit pause"
+    } else {
+        reason.trim()
+    };
+    pandora_runtime::dots::DotManager::from_data_dir(&dir)
+        .pause_dot(dot_id.trim(), why)
+        .map(|dot| serde_json::json!({ "dot": dot }))
+        .map_err(|e| e.to_string())
+}
+
+fn resume_dot_value(state: &DesktopState, dot_id: &str) -> Result<serde_json::Value, String> {
+    let dir = dots_data_dir(state)?;
+    pandora_runtime::dots::DotManager::from_data_dir(&dir)
+        .resume_dot(dot_id.trim())
+        .map(|dot| serde_json::json!({ "dot": dot }))
+        .map_err(|e| e.to_string())
+}
+
+fn redirect_dot_value(
+    state: &DesktopState,
+    dot_id: &str,
+    instruction: &str,
+) -> Result<serde_json::Value, String> {
+    let dir = dots_data_dir(state)?;
+    pandora_runtime::dots::DotManager::from_data_dir(&dir)
+        .redirect_dot(dot_id.trim(), instruction.trim())
+        .map(|dot| serde_json::json!({ "dot": dot }))
+        .map_err(|e| e.to_string())
+}
+
+fn approve_dot_value(state: &DesktopState, dot_id: &str) -> Result<serde_json::Value, String> {
+    let dir = dots_data_dir(state)?;
+    pandora_runtime::dots::DotManager::from_data_dir(&dir)
+        .approve_takeover(dot_id.trim())
+        .map(|dot| serde_json::json!({ "dot": dot }))
+        .map_err(|e| e.to_string())
+}
+
+fn verify_dot_value(state: &DesktopState, dot_id: &str) -> Result<serde_json::Value, String> {
+    let dir = dots_data_dir(state)?;
+    let mgr = pandora_runtime::dots::DotManager::from_data_dir(&dir);
+    let id = dot_id.trim();
+    let valid = mgr.verify_flight_log(id).map_err(|e| e.to_string())?;
+    let steps = mgr.get_dot(id).map_err(|e| e.to_string())?.flight_log.len();
+    Ok(serde_json::json!({ "dot_id": id, "valid": valid, "steps": steps }))
+}
+
+fn list_vertical_plugins_value(state: &DesktopState) -> Result<serde_json::Value, String> {
+    let dir = dots_data_dir(state)?;
+    let packs = pandora_runtime::vertical_plugins::VerticalPluginRegistry::from_data_dir(&dir)
+        .list_packs()
+        .unwrap_or_default();
+    Ok(serde_json::json!({ "packs": packs, "count": packs.len() }))
+}
+
+fn toggle_vertical_plugin_value(
+    state: &DesktopState,
+    pack_id: &str,
+    enabled: bool,
+) -> Result<serde_json::Value, String> {
+    let dir = dots_data_dir(state)?;
+    pandora_runtime::vertical_plugins::VerticalPluginRegistry::from_data_dir(&dir)
+        .set_enabled(pack_id.trim(), enabled)
+        .map(|pack| serde_json::json!({ "pack": pack }))
+        .map_err(|e| e.to_string())
+}
+
+fn browser_status_value() -> serde_json::Value {
+    let gecko_bin =
+        pandora_runtime::gecko_browser::detect_gecko_binary().map(|p| p.display().to_string());
+    let profile = pandora_runtime::gecko_browser::GeckoHardenedProfile::default();
+    serde_json::json!({
+        "gecko_binary": gecko_bin,
+        "tor_socks_port": pandora_runtime::gecko_browser::DEFAULT_TOR_SOCKS_PORT,
+        "tor_browser_socks_port": pandora_runtime::gecko_browser::DEFAULT_TOR_BROWSER_SOCKS_PORT,
+        "profile": profile,
+    })
+}
+
+fn check_browser_url_value(url: &str) -> serde_json::Value {
+    match pandora_runtime::gecko_browser::validate_target_url(url) {
+        Ok(target) => serde_json::json!({ "allowed": true, "target": target }),
+        Err(e) => serde_json::json!({ "allowed": false, "error": e.to_string() }),
+    }
+}
+
+fn sanitize_browser_html_value(html: &str) -> serde_json::Value {
+    let sanitized = pandora_runtime::gecko_browser::sanitize_html_to_text(html);
+    serde_json::json!({ "sanitized": sanitized })
+}
+
+#[tauri::command]
+fn list_dots(state: State<'_, Arc<DesktopState>>) -> Result<serde_json::Value, String> {
+    list_dots_value(&state)
+}
+
+#[tauri::command]
+fn spawn_dot(
+    name: String,
+    goal: String,
+    role: Option<String>,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<serde_json::Value, String> {
+    spawn_dot_value(&state, "", &name, &goal, role.as_deref().unwrap_or(""))
+}
+
+#[tauri::command]
+fn pause_dot(
+    dot_id: String,
+    reason: Option<String>,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<serde_json::Value, String> {
+    pause_dot_value(&state, &dot_id, reason.as_deref().unwrap_or(""))
+}
+
+#[tauri::command]
+fn resume_dot(
+    dot_id: String,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<serde_json::Value, String> {
+    resume_dot_value(&state, &dot_id)
+}
+
+#[tauri::command]
+fn redirect_dot(
+    dot_id: String,
+    instruction: String,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<serde_json::Value, String> {
+    redirect_dot_value(&state, &dot_id, &instruction)
+}
+
+#[tauri::command]
+fn approve_dot_takeover(
+    dot_id: String,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<serde_json::Value, String> {
+    approve_dot_value(&state, &dot_id)
+}
+
+#[tauri::command]
+fn verify_dot_log(
+    dot_id: String,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<serde_json::Value, String> {
+    verify_dot_value(&state, &dot_id)
+}
+
+#[tauri::command]
+fn list_vertical_plugins(state: State<'_, Arc<DesktopState>>) -> Result<serde_json::Value, String> {
+    list_vertical_plugins_value(&state)
+}
+
+#[tauri::command]
+fn toggle_vertical_plugin(
+    pack_id: String,
+    enabled: bool,
+    state: State<'_, Arc<DesktopState>>,
+) -> Result<serde_json::Value, String> {
+    toggle_vertical_plugin_value(&state, &pack_id, enabled)
+}
+
+#[tauri::command]
+fn get_browser_status() -> serde_json::Value {
+    browser_status_value()
+}
+
+#[tauri::command]
+fn check_browser_url(url: String) -> serde_json::Value {
+    check_browser_url_value(&url)
+}
+
+#[tauri::command]
+fn sanitize_browser_html(html: String) -> serde_json::Value {
+    sanitize_browser_html_value(&html)
 }
 
 fn query_param(query: &str, key: &str) -> String {
@@ -1371,177 +1625,69 @@ pub fn handle_loopback_http_with_auth(
             ),
             Err(e) => json_err(400, format!("invalid provider payload: {e}")),
         },
-        ("GET", "/api/dots") => match dots_data_dir(state) {
-            Ok(dir) => {
-                let dots = pandora_runtime::dots::DotManager::from_data_dir(&dir)
-                    .list_dots()
-                    .unwrap_or_default();
-                json_ok(&serde_json::json!({ "dots": dots, "count": dots.len() }))
-            }
-            Err(e) => json_err(500, e),
-        },
+        ("GET", "/api/dots") => json_res(list_dots_value(state), 500),
         ("POST", "/api/dots/spawn") => match serde_json::from_str::<HttpSpawnDotPayload>(body) {
             Ok(p) => json_res(
-                dots_data_dir(state).and_then(|dir| {
-                    let dot_id = if p.dot_id.trim().is_empty() {
-                        format!(
-                            "dot-{}",
-                            std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .map(|d| d.as_millis())
-                                .unwrap_or(0)
-                        )
-                    } else {
-                        p.dot_id.trim().to_string()
-                    };
-                    let role = if p.role.trim().is_empty() {
-                        pandora_runtime::dots::DotRole::parse("specialist")
-                    } else {
-                        pandora_runtime::dots::DotRole::parse(p.role.trim())
-                    };
-                    pandora_runtime::dots::DotManager::from_data_dir(&dir)
-                        .spawn_dot(
-                            &dot_id,
-                            p.name.trim(),
-                            role,
-                            p.goal.trim(),
-                            Vec::new(),
-                            Vec::new(),
-                        )
-                        .map(|dot| serde_json::json!({ "dot": dot }))
-                        .map_err(|e| e.to_string())
-                }),
+                spawn_dot_value(state, &p.dot_id, &p.name, &p.goal, &p.role),
                 400,
             ),
             Err(e) => json_err(400, format!("invalid spawn dot payload: {e}")),
         },
         ("POST", "/api/dots/pause") => match serde_json::from_str::<HttpDotIdPayload>(body) {
-            Ok(p) => json_res(
-                dots_data_dir(state).and_then(|dir| {
-                    let reason = if p.reason.trim().is_empty() {
-                        "desktop-cockpit pause"
-                    } else {
-                        p.reason.trim()
-                    };
-                    pandora_runtime::dots::DotManager::from_data_dir(&dir)
-                        .pause_dot(p.dot_id.trim(), reason)
-                        .map(|dot| serde_json::json!({ "dot": dot }))
-                        .map_err(|e| e.to_string())
-                }),
-                400,
-            ),
+            Ok(p) => json_res(pause_dot_value(state, &p.dot_id, &p.reason), 400),
             Err(e) => json_err(400, format!("invalid dot pause payload: {e}")),
         },
         ("POST", "/api/dots/resume") => match serde_json::from_str::<HttpDotIdPayload>(body) {
-            Ok(p) => json_res(
-                dots_data_dir(state).and_then(|dir| {
-                    pandora_runtime::dots::DotManager::from_data_dir(&dir)
-                        .resume_dot(p.dot_id.trim())
-                        .map(|dot| serde_json::json!({ "dot": dot }))
-                        .map_err(|e| e.to_string())
-                }),
-                400,
-            ),
+            Ok(p) => json_res(resume_dot_value(state, &p.dot_id), 400),
             Err(e) => json_err(400, format!("invalid dot resume payload: {e}")),
         },
         ("POST", "/api/dots/redirect") => match serde_json::from_str::<HttpDotIdPayload>(body) {
-            Ok(p) => json_res(
-                dots_data_dir(state).and_then(|dir| {
-                    pandora_runtime::dots::DotManager::from_data_dir(&dir)
-                        .redirect_dot(p.dot_id.trim(), p.instruction.trim())
-                        .map(|dot| serde_json::json!({ "dot": dot }))
-                        .map_err(|e| e.to_string())
-                }),
-                400,
-            ),
+            Ok(p) => json_res(redirect_dot_value(state, &p.dot_id, &p.instruction), 400),
             Err(e) => json_err(400, format!("invalid dot redirect payload: {e}")),
         },
         ("POST", "/api/dots/approve") => match serde_json::from_str::<HttpDotIdPayload>(body) {
-            Ok(p) => json_res(
-                dots_data_dir(state).and_then(|dir| {
-                    pandora_runtime::dots::DotManager::from_data_dir(&dir)
-                        .approve_takeover(p.dot_id.trim())
-                        .map(|dot| serde_json::json!({ "dot": dot }))
-                        .map_err(|e| e.to_string())
-                }),
-                400,
-            ),
+            Ok(p) => json_res(approve_dot_value(state, &p.dot_id), 400),
             Err(e) => json_err(400, format!("invalid dot approve payload: {e}")),
         },
         ("POST", "/api/dots/verify") => match serde_json::from_str::<HttpDotIdPayload>(body) {
-            Ok(p) => json_res(
-                dots_data_dir(state).and_then(|dir| {
-                    let mgr = pandora_runtime::dots::DotManager::from_data_dir(&dir);
-                    let id = p.dot_id.trim();
-                    let valid = mgr.verify_flight_log(id).map_err(|e| e.to_string())?;
-                    let steps = mgr.get_dot(id).map_err(|e| e.to_string())?.flight_log.len();
-                    Ok(serde_json::json!({ "dot_id": id, "valid": valid, "steps": steps }))
-                }),
-                400,
-            ),
+            Ok(p) => json_res(verify_dot_value(state, &p.dot_id), 400),
             Err(e) => json_err(400, format!("invalid dot verify payload: {e}")),
         },
-        ("GET", "/api/plugins/verticals") => match dots_data_dir(state) {
-            Ok(dir) => {
-                let packs =
-                    pandora_runtime::vertical_plugins::VerticalPluginRegistry::from_data_dir(&dir)
-                        .list_packs()
-                        .unwrap_or_default();
-                json_ok(&serde_json::json!({ "packs": packs, "count": packs.len() }))
-            }
-            Err(e) => json_err(500, e),
-        },
+        ("GET", "/api/plugins/verticals") => json_res(list_vertical_plugins_value(state), 500),
         ("POST", "/api/plugins/verticals/toggle") => {
             match serde_json::from_str::<HttpToggleVerticalPayload>(body) {
                 Ok(p) => json_res(
-                    dots_data_dir(state).and_then(|dir| {
-                        pandora_runtime::vertical_plugins::VerticalPluginRegistry::from_data_dir(
-                            &dir,
-                        )
-                        .set_enabled(p.pack_id.trim(), p.enabled)
-                        .map(|pack| serde_json::json!({ "pack": pack }))
-                        .map_err(|e| e.to_string())
-                    }),
+                    toggle_vertical_plugin_value(state, &p.pack_id, p.enabled),
                     400,
                 ),
                 Err(e) => json_err(400, format!("invalid vertical toggle payload: {e}")),
             }
         }
-        ("GET", "/api/browser/status") => {
-            let gecko_bin = pandora_runtime::gecko_browser::detect_gecko_binary()
-                .map(|p| p.display().to_string());
-            let profile = pandora_runtime::gecko_browser::GeckoHardenedProfile::default();
-            json_ok(&serde_json::json!({
-                "gecko_binary": gecko_bin,
-                "tor_socks_port": pandora_runtime::gecko_browser::DEFAULT_TOR_SOCKS_PORT,
-                "tor_browser_socks_port": pandora_runtime::gecko_browser::DEFAULT_TOR_BROWSER_SOCKS_PORT,
-                "profile": profile,
-            }))
-        }
+        ("GET", "/api/browser/status") => json_ok(&browser_status_value()),
         ("POST", "/api/browser/check-url") => {
             match serde_json::from_str::<HttpCheckUrlPayload>(body) {
-                Ok(p) => match pandora_runtime::gecko_browser::validate_target_url(&p.url) {
-                    Ok(target) => json_ok(&serde_json::json!({
-                        "allowed": true,
-                        "target": target,
-                    })),
-                    Err(e) => json_ok(&serde_json::json!({
-                        "allowed": false,
-                        "error": e.to_string(),
-                    })),
-                },
+                Ok(p) => json_ok(&check_browser_url_value(&p.url)),
                 Err(e) => json_err(400, format!("invalid check-url payload: {e}")),
             }
         }
         ("POST", "/api/browser/sanitize") => {
             match serde_json::from_str::<HttpSanitizeHtmlPayload>(body) {
-                Ok(p) => {
-                    let sanitized = pandora_runtime::gecko_browser::sanitize_html_to_text(&p.html);
-                    json_ok(&serde_json::json!({ "sanitized": sanitized }))
-                }
+                Ok(p) => json_ok(&sanitize_browser_html_value(&p.html)),
                 Err(e) => json_err(400, format!("invalid sanitize payload: {e}")),
             }
         }
+        ("GET", "/api/flags") => json_res(
+            state
+                .feature_flags
+                .lock()
+                .map(|f| f.clone())
+                .map_err(|_| "flags lock poisoned".to_string()),
+            500,
+        ),
+        ("POST", "/api/flags") => match serde_json::from_str::<HttpSetFlagPayload>(body) {
+            Ok(p) => json_res(set_feature_flag_on(state, p.key.trim(), p.enabled), 400),
+            Err(e) => json_err(400, format!("invalid flag payload: {e}")),
+        },
         _ => json_err(404, format!("unknown route: {method} {path}")),
     }
 }
@@ -1652,6 +1798,18 @@ pub fn run() {
             list_acp_harnesses,
             list_harness_handoffs,
             create_harness_handoff,
+            list_dots,
+            spawn_dot,
+            pause_dot,
+            resume_dot,
+            redirect_dot,
+            approve_dot_takeover,
+            verify_dot_log,
+            list_vertical_plugins,
+            toggle_vertical_plugin,
+            get_browser_status,
+            check_browser_url,
+            sanitize_browser_html,
             purge_local_data,
         ])
         .run(tauri::generate_context!())
@@ -1944,6 +2102,67 @@ mod tests {
         assert_eq!(c_san, 200);
         assert!(b_san.contains("Safe"));
         assert!(!b_san.contains("alert(1)"));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn flags_validation_and_write_limit_enforced() {
+        let tmp = std::env::temp_dir().join(format!(
+            "pandora_desktop_guards_test_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let state = DesktopState::default();
+        *state.workspace_root.lock().unwrap() = tmp.clone();
+
+        // Short Dot name / goal rejected server-side with 400
+        let (c_short, b_short) = handle_loopback_http(
+            &state,
+            "POST",
+            "/api/dots/spawn",
+            r#"{"name":"A","goal":"Run check"}"#,
+        );
+        assert_eq!(c_short, 400);
+        assert!(b_short.contains("at least 2 characters"));
+
+        let (c_goal, b_goal) = handle_loopback_http(
+            &state,
+            "POST",
+            "/api/dots/spawn",
+            r#"{"name":"Alpha","goal":"go"}"#,
+        );
+        assert_eq!(c_goal, 400);
+        assert!(b_goal.contains("at least 3 characters"));
+
+        // Feature flags GET / POST toggle
+        let (c_fg, b_fg) = handle_loopback_http(&state, "GET", "/api/flags", "");
+        assert_eq!(c_fg, 200);
+        assert!(b_fg.contains("\"jepa_surprise_gating\":true"));
+
+        let (c_fp, b_fp) = handle_loopback_http(
+            &state,
+            "POST",
+            "/api/flags",
+            r#"{"key":"jepa_surprise_gating","enabled":false}"#,
+        );
+        assert_eq!(c_fp, 200);
+        assert!(b_fp.contains("\"jepa_surprise_gating\":false"));
+
+        // Unknown flag rejected
+        let (c_fu, _) = handle_loopback_http(
+            &state,
+            "POST",
+            "/api/flags",
+            r#"{"key":"does_not_exist","enabled":true}"#,
+        );
+        assert_eq!(c_fu, 400);
+
+        // > 5 MB workspace write rejected
+        let oversized = "x".repeat(5 * 1024 * 1024 + 1);
+        let write_err = write_file_in(&state, "huge.txt", &oversized).unwrap_err();
+        assert!(write_err.contains("5 MB"));
 
         let _ = fs::remove_dir_all(&tmp);
     }

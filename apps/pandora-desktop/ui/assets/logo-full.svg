@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Pandora official emblem">
+  <!-- White cat tail wrapping under box -->
+  <path d="M29 52 C14 70 18 104 48 114 C64 119 79 112 83 102 C85 96 78 93 74 98 C68 106 54 108 42 102 C27 94 24 72 34 56 Z" fill="#F2F0FF" stroke="#1E1C2F" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Beveled purple chest -->
+  <polygon points="35,44 93,44 104,54 24,54" fill="#60519B" stroke="#1E1C2F" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="24" y="54" width="80" height="44" rx="4" fill="#501A5E" stroke="#1E1C2F" stroke-width="3"/>
+  <!-- Ornate gold border & corner trims -->
+  <rect x="28" y="58" width="72" height="36" rx="2" fill="none" stroke="#D29F22" stroke-width="2.6"/>
+  <path d="M26 56 L36 56 L26 66 Z M102 56 L92 56 L102 66 Z M26 96 L36 96 L26 86 Z M102 96 L92 96 L102 86 Z" fill="#D29F22"/>
+  <polygon points="64,51 70,59 64,67 58,59" fill="#D29F22" stroke="#1E1C2F" stroke-width="1.6"/>
+  <!-- Center eye plate -->
+  <rect x="49" y="67" width="30" height="19" rx="2" fill="#60519B" stroke="#D29F22" stroke-width="1.6"/>
+  <path d="M51 76.5 Q64 65 77 76.5 Q64 88 51 76.5 Z" fill="#F2F0FF" stroke="#D29F22" stroke-width="2.2" stroke-linejoin="round"/>
+  <circle cx="64" cy="76.5" r="5.5" fill="#60519B"/>
+  <circle cx="64" cy="76.5" r="2.6" fill="#1E1C2F"/>
+  <circle cx="62.5" cy="75" r="1.2" fill="#F2F0FF"/>
+  <!-- Gold pedestal & faceted crystal on top -->
+  <path d="M56 44 L72 44 L68 35 L60 35 Z" fill="#D29F22" stroke="#1E1C2F" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="64,12 72,22 70,35 58,35 56,22" fill="#C200FB" stroke="#1E1C2F" stroke-width="2.4" stroke-linejoin="round"/>
+  <polygon points="64,12 72,22 64,24" fill="#F2F0FF" opacity="0.4"/>
+  <!-- Cat head resting on top-right & paws hugging chest -->
+  <path d="M74 34 L79 16 L90 26 Q98 25 106 27 L101 42 Q94 50 82 48 Q73 45 74 34 Z" fill="#F2F0FF" stroke="#1E1C2F" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M49 41 C42 46 40 58 45 64 C50 67 55 62 54 55 C53 49 55 45 58 43 Z" fill="#F2F0FF" stroke="#1E1C2F" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M102 58 C110 62 110 72 99 74 C93 75 91 69 95 66 Z" fill="#F2F0FF" stroke="#1E1C2F" stroke-width="2.6" stroke-linejoin="round"/>
+</svg>

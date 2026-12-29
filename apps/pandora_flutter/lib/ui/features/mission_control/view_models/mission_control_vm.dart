@@ -1,7 +1,7 @@
 // Copyright (c) 2026 AGENT-PANDORA Contributors
 // Licensed under GPL-3.0-or-later
 
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/cockpit_repository.dart';
 import '../../../../domain/models/cockpit_models.dart';
@@ -50,6 +50,9 @@ class MissionControlViewModel extends ChangeNotifier {
   late final ValueNotifier<Locale?> localeNotifier = ValueNotifier<Locale?>(
     _locale,
   );
+  ThemeMode _themeMode = ThemeMode.dark;
+  late final ValueNotifier<ThemeMode> themeModeNotifier =
+      ValueNotifier<ThemeMode>(_themeMode);
 
   CockpitTelemetry? get telemetry => _telemetry;
   List<ChatTurnRecord> get chatHistory => _chatHistory;
@@ -80,10 +83,12 @@ class MissionControlViewModel extends ChangeNotifier {
   String? get browserCheckResult => _browserCheckResult;
   bool? get browserCheckAllowed => _browserCheckAllowed;
   Locale? get locale => _locale;
+  ThemeMode get themeMode => _themeMode;
 
   @override
   void dispose() {
     localeNotifier.dispose();
+    themeModeNotifier.dispose();
     super.dispose();
   }
 
@@ -122,6 +127,13 @@ class MissionControlViewModel extends ChangeNotifier {
         ? const Locale('en')
         : const Locale('bn');
     localeNotifier.value = _locale;
+    notifyListeners();
+  }
+
+  void toggleThemeMode() {
+    _themeMode =
+        _themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+    themeModeNotifier.value = _themeMode;
     notifyListeners();
   }
 
@@ -387,8 +399,18 @@ class MissionControlViewModel extends ChangeNotifier {
   Future<void> spawnDot(String name, String goal) async {
     final n = name.trim();
     final g = goal.trim();
-    if (n.isEmpty || g.isEmpty) {
-      _setDotsFeedback('Enter both name and goal to spawn a Dot.', isError: true);
+    if (n.length < 2) {
+      _setDotsFeedback(
+        'Dot name must be at least 2 characters.',
+        isError: true,
+      );
+      return;
+    }
+    if (g.length < 3) {
+      _setDotsFeedback(
+        'Dot goal must be at least 3 characters.',
+        isError: true,
+      );
       return;
     }
     try {
@@ -462,6 +484,16 @@ class MissionControlViewModel extends ChangeNotifier {
 
   Future<void> toggleVerticalPlugin(String packId, bool enabled) async {
     if (packId.isEmpty) return;
+    final previous = _verticalPacks
+        .map((p) => Map<String, dynamic>.from(p))
+        .toList();
+    _verticalPacks = _verticalPacks.map((p) {
+      if ((p['pack_id'] ?? '').toString() == packId) {
+        return {...p, 'enabled': enabled};
+      }
+      return p;
+    }).toList();
+    notifyListeners();
     try {
       await repository.toggleVerticalPlugin(packId, enabled);
       _setDotsFeedback(
@@ -469,13 +501,25 @@ class MissionControlViewModel extends ChangeNotifier {
       );
       await refreshDotsAndPlugins();
     } catch (e) {
+      _verticalPacks = previous;
       _setDotsFeedback('Toggle failed: $e', isError: true);
     }
   }
 
   Future<void> checkBrowserUrl(String rawUrl) async {
     final trimmed = rawUrl.trim();
-    if (trimmed.isEmpty) return;
+    if (trimmed.isEmpty) {
+      _browserCheckAllowed = false;
+      _browserCheckResult = 'Enter an http:// or https:// URL first.';
+      notifyListeners();
+      return;
+    }
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      _browserCheckAllowed = false;
+      _browserCheckResult = 'URL must start with http:// or https://.';
+      notifyListeners();
+      return;
+    }
     try {
       final res = await repository.checkBrowserUrl(trimmed);
       final allowed = res['allowed'] == true;

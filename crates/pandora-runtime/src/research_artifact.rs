@@ -172,7 +172,11 @@ impl ResearchArtifactStore {
                      evidence_digest TEXT NOT NULL,
                      provider_id TEXT NOT NULL,
                      generated_at INTEGER NOT NULL
-                 );",
+                 );
+                 CREATE INDEX IF NOT EXISTS research_artifacts_kind_target_idx
+                     ON research_artifacts (kind, target_id, admitted_at DESC);
+                 CREATE INDEX IF NOT EXISTS research_candidates_target_idx
+                     ON research_candidates (kind, target_id, generated_at DESC);",
             )
             .map_err(|_| ResearchArtifactError::StoreUnavailable)?;
         Ok(Self {

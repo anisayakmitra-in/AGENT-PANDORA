@@ -25,24 +25,24 @@ class GlassPanelCard extends StatelessWidget {
         : theme.colorScheme.tertiary;
 
     return Material(
-      color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.68),
-      borderRadius: BorderRadius.circular(18),
+      color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.85),
+      borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(14),
         child: Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
             ),
           ),
           child: Row(
             children: [
               Container(
-                width: 10,
-                height: 10,
+                width: 8,
+                height: 8,
                 decoration: BoxDecoration(
                   color: statusColor,
                   shape: BoxShape.circle,
@@ -76,9 +76,18 @@ class GlassPanelCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Chip(
-                label: Text(panel.health),
+                label: Text(
+                  panel.health,
+                  style: const TextStyle(
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
                 visualDensity: VisualDensity.compact,
-                side: BorderSide(color: statusColor.withValues(alpha: 0.4)),
+                side: BorderSide(
+                  color: theme.colorScheme.outlineVariant.withValues(
+                    alpha: 0.45,
+                  ),
+                ),
               ),
               const SizedBox(width: 4),
               Icon(

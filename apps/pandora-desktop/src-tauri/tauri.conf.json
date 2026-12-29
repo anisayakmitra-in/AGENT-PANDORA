@@ -10,7 +10,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "AGENT-PANDORA — Mission Control",
+        "title": "AGENT-PANDORA — Studio",
         "width": 1240,
         "height": 800,
         "minWidth": 900,

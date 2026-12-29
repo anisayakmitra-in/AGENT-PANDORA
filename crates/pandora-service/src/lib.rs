@@ -123,6 +123,8 @@ impl LocalService {
             ));
 
         Router::new()
+            .route("/healthz", get(handle_healthz))
+            .route("/readyz", get(handle_readyz))
             .route("/v1/ws", get(handle_ws_handshake))
             .merge(rpc_router)
             .with_state(Arc::clone(&self.state))
@@ -463,6 +465,71 @@ async fn handle_ws_handshake(
     builder
         .body(Body::empty())
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+async fn handle_healthz() -> impl IntoResponse {
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "status": "ok",
+            "service": "pandora-service",
+        })),
+    )
+}
+
+async fn handle_readyz(State(state): State<Arc<TransportState>>) -> impl IntoResponse {
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "status": "ready",
+            "service": "pandora-service",
+            "rpc_ledger_configured": state.rpc_ledger.is_some(),
+        })),
+    )
+}
+
+/// Verifies an HMAC-SHA256 webhook signature (`sha256=<hex>` or raw hex) over
+/// `"{timestamp_secs}." || body` using constant-time byte comparison and replay window checks.
+pub fn verify_webhook_signature(
+    secret: &[u8],
+    timestamp_secs: i64,
+    body: &[u8],
+    signature_header: &str,
+    now_secs: i64,
+    max_skew_secs: i64,
+) -> bool {
+    if secret.is_empty() || max_skew_secs < 0 {
+        return false;
+    }
+    if now_secs.saturating_sub(timestamp_secs).saturating_abs() > max_skew_secs {
+        return false;
+    }
+    let hex = signature_header.trim();
+    let hex = hex.strip_prefix("sha256=").unwrap_or(hex);
+    if hex.len() != 64 {
+        return false;
+    }
+    let mut provided = [0u8; 32];
+    let bytes = hex.as_bytes();
+    for (slot, pair) in provided.iter_mut().zip(bytes.chunks_exact(2)) {
+        let Some(hi) = (pair[0] as char).to_digit(16) else {
+            return false;
+        };
+        let Some(lo) = (pair[1] as char).to_digit(16) else {
+            return false;
+        };
+        *slot = ((hi << 4) | lo) as u8;
+    }
+    let prefix = format!("{timestamp_secs}.");
+    let mut message = Vec::with_capacity(prefix.len() + body.len());
+    message.extend_from_slice(prefix.as_bytes());
+    message.extend_from_slice(body);
+    let expected = crate::websocket::hmac_sha256(secret, &message);
+    let mut diff = 0u8;
+    for (a, b) in expected.iter().zip(provided.iter()) {
+        diff |= a ^ b;
+    }
+    diff == 0
 }
 
 async fn handle_rpc(
@@ -2302,5 +2369,71 @@ mod tests {
             .unwrap();
         let res2 = fixture.service.router().oneshot(req2).await.unwrap();
         assert_eq!(res2.status(), StatusCode::SWITCHING_PROTOCOLS);
+    }
+
+    #[tokio::test]
+    async fn healthz_readyz_and_webhook_verification_work() {
+        let fixture = Fixture::new();
+        let req_h = Request::builder()
+            .method("GET")
+            .uri("/healthz")
+            .body(Body::empty())
+            .unwrap();
+        let res_h = fixture.service.router().oneshot(req_h).await.unwrap();
+        assert_eq!(res_h.status(), StatusCode::OK);
+
+        let req_r = Request::builder()
+            .method("GET")
+            .uri("/readyz")
+            .body(Body::empty())
+            .unwrap();
+        let res_r = fixture.service.router().oneshot(req_r).await.unwrap();
+        assert_eq!(res_r.status(), StatusCode::OK);
+        let ready_bytes = to_bytes(res_r.into_body(), 4096).await.unwrap();
+        let ready_json: Value = serde_json::from_slice(&ready_bytes).unwrap();
+        assert_eq!(ready_json["status"], "ready");
+
+        // Constant-time HMAC-SHA256 webhook signature verification
+        let secret = b"pandora-webhook-test-secret";
+        let ts = 1_700_000_000i64;
+        let payload = br#"{"event":"deploy.completed","id":"evt_1"}"#;
+        let mut msg = format!("{ts}.").into_bytes();
+        msg.extend_from_slice(payload);
+        let mac = crate::websocket::hmac_sha256(secret, &msg);
+        let hex: String = mac.iter().map(|b| format!("{b:02x}")).collect();
+        let header_val = format!("sha256={hex}");
+
+        assert!(super::verify_webhook_signature(
+            secret,
+            ts,
+            payload,
+            &header_val,
+            ts + 30,
+            300
+        ));
+        assert!(!super::verify_webhook_signature(
+            secret,
+            ts,
+            br#"{"event":"tampered"}"#,
+            &header_val,
+            ts + 30,
+            300
+        ));
+        assert!(!super::verify_webhook_signature(
+            b"wrong-secret",
+            ts,
+            payload,
+            &header_val,
+            ts + 30,
+            300
+        ));
+        assert!(!super::verify_webhook_signature(
+            secret,
+            ts,
+            payload,
+            &header_val,
+            ts + 601,
+            300
+        ));
     }
 }
