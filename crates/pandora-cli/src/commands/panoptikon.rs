@@ -15,7 +15,7 @@ use super::{parse_options, path_option};
 use crate::output::{CliError, CommandResult, success};
 use pandora_runtime::panoptikon::{
     ArgosCollector, InspectionContext, ModuleId, PanoptikonKernel, PanoptikonStore, TaskProfile,
-    VerdictStatus,
+    VerdictStatus, is_safe_git_ref,
 };
 use serde_json::json;
 use std::fs;
@@ -32,6 +32,7 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         &args[1..],
         &[
             "workspace",
+            "base",
             "diff",
             "summary",
             "goal",
@@ -118,7 +119,18 @@ fn cmd_list() -> Result<CommandResult, CliError> {
 
 fn build_context(parsed: &super::ParsedArgs) -> Result<(PathBuf, InspectionContext), CliError> {
     let workspace = resolve_workspace(parsed);
-    let mut ctx = ArgosCollector::collect(&workspace);
+    let base_ref = match parsed.value("base") {
+        Some(raw) => {
+            if !is_safe_git_ref(raw) {
+                return Err(CliError::usage(format!(
+                    "invalid or unsafe git base ref '{raw}'"
+                )));
+            }
+            Some(raw)
+        }
+        None => None,
+    };
+    let mut ctx = ArgosCollector::collect_since(&workspace, base_ref);
 
     if let Some(diff_path) = path_option(parsed, "diff") {
         let raw = fs::read_to_string(&diff_path).map_err(|e| {
@@ -212,12 +224,18 @@ fn cmd_scan(parsed: &super::ParsedArgs) -> Result<CommandResult, CliError> {
                 VerdictStatus::Warn => "WARN",
                 VerdictStatus::Block => "BLOCK",
             };
+            let suppressed_note = if report.suppressed_count > 0 {
+                format!(", {} suppressed", report.suppressed_count)
+            } else {
+                String::new()
+            };
             let mut summary = format!(
-                "PANOPTIKON scan: {status_str} | PANOPTES SCORE: {}/1000 | {} passed, {} warned, {} blocked ({} modules, {}ms)",
+                "PANOPTIKON scan: {status_str} | PANOPTES SCORE: {}/1000 | {} passed, {} warned, {} blocked{} ({} modules, {}ms)",
                 report.panoptes_score,
                 report.passed,
                 report.warned,
                 report.blocked,
+                suppressed_note,
                 report.total_modules,
                 duration_ms
             );
@@ -854,6 +872,51 @@ mod tests {
         ])
         .expect("install-hook --force should succeed");
         assert_eq!(forced_res.data["forced"], true);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn scan_rejects_unsafe_base_ref_and_respects_panoptikonignore() {
+        let bad_base = execute(&[
+            "scan".to_owned(),
+            "--base".to_owned(),
+            "--exec=evil".to_owned(),
+            "--no-record".to_owned(),
+        ]);
+        assert!(bad_base.is_err());
+
+        let tmp = std::env::temp_dir().join(format!(
+            "pandora-panoptikon-wave3-ignore-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).expect("create tmp dir");
+        std::fs::write(
+            tmp.join(".panoptikonignore"),
+            "code:ATLAS_TODO_DEBT_SPIKE\n",
+        )
+        .expect("write .panoptikonignore");
+        let diff_file = tmp.join("todo.diff");
+        std::fs::write(
+            &diff_file,
+            "diff --git a/src/a.rs b/src/a.rs\n+// TODO 1\n+// TODO 2\n+// TODO 3\n+// TODO 4\n",
+        )
+        .expect("write diff");
+
+        let res = execute(&[
+            "scan".to_owned(),
+            "--workspace".to_owned(),
+            tmp.to_string_lossy().into_owned(),
+            "--base".to_owned(),
+            "HEAD".to_owned(),
+            "--diff".to_owned(),
+            diff_file.to_string_lossy().into_owned(),
+            "--no-record".to_owned(),
+        ])
+        .expect("scan with ignore and safe --base should succeed");
+        assert!(res.data["report"]["suppressed_count"].as_u64().unwrap_or(0) >= 1);
+        assert!(res.human.contains("suppressed"));
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

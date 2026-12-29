@@ -93,6 +93,7 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         })
     };
     checks.push(models_check);
+    checks.push(panoptikon_health_check(config.workspace_dir()));
     let healthy = config_ok
         && data_ok
         && storage_write_ok
@@ -205,4 +206,53 @@ fn check(name: &str, ok: bool, message: &str, remediation: &str) -> Value {
         "message": message,
         "remediation": if ok { Value::Null } else { Value::String(remediation.to_owned()) },
     })
+}
+
+fn panoptikon_health_check(workspace: &Path) -> Value {
+    let ctx = pandora_runtime::panoptikon::ArgosCollector::collect(workspace);
+    let report = pandora_runtime::panoptikon::PanoptikonKernel::new().evaluate_all(&ctx);
+    let status = match report.overall_status {
+        pandora_runtime::panoptikon::VerdictStatus::Pass => "ok",
+        pandora_runtime::panoptikon::VerdictStatus::Warn => "warn",
+        pandora_runtime::panoptikon::VerdictStatus::Block => "block",
+    };
+    json!({
+        "check": "panoptikon",
+        "status": status,
+        "modules": report.total_modules,
+        "passed": report.passed,
+        "warned": report.warned,
+        "blocked": report.blocked,
+        "suppressed": report.suppressed_count,
+        "panoptes_score": report.panoptes_score,
+        "moloch_locked": true,
+        "message": format!(
+            "PANOPTIKON 31-module integrity: {}/1000 ({} passed, {} warned, {} blocked)",
+            report.panoptes_score, report.passed, report.warned, report.blocked
+        ),
+        "remediation": if report.blocked > 0 || report.warned > 0 {
+            Value::String("run 'pandora panoptikon scan' for detailed findings".to_owned())
+        } else {
+            Value::Null
+        },
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::panoptikon_health_check;
+
+    #[test]
+    fn doctor_includes_panoptikon_integrity_check() {
+        let tmp =
+            std::env::temp_dir().join(format!("pandora-doctor-panoptikon-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).expect("create tmp workspace");
+        let entry = panoptikon_health_check(&tmp);
+        assert_eq!(entry["check"], "panoptikon");
+        assert_eq!(entry["modules"], 31);
+        assert_eq!(entry["moloch_locked"], true);
+        assert_eq!(entry["panoptes_score"], 1000);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }
