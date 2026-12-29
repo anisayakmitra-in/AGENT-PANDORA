@@ -800,3 +800,263 @@ fn review_fix_safety_floor_blocks_real_secret_and_hades_tamper_suppression() {
         );
     }
 }
+
+#[test]
+fn wave4_sarif_locations_svg_badge_path_boundary_evaluate_one_and_layer_filter() {
+    let kernel = PanoptikonKernel::new();
+
+    // 1. SARIF: even repo-wide findings (location == None) MUST emit locations & partialFingerprints
+    let repo_wide_ctx = InspectionContext {
+        modified_files: (0..6).map(|i| format!("src/f{i}.rs")).collect(),
+        checkpoint_ready: false,
+        ..InspectionContext::default()
+    };
+    let wide_report = kernel.evaluate_all(&repo_wide_ctx);
+    let sarif = wide_report.to_sarif_json();
+    let results = sarif["runs"][0]["results"]
+        .as_array()
+        .expect("sarif results");
+    assert!(!results.is_empty());
+    for item in results {
+        let locs = item["locations"]
+            .as_array()
+            .expect("every SARIF result must include locations for GitHub Code Scanning");
+        assert!(!locs.is_empty());
+        assert!(
+            locs[0]["physicalLocation"]["artifactLocation"]["uri"]
+                .as_str()
+                .is_some_and(|u| !u.is_empty() && !u.starts_with("./"))
+        );
+        assert!(
+            locs[0]["physicalLocation"]["region"]["startLine"]
+                .as_u64()
+                .unwrap_or(0)
+                >= 1
+        );
+        assert!(
+            item["partialFingerprints"]["primaryLocationLineHash"]
+                .as_str()
+                .is_some_and(|h| !h.is_empty())
+        );
+    }
+
+    // 2. SVG badge export
+    let svg = wide_report.to_svg_badge();
+    assert!(svg.starts_with("<svg"));
+    assert!(svg.contains("PANOPTIKON"));
+    assert!(svg.contains("1000/1000"));
+
+    // 3. Path-prefix directory boundary & Windows slash normalization
+    let rules = PanoptikonIgnore::parse("path:src\ncode:KRONOS_VERSION_DRIFT\n");
+    let in_src = Finding::new("ATLAS_TODO_DEBT_SPIKE", FindingSeverity::Warn, "msg")
+        .with_location("src/a.rs");
+    let in_src_win = Finding::new("ATLAS_TODO_DEBT_SPIKE", FindingSeverity::Warn, "msg")
+        .with_location(r"src\a.rs");
+    let in_src_sibling = Finding::new("ATLAS_TODO_DEBT_SPIKE", FindingSeverity::Warn, "msg")
+        .with_location("src_secret/keys.rs");
+    assert!(rules.is_suppressed(ModuleId::AtlasWeight, &in_src));
+    assert!(rules.is_suppressed(ModuleId::AtlasWeight, &in_src_win));
+    assert!(!rules.is_suppressed(ModuleId::AtlasWeight, &in_src_sibling));
+
+    // 4. evaluate_one respects ignore_rules consistently with evaluate_all
+    let mut versions = BTreeMap::new();
+    versions.insert("Cargo.toml".to_owned(), "4.4.3".to_owned());
+    versions.insert("install.sh".to_owned(), "4.2.9".to_owned());
+    let kronos_ctx = InspectionContext {
+        workspace_versions: versions,
+        ignore_rules: rules,
+        ..InspectionContext::default()
+    };
+    let single = kernel.evaluate_one(ModuleId::KronosKeeper, &kronos_ctx);
+    assert!(single.findings.is_empty());
+
+    // 5. PanoptikonLayer::parse and evaluate_layer
+    assert_eq!(
+        PanoptikonLayer::parse("secrets"),
+        Some(PanoptikonLayer::SecretsContinuity)
+    );
+    assert_eq!(
+        PanoptikonLayer::parse("edge"),
+        Some(PanoptikonLayer::EdgeTaintResilience)
+    );
+    let layer_report = kernel.evaluate_layer(PanoptikonLayer::SecretsContinuity, &kronos_ctx);
+    assert_eq!(layer_report.total_modules, 3);
+
+    // 6. HADES LEDGER receipt records suppressed count
+    let tmp = std::env::temp_dir().join(format!(
+        "pandora-panoptikon-wave4-ledger-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).expect("create tmp dir");
+    let store = PanoptikonStore::open(&tmp).expect("open store");
+    let rep = kernel.evaluate_all(&kronos_ctx);
+    let receipt = store.record_scan_report(&rep, 7).expect("record scan");
+    assert!(receipt.payload.contains("suppressed=1"));
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn wave4_deepened_lethe_basilisk_and_panoptes_detectors_work() {
+    let kernel = PanoptikonKernel::new();
+
+    // LETHE catches Anthropic, Stripe, Slack, JWT tokens
+    let lethe_ctx = InspectionContext {
+        unified_diff: "diff --git a/src/secrets.rs b/src/secrets.rs\n\
+                       +const A: &str = \"sk-ant-api03-123456\";\n\
+                       +const B: &str = \"xoxb-123456-7890\";\n\
+                       +const C: &str = \"eyJhbGciOiJIUzI1NiJ9.payload.sig\";\n"
+            .to_owned(),
+        ..InspectionContext::default()
+    };
+    let v_lethe = kernel.evaluate_one(ModuleId::LetheProtocol, &lethe_ctx);
+    assert_eq!(v_lethe.status, VerdictStatus::Block);
+    assert!(v_lethe.findings.len() >= 3);
+
+    // BASILISK catches dangerouslySetInnerHTML + .unwrap() spike in production Rust
+    let mut bas_diff = "diff --git a/ui/Card.tsx b/ui/Card.tsx\n\
+                        +<div dangerouslySetInnerHTML={{ __html: html }} />\n\
+                        diff --git a/src/engine.rs b/src/engine.rs\n"
+        .to_owned();
+    for i in 0..7 {
+        bas_diff.push_str(&format!("+let v{i} = map.get(&{i}).unwrap();\n"));
+    }
+    let v_bas = kernel.evaluate_one(
+        ModuleId::BasiliskWatch,
+        &InspectionContext {
+            unified_diff: bas_diff,
+            ..InspectionContext::default()
+        },
+    );
+    assert!(
+        v_bas
+            .findings
+            .iter()
+            .any(|f| f.code == "BASILISK_DOM_XSS_SINK")
+    );
+    assert!(
+        v_bas
+            .findings
+            .iter()
+            .any(|f| f.code == "BASILISK_UNWRAP_SPIKE")
+    );
+
+    // PANOPTES catches deleted test file, Go t.Skip(, and JS tautology
+    let pan_ctx = InspectionContext {
+        unified_diff: "diff --git a/tests/auth_test.rs b/tests/auth_test.rs\n\
+                       deleted file mode 100644\n\
+                       diff --git a/pkg/auth_test.go b/pkg/auth_test.go\n\
+                       +t.Skip(\"flaky\")\n\
+                       diff --git a/ui/app.spec.ts b/ui/app.spec.ts\n\
+                       +expect(true).toBe(true);\n"
+            .to_owned(),
+        ..InspectionContext::default()
+    };
+    let v_pan = kernel.evaluate_one(ModuleId::PanoptesScore, &pan_ctx);
+    assert_eq!(v_pan.status, VerdictStatus::Block);
+    assert!(
+        v_pan
+            .findings
+            .iter()
+            .any(|f| f.code == "PANOPTES_TEST_FILE_DELETED")
+    );
+    assert!(
+        v_pan
+            .findings
+            .iter()
+            .any(|f| f.code == "PANOPTES_TEST_SKIPPED")
+    );
+    assert!(
+        v_pan
+            .findings
+            .iter()
+            .any(|f| f.code == "PANOPTES_TAUTOLOGY_ASSERT")
+    );
+}
+
+#[test]
+fn wave4_review_fixes_prevent_false_positives_and_harden_sarif_and_ignore() {
+    let kernel = PanoptikonKernel::new();
+
+    // 1. LETHE must NOT false-positive on phf_shared, mock_hf_model, npm_package_version, or test_npm_launcher.js
+    let benign_lethe = InspectionContext {
+        unified_diff: "diff --git a/Cargo.lock b/Cargo.lock\n\
+                       +name = \"phf_shared\"\n\
+                       +name = \"mock_hf_model\"\n\
+                       diff --git a/scripts/test_npm_launcher.js b/scripts/test_npm_launcher.js\n\
+                       +const ver = process.env.npm_package_version;\n"
+            .to_owned(),
+        ..InspectionContext::default()
+    };
+    assert!(
+        kernel
+            .evaluate_one(ModuleId::LetheProtocol, &benign_lethe)
+            .findings
+            .is_empty()
+    );
+
+    // 2. PANOPTES must NOT false-positive on deleting src/inspect.rs or docs/spec.md, or Rust iter.skip(1)
+    let benign_panoptes = InspectionContext {
+        unified_diff: "diff --git a/src/inspect.rs b/src/inspect.rs\n\
+                       deleted file mode 100644\n\
+                       diff --git a/docs/spec.md b/docs/spec.md\n\
+                       deleted file mode 100644\n\
+                       diff --git a/src/parser.rs b/src/parser.rs\n\
+                       +for item in items.iter().skip(1) {}\n"
+            .to_owned(),
+        ..InspectionContext::default()
+    };
+    assert!(
+        kernel
+            .evaluate_one(ModuleId::PanoptesScore, &benign_panoptes)
+            .findings
+            .is_empty()
+    );
+
+    // 3. BASILISK must NOT flag .unwrap() calls inside inline #[cfg(test)] mod tests
+    let mut cfg_test_diff = "diff --git a/src/engine.rs b/src/engine.rs\n\
+                             +pub fn ok() -> usize { 1 }\n\
+                             +#[cfg(test)]\n\
+                             +mod tests {\n"
+        .to_owned();
+    for i in 0..8 {
+        cfg_test_diff.push_str(&format!("+    let x{i} = Some({i}).unwrap();\n"));
+    }
+    cfg_test_diff.push_str("+}\n");
+    let v_bas = kernel.evaluate_one(
+        ModuleId::BasiliskWatch,
+        &InspectionContext {
+            unified_diff: cfg_test_diff,
+            ..InspectionContext::default()
+        },
+    );
+    assert!(v_bas.findings.is_empty());
+
+    // 4. /./src/a.rs normalizes cleanly in PanoptikonIgnore
+    let rules = PanoptikonIgnore::parse("path:/./src/\n");
+    let f = Finding::new("ATLAS_TODO_DEBT_SPIKE", FindingSeverity::Warn, "msg")
+        .with_location("/./src/a.rs");
+    assert!(rules.is_suppressed(ModuleId::AtlasWeight, &f));
+
+    // 5. Two identical findings in the same file receive DISTINCT SARIF partialFingerprints
+    let dup_ctx = InspectionContext {
+        unified_diff: "diff --git a/src/secrets.rs b/src/secrets.rs\n\
+                       +const A: &str = \"sk-ant-api03-1111111111\";\n\
+                       +const B: &str = \"sk-ant-api03-2222222222\";\n"
+            .to_owned(),
+        ..InspectionContext::default()
+    };
+    let sarif = kernel.evaluate_all(&dup_ctx).to_sarif_json();
+    let fps: BTreeSet<String> = sarif["runs"][0]["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["properties"]["findingCode"] == "LETHE_SECRET_EXPOSURE")
+        .filter_map(|r| {
+            r["partialFingerprints"]["primaryLocationLineHash"]
+                .as_str()
+                .map(ToOwned::to_owned)
+        })
+        .collect();
+    assert_eq!(fps.len(), 2);
+}

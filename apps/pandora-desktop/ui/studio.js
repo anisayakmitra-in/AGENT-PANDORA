@@ -1986,16 +1986,20 @@
   }
 
   async function loadPanoptikonControls() {
+    const listEl = document.getElementById("panoptikon-modules-list");
     try {
       const res = await callPanoptikonApi("get_panoptikon_policy", {}, "/api/panoptikon/policy");
       panoptikonPolicyCache = Array.isArray(res?.modules) ? res.modules : [];
       renderPanoptikonPolicyList();
     } catch (err) {
-      if (window.__TAURI__?.core?.invoke) {
-        const listEl = document.getElementById("panoptikon-modules-list");
-        if (listEl) {
-          listEl.textContent = `Failed to load workspace check policy: ${err?.message || err || "error"}`;
-        }
+      if (listEl) {
+        listEl.innerHTML = "";
+        const msg = document.createElement("div");
+        msg.className = "panoptikon-empty";
+        msg.textContent = window.__TAURI__?.core?.invoke
+          ? `Failed to load workspace check policy: ${err?.message || err || "error"}`
+          : "Workspace check controls unavailable (local runtime offline).";
+        listEl.appendChild(msg);
       }
     }
   }
@@ -2013,7 +2017,7 @@
       refreshReviewIntegrityStrip(true);
     } catch (err) {
       if (checkboxEl) checkboxEl.checked = !enabled;
-      toast(String(err || "Could not update check policy"));
+      toast(String(err || "Could not update check policy"), true);
     }
   }
 
@@ -2023,13 +2027,14 @@
     if (!listEl) return;
     try {
       const res = await callPanoptikonApi("get_panoptikon_ledger", {}, "/api/panoptikon/ledger");
+      const lessons = Array.isArray(res?.lessons) ? res.lessons : [];
       if (statusEl) {
         const verified = res?.chain_intact ? "Verified" : "Integrity alert";
-        statusEl.textContent = `${verified} · ${res?.checked || 0} receipt(s) checked · ${(res?.lessons || []).length} distilled lesson(s)`;
+        statusEl.textContent = `${verified} · ${res?.checked || 0} receipt(s) checked · ${lessons.length} distilled lesson(s)`;
       }
       const entries = Array.isArray(res?.entries) ? res.entries : [];
       listEl.innerHTML = "";
-      if (!entries.length) {
+      if (!entries.length && !lessons.length) {
         const empty = document.createElement("div");
         empty.className = "panoptikon-empty";
         empty.textContent = "No recorded audit receipts yet. Run a workspace scan to append one.";
@@ -2043,9 +2048,23 @@
         item.textContent = `[${hashShort}] ${entry.payload || entry.id}`;
         listEl.appendChild(item);
       });
+      if (lessons.length) {
+        const subHead = document.createElement("div");
+        subHead.className = "panoptikon-lessons-head";
+        subHead.textContent = "Recurring Lessons";
+        listEl.appendChild(subHead);
+        lessons.slice(0, 5).forEach((lesson) => {
+          const row = document.createElement("div");
+          row.className = "panoptikon-lesson-row";
+          row.textContent = `[${lesson.count}x] ${lesson.signature} — ${lesson.suggested_rule}`;
+          listEl.appendChild(row);
+        });
+      }
     } catch (err) {
-      if (window.__TAURI__?.core?.invoke && statusEl) {
-        statusEl.textContent = `Ledger unavailable: ${err?.message || err || "error"}`;
+      if (statusEl) {
+        statusEl.textContent = window.__TAURI__?.core?.invoke
+          ? `Ledger unavailable: ${err?.message || err || "error"}`
+          : "Audit ledger unavailable (local runtime offline)";
       }
     }
   }
