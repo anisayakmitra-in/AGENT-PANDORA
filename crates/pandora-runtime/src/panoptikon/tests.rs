@@ -1109,3 +1109,30 @@ fn module_policy_allows_disabling_non_moloch_and_persists_across_reopen() {
     );
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn moloch_blocks_irreversible_action_without_confirmation_and_checkpoint() {
+    let kernel = PanoptikonKernel::new();
+    let blocked = kernel.evaluate_one(
+        ModuleId::Moloch,
+        &InspectionContext {
+            proposed_action: Some("git-push-force main".to_owned()),
+            operator_confirmed: false,
+            checkpoint_ready: false,
+            ..InspectionContext::default()
+        },
+    );
+    assert_eq!(blocked.status, VerdictStatus::Block);
+    assert_eq!(blocked.findings.len(), 2);
+
+    let allowed = kernel.evaluate_one(
+        ModuleId::Moloch,
+        &InspectionContext {
+            proposed_action: Some("git-push-force main".to_owned()),
+            operator_confirmed: true,
+            checkpoint_ready: true,
+            ..InspectionContext::default()
+        },
+    );
+    assert_eq!(allowed.status, VerdictStatus::Pass);
+}
