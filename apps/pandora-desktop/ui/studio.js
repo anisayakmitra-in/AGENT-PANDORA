@@ -2487,6 +2487,12 @@
     applyUiMode(next);
     toast(next === "spatial" ? "Spatial 3D UI enabled" : "Neutral Studio UI enabled");
   });
+  document.addEventListener("keydown", (ev) => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && ev.key.toLowerCase() === "u") {
+      ev.preventDefault();
+      uiModeToggleBtn?.click();
+    }
+  });
 
   const mainStage = document.getElementById("main-content");
   if (mainStage) {
