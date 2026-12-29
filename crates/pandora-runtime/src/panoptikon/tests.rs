@@ -576,6 +576,8 @@ fn sqlite_panoptikon_store_persists_ledger_pins_lessons_and_enforces_moloch_lock
     std::fs::write(tmp.join("AGENTS.md"), "Pinned rule v1\n").expect("write file");
 
     let store = PanoptikonStore::open(&tmp).expect("open sqlite store");
+    assert!(store.pin_file(&tmp, "../escape.txt").is_err());
+    assert!(store.pin_file(&tmp, "C:\\Windows\\win.ini").is_err());
     let pin = store.pin_file(&tmp, "AGENTS.md").expect("pin AGENTS.md");
     assert_eq!(pin.rel_path, "AGENTS.md");
     assert!(store.verify_pins(&tmp).expect("verify intact").is_empty());
@@ -649,6 +651,11 @@ fn wave2_layer_summaries_sarif_and_markdown_export_work() {
         .expect("sarif results array");
     assert!(!results.is_empty());
     assert!(results.iter().any(|r| r["level"] == "error"));
+    assert!(results.iter().all(|r| {
+        r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+            .as_str()
+            .is_some_and(|u| !u.is_empty())
+    }));
 
     // Markdown export contains health matrix and finding details
     let md = report.to_markdown();

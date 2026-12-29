@@ -88,12 +88,23 @@ impl PanoptikonReport {
                     FindingSeverity::Warn => "warning",
                     FindingSeverity::Info => "note",
                 };
-                let mut item = json!({
+                let location_uri = f
+                    .location
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("Cargo.toml");
+                let item = json!({
                     "ruleId": rule_id,
                     "level": level,
                     "message": {
                         "text": format!("[{}] {}", f.code, f.message),
                     },
+                    "locations": [{
+                        "physicalLocation": {
+                            "artifactLocation": { "uri": location_uri }
+                        }
+                    }],
                     "properties": {
                         "module": v.name,
                         "layer": v.layer,
@@ -101,13 +112,6 @@ impl PanoptikonReport {
                         "recommendation": f.recommendation,
                     }
                 });
-                if let Some(ref loc) = f.location {
-                    item["locations"] = json!([{
-                        "physicalLocation": {
-                            "artifactLocation": { "uri": loc }
-                        }
-                    }]);
-                }
                 results.push(item);
             }
         }
