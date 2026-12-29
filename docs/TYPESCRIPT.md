@@ -129,3 +129,13 @@ Returned `lats_metrics?: LatsMetrics | null` matches `pandora run --strategy lat
 `TropicalSearchResult` has `uri`, `title`, `snippet`, `sparse_score`,
 `dense_score`, `hybrid_score`, `tier`, and `intent`.
 
+### Running `panoptikon`, `tx`, and `handoff` via `PandoraClient.run`
+
+Any `pandora` CLI subcommand can be invoked directly with JSON output via `client.run(...)`:
+
+```ts
+const scan = await client.run(["panoptikon", "scan", "--format", "json"]);
+const txs = await client.run(["tx", "list"]);
+const handoffs = await client.run(["handoff", "list"]);
+```
+
