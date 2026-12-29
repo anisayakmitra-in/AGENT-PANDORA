@@ -1201,6 +1201,7 @@
     const right = el("div", "review-integrity-actions");
     const copyMdBtn = el("button", "m3-btn m3-btn-ghost m3-btn-xs", "Copy MD");
     copyMdBtn.type = "button";
+    copyMdBtn.setAttribute("aria-label", "Copy PANOPTIKON Markdown report");
     copyMdBtn.addEventListener("click", async () => {
       try {
         const exp = await callPanoptikonApi("get_panoptikon_exports", {}, "/api/panoptikon/exports");
