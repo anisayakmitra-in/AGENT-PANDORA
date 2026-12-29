@@ -32,3 +32,13 @@ Supported lines:
 - `module:<slug-or-name>` — suppress non-critical findings from a module
 
 `MOLOCH` (#31), all `FindingSeverity::Critical` findings, and hardcoded security-floor codes (`LETHE_SECRET_EXPOSURE`, `BASILISK_UNSAFE_BLOCK`, `BASILISK_DYNAMIC_EVAL`, `BASILISK_SQL_INTERPOLATION`, `HADES_*`, `MNEMOSYNE_*`) can never be suppressed.
+
+## Studio & Flutter Companion Integration
+
+- **Pandora Studio (`apps/pandora-desktop/`)**:
+  - **Review Tab**: Live `PANOPTES` radial gauge, clickable 8-layer health matrix, and 1-click **Copy MD** / **SVG** export.
+  - **Settings → Controls**: 31-module policy toggles, `HADES LEDGER` verification, `GORGON ARRAY` score trend sparkline, `MNEMOSYNE` Pin Manager, and `.panoptikonignore` editor.
+  - **Tasks Tab**: `PatchTx` checkpoint timeline with unified diff viewer & rollback, plus Cross-Harness Handoff replay.
+  - **UI Mode Toggle**: Switch between **Spatial 3D** and **Neutral Studio** (`Ctrl+Shift+U` or topbar button).
+- **Flutter Companion (`apps/pandora_flutter/`)**:
+  - Mirrors `/api/panoptikon/scan`, `/api/panoptikon/pins`, `/api/panoptikon/ledger`, and `/api/tx/inspect` via `CockpitHttpService`.
