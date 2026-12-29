@@ -1838,3 +1838,170 @@ body[data-ui-mode="spatial"] .popover {
     transition: opacity 180ms ease-out;
   }
 }
+
+/* === PANOPTIKON 8-Layer Matrix, Gauge, Pins & Factory PatchTx/Handoff UI === */
+.review-gauge-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.panoptes-gauge {
+  width: 38px;
+  height: 38px;
+  flex: none;
+}
+.panoptes-gauge-track {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 3.5;
+}
+.panoptes-gauge-arc {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+  transition: stroke-dashoffset 480ms var(--ease-out);
+}
+.panoptes-gauge-arc.is-warn { stroke: var(--amber); }
+.panoptes-gauge-arc.is-block { stroke: var(--danger); }
+
+.review-layer-matrix {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 8px;
+  margin: 8px 0;
+}
+.review-layer-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: var(--r-card);
+  border: 1px solid var(--border);
+  background: var(--surface-card);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+.review-layer-tile:hover { border-color: var(--border-strong); }
+.review-layer-tile.active { border-color: var(--accent); background: var(--accent-soft); }
+.review-layer-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.review-layer-tile-meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+}
+
+.panoptikon-pin-form,
+.factory-handoff-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.panoptikon-pin-form .m3-textfield { flex: 1; min-width: 180px; }
+.panoptikon-ignore-textarea {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  resize: vertical;
+}
+
+.factory-panels-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+.factory-panel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+.factory-tx-list,
+.factory-handoffs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.factory-tx-row,
+.factory-handoff-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--r-btn);
+  border: 1px solid var(--border);
+  background: var(--canvas);
+}
+.factory-tx-meta,
+.factory-handoff-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.factory-tx-id {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.factory-tx-desc {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.factory-tx-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.factory-tx-diff-view {
+  margin-top: 6px;
+  padding: 10px;
+  border-radius: var(--r-btn);
+  border: 1px solid var(--border);
+  background: var(--surface-code);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.factory-harnesses-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.factory-harness-pill {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  background: var(--canvas);
+}
+.factory-harness-pill.is-installed {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.factory-select { width: auto; min-width: 155px; }
+.factory-goal-input { flex: 1; min-width: 160px; }

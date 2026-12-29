@@ -498,6 +498,45 @@
                     <button class="m3-btn m3-btn-outlined m3-btn-sm factory-run-btn" type="button" data-task="chaos_probe">Run</button>
                   </article>
                 </div>
+
+                <div class="factory-panels-grid">
+                  <section class="m3-card factory-panel-card" aria-label="PatchTx Checkpoint Timeline">
+                    <div class="panoptikon-controls-head">
+                      <div>
+                        <div class="panoptikon-controls-title">PatchTx Checkpoint Timeline</div>
+                        <div class="panoptikon-controls-sub">Atomic workspace patches with SHA-256 verification &amp; 1-click rollback</div>
+                      </div>
+                      <button id="btn-refresh-factory" class="ghost-btn" type="button">Refresh</button>
+                    </div>
+                    <div id="factory-tx-list" class="factory-tx-list">
+                      <div class="panoptikon-empty">No patch checkpoints recorded yet.</div>
+                    </div>
+                    <div id="factory-tx-diff-view" class="factory-tx-diff-view" hidden></div>
+                  </section>
+
+                  <section class="m3-card factory-panel-card" aria-label="Cross-Harness Handoffs">
+                    <div class="panoptikon-controls-head">
+                      <div>
+                        <div class="panoptikon-controls-title">Cross-Harness Handoffs</div>
+                        <div class="panoptikon-controls-sub">Detected ACP harnesses &amp; SHA-256 verified task handoff replay</div>
+                      </div>
+                    </div>
+                    <div id="factory-harnesses-list" class="factory-harnesses-row"></div>
+                    <div class="factory-handoff-form">
+                      <select id="handoff-harness-select" class="m3-textfield factory-select" aria-label="Target harness">
+                        <option value="agy">Antigravity (agy)</option>
+                        <option value="dsh">DeepSeek Harness (dsh)</option>
+                        <option value="grok">Grok CLI (grok)</option>
+                        <option value="kiro">Kiro CLI (kiro)</option>
+                      </select>
+                      <input id="handoff-goal-input" class="m3-textfield factory-goal-input" type="text" placeholder="Handoff goal (links active PatchTx checkpoints)..." aria-label="Handoff goal" />
+                      <button id="btn-launch-handoff" class="m3-btn m3-btn-filled m3-btn-sm" type="button">Launch Handoff</button>
+                    </div>
+                    <div id="factory-handoffs-list" class="factory-handoffs-list">
+                      <div class="panoptikon-empty">No handoff packets recorded yet.</div>
+                    </div>
+                  </section>
+                </div>
               </section>
 
               <!-- TAB 5: REVIEW (Diff view ONLY) -->
@@ -925,6 +964,33 @@
                         <div id="panoptikon-ledger-list" class="panoptikon-ledger-list">
                           <div class="panoptikon-empty">No recorded audit entries yet.</div>
                         </div>
+                      </div>
+
+                      <div id="panoptikon-pins-card" class="m3-card panoptikon-controls-card">
+                        <div class="panoptikon-controls-head">
+                          <div>
+                            <div class="panoptikon-controls-title">Pinned Invariants (MNEMOSYNE)</div>
+                            <div id="panoptikon-pins-status" class="panoptikon-controls-sub">SHA-256 tamper-checked workspace files</div>
+                          </div>
+                        </div>
+                        <div class="panoptikon-pin-form">
+                          <input id="panoptikon-pin-input" class="m3-textfield" type="text" placeholder="Relative path (e.g. Cargo.toml, AGENTS.md)" aria-label="Relative file path to pin" />
+                          <button id="btn-pin-file" class="m3-btn m3-btn-outlined m3-btn-sm" type="button">Pin File</button>
+                        </div>
+                        <div id="panoptikon-pins-list" class="panoptikon-ledger-list">
+                          <div class="panoptikon-empty">No pinned invariant files yet.</div>
+                        </div>
+                      </div>
+
+                      <div id="panoptikon-ignore-card" class="m3-card panoptikon-controls-card">
+                        <div class="panoptikon-controls-head">
+                          <div>
+                            <div class="panoptikon-controls-title">Suppression Rules (.panoptikonignore)</div>
+                            <div id="panoptikon-ignore-status" class="panoptikon-controls-sub">Non-critical overrides (MOLOCH &amp; Critical remain locked)</div>
+                          </div>
+                          <button id="btn-save-ignore" class="m3-btn m3-btn-outlined m3-btn-sm" type="button">Save Rules</button>
+                        </div>
+                        <textarea id="panoptikon-ignore-text" class="m3-textfield panoptikon-ignore-textarea" rows="4" placeholder="# code:ATLAS_FILE_GROWTH&#10;# path:docs/&#10;# module:atlas-weight" aria-label="Panoptikon ignore rules"></textarea>
                       </div>
                     </div>
 
