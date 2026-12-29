@@ -2018,3 +2018,7 @@ body[data-ui-mode="spatial"] .popover {
 }
 .factory-select { width: auto; min-width: 155px; }
 .factory-goal-input { flex: 1; min-width: 160px; }
+.toggle-switch input:disabled + .toggle-track {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

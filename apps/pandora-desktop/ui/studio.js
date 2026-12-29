@@ -1285,15 +1285,15 @@
   async function refreshReviewIntegrityStrip(force) {
     const strip = document.getElementById("review-integrity-strip");
     if (!strip || (integrityInFlight && !force)) return;
-    const inv = window.__TAURI__?.core?.invoke;
-    if (!inv) return;
     integrityInFlight = true;
     try {
-      const report = await inv("get_panoptikon_scan");
+      const report = await callPanoptikonApi("get_panoptikon_scan", {}, "/api/panoptikon/scan");
       renderReviewIntegrityStrip(report);
     } catch (err) {
-      strip.hidden = false;
-      strip.textContent = `Integrity check error: ${err?.message || err || "unavailable"}`;
+      if (window.__TAURI__?.core?.invoke) {
+        strip.hidden = false;
+        strip.textContent = `Integrity check error: ${err?.message || err || "unavailable"}`;
+      }
     } finally {
       integrityInFlight = false;
     }
@@ -2184,7 +2184,7 @@
             );
             meta.appendChild(el("div", "factory-tx-desc", tx.description || ""));
             const actions = el("div", "factory-tx-actions");
-            const inspectBtn = el("button", "m3-btn m3-btn-ghost m3-btn-xs", "Diff");
+            const inspectBtn = el("button", "m3-btn m3-btn-outlined m3-btn-xs", "Diff");
             inspectBtn.type = "button";
             inspectBtn.addEventListener("click", () => inspectPatchTx(tx.tx_id));
             actions.appendChild(inspectBtn);
@@ -2276,8 +2276,8 @@
   }
 
   async function launchHarnessHandoff() {
-    const sel = document.getElementById("handoff-harness-select");
-    const goalInp = document.getElementById("handoff-goal-input");
+    const sel = document.getElementById("factory-handoff-harness");
+    const goalInp = document.getElementById("factory-handoff-goal");
     const toHarness = sel?.value || "agy";
     const goal = (goalInp?.value || "").trim();
     if (!goal) {
@@ -2300,8 +2300,10 @@
   }
 
   document.getElementById("btn-refresh-factory")?.addEventListener("click", refreshFactoryPanels);
-  document.getElementById("btn-launch-handoff")?.addEventListener("click", launchHarnessHandoff);
+  document.getElementById("factory-launch-handoff")?.addEventListener("click", launchHarnessHandoff);
   document.getElementById("nav-factory")?.addEventListener("click", refreshFactoryPanels);
+  document.getElementById("nav-review")?.addEventListener("click", () => refreshReviewIntegrityStrip(false));
+  document.getElementById("refresh-git-btn")?.addEventListener("click", () => refreshReviewIntegrityStrip(true));
 
   // Profile name sync
   const profileInp = document.getElementById("profile-name");
