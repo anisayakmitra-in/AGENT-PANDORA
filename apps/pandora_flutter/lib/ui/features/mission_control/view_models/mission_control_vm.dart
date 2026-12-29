@@ -42,6 +42,10 @@ class MissionControlViewModel extends ChangeNotifier {
   List<Map<String, dynamic>> _handoffs = const [];
   List<Map<String, dynamic>> _verticalPacks = const [];
   Map<String, dynamic>? _browserStatus;
+  Map<String, dynamic>? _panoptikonScan;
+  Map<String, dynamic>? _panoptikonPins;
+  Map<String, dynamic>? _panoptikonLedger;
+  Map<String, dynamic>? _inspectedTx;
   String? _dotsFeedback;
   bool _dotsFeedbackIsError = false;
   String? _browserCheckResult;
@@ -537,6 +541,50 @@ class MissionControlViewModel extends ChangeNotifier {
     } catch (e) {
       _browserCheckAllowed = false;
       _browserCheckResult = 'Check failed: $e';
+      notifyListeners();
+    }
+  }
+
+  Map<String, dynamic>? get panoptikonScan => _panoptikonScan;
+  Map<String, dynamic>? get panoptikonPins => _panoptikonPins;
+  Map<String, dynamic>? get panoptikonLedger => _panoptikonLedger;
+  Map<String, dynamic>? get inspectedTx => _inspectedTx;
+
+  Future<void> refreshPanoptikon() async {
+    try {
+      final results = await Future.wait<Map<String, dynamic>>([
+        repository.loadPanoptikonScan(),
+        repository.loadPanoptikonPins(),
+        repository.loadPanoptikonLedger(),
+      ]);
+      _panoptikonScan = results[0];
+      _panoptikonPins = results[1];
+      _panoptikonLedger = results[2];
+      notifyListeners();
+    } catch (e) {
+      _error = 'Panoptikon refresh failed: $e';
+      notifyListeners();
+    }
+  }
+
+  Future<void> pinInvariantFile(String relPath) async {
+    final clean = relPath.trim();
+    if (clean.isEmpty) return;
+    try {
+      _panoptikonPins = await repository.pinPanoptikonFile(clean);
+      notifyListeners();
+    } catch (e) {
+      _error = 'Pin failed: $e';
+      notifyListeners();
+    }
+  }
+
+  Future<void> inspectPatchTx(String txId) async {
+    try {
+      _inspectedTx = await repository.inspectPatchTransaction(txId);
+      notifyListeners();
+    } catch (e) {
+      _error = 'Inspect tx failed: $e';
       notifyListeners();
     }
   }

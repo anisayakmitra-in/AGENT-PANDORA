@@ -1268,6 +1268,52 @@ class _FactoryTabState extends State<_FactoryTab> {
                   children: [
                     const Expanded(
                       child: Text(
+                        'PANOPTIKON Integrity (31 Modules)',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('refresh_panoptikon_btn'),
+                      onPressed: viewModel.refreshPanoptikon,
+                      icon: const Icon(Icons.verified_user_outlined, size: 18),
+                      label: const Text('Scan'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (viewModel.panoptikonScan == null)
+                  const Text('Tap Scan to evaluate all 31 integrity modules.')
+                else ...[
+                  Text(
+                    'PANOPTES: ${viewModel.panoptikonScan!['panoptes_score'] ?? 1000}/1000'
+                    ' • ${viewModel.panoptikonScan!['passed'] ?? 0} ok'
+                    ' • ${viewModel.panoptikonScan!['warned'] ?? 0} warn'
+                    ' • ${viewModel.panoptikonScan!['blocked'] ?? 0} block',
+                  ),
+                  if (viewModel.panoptikonPins != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Pinned invariants: ${(viewModel.panoptikonPins!['pins'] as List?)?.length ?? 0}'
+                        ' • Drifts: ${(viewModel.panoptikonPins!['drifts'] as List?)?.length ?? 0}',
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
                         'History & Undo',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),

@@ -89,6 +89,21 @@ class CockpitRepository {
   Future<Map<String, dynamic>> rollbackPatchTransaction(String txId) =>
       service.rollbackPatchTransaction(txId);
 
+  Future<Map<String, dynamic>> inspectPatchTransaction(String txId) =>
+      service.inspectPatchTransaction(txId);
+
+  Future<Map<String, dynamic>> loadPanoptikonScan() =>
+      service.fetchPanoptikonScan();
+
+  Future<Map<String, dynamic>> loadPanoptikonPins() =>
+      service.fetchPanoptikonPins();
+
+  Future<Map<String, dynamic>> pinPanoptikonFile(String relPath) =>
+      service.pinPanoptikonFile(relPath);
+
+  Future<Map<String, dynamic>> loadPanoptikonLedger() =>
+      service.fetchPanoptikonLedger();
+
   Future<List<Map<String, dynamic>>> loadDots() => service.fetchDots();
 
   Future<Map<String, dynamic>> pauseDot(String dotId) =>
