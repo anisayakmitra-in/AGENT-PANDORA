@@ -34,6 +34,10 @@ No release channel requires a platform signature: binaries are not
 Authenticode- or codesign-signed and are not notarized.
 
 
+## v4.4.4
+
+`v4.4.4` ships the 31-module PANOPTIKON local defense & quality suite (with atomic SQLite WAL ledger transactions, strict pin path containment, and SARIF 2.1.0 Code Scanning integration), security hardening across `pandora-sandbox`, `secret_vault`, `cockpit_web`, and `cron_engine`, Studio dynamic bridge & error-surfacing polish, `tokio 1.55.0`, and `macos-latest` CI reliability.
+
 ## v4.4.3
 
 ### Full Flutter/Desktop Parity for ACP Harnesses & Task Handoffs
