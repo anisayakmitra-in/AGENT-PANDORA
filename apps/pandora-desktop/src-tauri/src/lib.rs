@@ -2713,4 +2713,27 @@ mod tests {
 
         let _ = fs::remove_dir_all(&tmp);
     }
+
+    #[test]
+    fn panoptikon_empty_pins_and_ignore_return_clean_defaults() {
+        let tmp = std::env::temp_dir().join(format!(
+            "pandora_desktop_empty_pins_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let state = DesktopState::new(tmp.clone());
+
+        let (p_code, p_body) = handle_loopback_http(&state, "GET", "/api/panoptikon/pins", "");
+        assert_eq!(p_code, 200);
+        let p_json: serde_json::Value = serde_json::from_str(&p_body).unwrap();
+        assert!(p_json["pins"].as_array().unwrap().is_empty());
+
+        let (i_code, i_body) = handle_loopback_http(&state, "GET", "/api/panoptikon/ignore", "");
+        assert_eq!(i_code, 200);
+        let i_json: serde_json::Value = serde_json::from_str(&i_body).unwrap();
+        assert_eq!(i_json["rules_count"], 0);
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }
