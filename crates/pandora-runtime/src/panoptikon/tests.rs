@@ -1156,3 +1156,22 @@ fn panoptikon_ignore_ignores_comments_and_blank_lines() {
     assert!(rules.path_prefixes.is_empty());
     assert!(rules.modules.is_empty());
 }
+
+#[test]
+fn verify_pins_reports_deleted_pinned_file_as_drift() {
+    let tmp = std::env::temp_dir().join(format!("pandora-pin-del-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).expect("create tmp");
+    let target = tmp.join("INVARIANT.md");
+    std::fs::write(&target, "rule=1\n").expect("write");
+
+    let store = PanoptikonStore::open(&tmp).expect("open store");
+    store.pin_file(&tmp, "INVARIANT.md").expect("pin");
+    std::fs::remove_file(&target).expect("delete pinned file");
+
+    let drifts = store.verify_pins(&tmp).expect("verify");
+    assert_eq!(drifts.len(), 1);
+    assert_eq!(drifts[0].rel_path, "INVARIANT.md");
+    assert!(drifts[0].actual_sha256.is_none());
+    let _ = std::fs::remove_dir_all(&tmp);
+}
