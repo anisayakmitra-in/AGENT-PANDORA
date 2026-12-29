@@ -46,6 +46,20 @@ impl PanoptikonModule for PanoptesScore {
                 })
                 .count();
 
+            if is_test_file && file.is_deleted_file {
+                findings.push(
+                    Finding::new(
+                        "PANOPTES_TEST_FILE_DELETED",
+                        FindingSeverity::Critical,
+                        format!("Test file '{}' was deleted in this patch", file.path),
+                    )
+                    .with_location(file.path.clone())
+                    .with_recommendation(
+                        "Do not delete failing test suites to achieve a green build; fix the underlying bug.",
+                    ),
+                );
+            }
+
             if is_test_file && removed_asserts > added_asserts {
                 findings.push(
                     Finding::new(
@@ -67,6 +81,7 @@ impl PanoptikonModule for PanoptesScore {
                 let t = line.trim();
                 if t.contains("#[ignore")
                     || t.contains(".skip(")
+                    || t.contains("t.Skip(")
                     || t.contains("xit(")
                     || t.contains("skip: true")
                     || t.contains("@pytest.mark.skip")
@@ -83,7 +98,12 @@ impl PanoptikonModule for PanoptesScore {
                         ),
                     );
                 }
-                if is_test_file && (t == "assert!(true);" || t == "assert!(true)") {
+                if is_test_file
+                    && (t == "assert!(true);"
+                        || t == "assert!(true)"
+                        || t == "assert True"
+                        || t.contains("expect(true).toBe(true)"))
+                {
                     findings.push(
                         Finding::new(
                             "PANOPTES_TAUTOLOGY_ASSERT",

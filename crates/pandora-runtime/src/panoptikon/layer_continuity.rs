@@ -25,6 +25,14 @@ impl PanoptikonModule for LetheProtocol {
             ("AKIA", "AWS access key ID"),
             ("sk-live-", "Live secret API key"),
             ("sk-proj-", "OpenAI project API key"),
+            ("sk-ant-", "Anthropic API key"),
+            ("sk_live_", "Stripe live secret key"),
+            ("rk_live_", "Stripe restricted live key"),
+            ("xoxb-", "Slack bot token"),
+            ("xoxp-", "Slack user token"),
+            ("npm_", "npm access token"),
+            ("hf_", "HuggingFace access token"),
+            ("eyJhbGciOi", "hardcoded JWT token"),
         ];
         let mut findings = Vec::new();
         for file in ctx.parsed_diff() {

@@ -52,19 +52,39 @@ impl PanoptikonModule for BasiliskWatch {
                         ),
                     );
                 }
-                if (file.path.ends_with(".js") || file.path.ends_with(".ts"))
-                    && (t.contains(".innerHTML =") || t.contains(".outerHTML ="))
-                    && !t.contains("= \"\"")
-                    && !t.contains("= ''")
+                if (file.path.ends_with(".js")
+                    || file.path.ends_with(".ts")
+                    || file.path.ends_with(".jsx")
+                    || file.path.ends_with(".tsx"))
+                    && ((t.contains(".innerHTML =") || t.contains(".outerHTML ="))
+                        && !t.contains("= \"\"")
+                        && !t.contains("= ''")
+                        || t.contains("dangerouslySetInnerHTML"))
                 {
                     findings.push(
                         Finding::new(
                             "BASILISK_DOM_XSS_SINK",
                             FindingSeverity::High,
-                            format!("Direct innerHTML/outerHTML assignment in '{}'", file.path),
+                            format!("Direct DOM HTML injection sink in '{}'", file.path),
                         )
                         .with_location(file.path.clone())
                         .with_recommendation("Use textContent or safe DOM node builders."),
+                    );
+                }
+                if !is_test
+                    && (file.path.ends_with(".js") || file.path.ends_with(".ts"))
+                    && (t.contains("child_process") && t.contains("exec("))
+                {
+                    findings.push(
+                        Finding::new(
+                            "BASILISK_RAW_SHELL_SPAWN",
+                            FindingSeverity::High,
+                            format!("Shell exec sink added in '{}'", file.path),
+                        )
+                        .with_location(file.path.clone())
+                        .with_recommendation(
+                            "Prefer execFile/spawn with explicit argument arrays.",
+                        ),
                     );
                 }
                 if !is_test
@@ -85,7 +105,12 @@ impl PanoptikonModule for BasiliskWatch {
                         .with_recommendation("Use parameterized rusqlite::params![] queries."),
                     );
                 }
-                if !is_test && file.path.ends_with(".rs") && t.contains("Command::new(\"sh\")") {
+                if !is_test
+                    && file.path.ends_with(".rs")
+                    && (t.contains("Command::new(\"sh\")")
+                        || t.contains("Command::new(\"bash\")")
+                        || t.contains("Command::new(\"cmd\")"))
+                {
                     findings.push(
                         Finding::new(
                             "BASILISK_RAW_SHELL_SPAWN",
@@ -94,6 +119,32 @@ impl PanoptikonModule for BasiliskWatch {
                         )
                         .with_location(file.path.clone())
                         .with_recommendation("Sanitize env vars via env_clear() and avoid untrusted shell interpolation."),
+                    );
+                }
+            }
+            if !is_test && file.path.ends_with(".rs") {
+                let added_unwraps = file
+                    .added_lines
+                    .iter()
+                    .filter(|l| {
+                        let t = l.trim();
+                        !t.starts_with("//") && t.contains(".unwrap()")
+                    })
+                    .count();
+                if added_unwraps >= 6 {
+                    findings.push(
+                        Finding::new(
+                            "BASILISK_UNWRAP_SPIKE",
+                            FindingSeverity::Warn,
+                            format!(
+                                "{} newly added .unwrap() call(s) in non-test file '{}'",
+                                added_unwraps, file.path
+                            ),
+                        )
+                        .with_location(file.path.clone())
+                        .with_recommendation(
+                            "Propagate errors with `?` or `.ok_or_else(...)` instead of panicking on unwrap().",
+                        ),
                     );
                 }
             }

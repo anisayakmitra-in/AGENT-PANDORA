@@ -887,3 +887,81 @@ fn wave4_sarif_locations_svg_badge_path_boundary_evaluate_one_and_layer_filter()
     assert!(receipt.payload.contains("suppressed=1"));
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn wave4_deepened_lethe_basilisk_and_panoptes_detectors_work() {
+    let kernel = PanoptikonKernel::new();
+
+    // LETHE catches Anthropic, Stripe, Slack, JWT tokens
+    let lethe_ctx = InspectionContext {
+        unified_diff: "diff --git a/src/secrets.rs b/src/secrets.rs\n\
+                       +const A: &str = \"sk-ant-api03-123456\";\n\
+                       +const B: &str = \"xoxb-123456-7890\";\n\
+                       +const C: &str = \"eyJhbGciOiJIUzI1NiJ9.payload.sig\";\n"
+            .to_owned(),
+        ..InspectionContext::default()
+    };
+    let v_lethe = kernel.evaluate_one(ModuleId::LetheProtocol, &lethe_ctx);
+    assert_eq!(v_lethe.status, VerdictStatus::Block);
+    assert!(v_lethe.findings.len() >= 3);
+
+    // BASILISK catches dangerouslySetInnerHTML + .unwrap() spike in production Rust
+    let mut bas_diff = "diff --git a/ui/Card.tsx b/ui/Card.tsx\n\
+                        +<div dangerouslySetInnerHTML={{ __html: html }} />\n\
+                        diff --git a/src/engine.rs b/src/engine.rs\n"
+        .to_owned();
+    for i in 0..7 {
+        bas_diff.push_str(&format!("+let v{i} = map.get(&{i}).unwrap();\n"));
+    }
+    let v_bas = kernel.evaluate_one(
+        ModuleId::BasiliskWatch,
+        &InspectionContext {
+            unified_diff: bas_diff,
+            ..InspectionContext::default()
+        },
+    );
+    assert!(
+        v_bas
+            .findings
+            .iter()
+            .any(|f| f.code == "BASILISK_DOM_XSS_SINK")
+    );
+    assert!(
+        v_bas
+            .findings
+            .iter()
+            .any(|f| f.code == "BASILISK_UNWRAP_SPIKE")
+    );
+
+    // PANOPTES catches deleted test file, Go t.Skip(, and JS tautology
+    let pan_ctx = InspectionContext {
+        unified_diff: "diff --git a/tests/auth_test.rs b/tests/auth_test.rs\n\
+                       deleted file mode 100644\n\
+                       diff --git a/pkg/auth_test.go b/pkg/auth_test.go\n\
+                       +t.Skip(\"flaky\")\n\
+                       diff --git a/ui/app.spec.ts b/ui/app.spec.ts\n\
+                       +expect(true).toBe(true);\n"
+            .to_owned(),
+        ..InspectionContext::default()
+    };
+    let v_pan = kernel.evaluate_one(ModuleId::PanoptesScore, &pan_ctx);
+    assert_eq!(v_pan.status, VerdictStatus::Block);
+    assert!(
+        v_pan
+            .findings
+            .iter()
+            .any(|f| f.code == "PANOPTES_TEST_FILE_DELETED")
+    );
+    assert!(
+        v_pan
+            .findings
+            .iter()
+            .any(|f| f.code == "PANOPTES_TEST_SKIPPED")
+    );
+    assert!(
+        v_pan
+            .findings
+            .iter()
+            .any(|f| f.code == "PANOPTES_TAUTOLOGY_ASSERT")
+    );
+}
