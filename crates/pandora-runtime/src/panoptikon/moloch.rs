@@ -23,10 +23,12 @@ const IRREVERSIBLE_ACTIONS: &[&str] = &[
 pub struct MolochGate;
 
 impl PanoptikonModule for MolochGate {
+    /// Returns `ModuleId::Moloch` (#31 Apex Crown).
     fn id(&self) -> ModuleId {
         ModuleId::Moloch
     }
 
+    /// Evaluates upstream critical blocks and irreversible-action pre-flight requirements.
     fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
         let mut findings = Vec::new();
 
