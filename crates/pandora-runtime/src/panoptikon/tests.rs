@@ -965,3 +965,90 @@ fn wave4_deepened_lethe_basilisk_and_panoptes_detectors_work() {
             .any(|f| f.code == "PANOPTES_TAUTOLOGY_ASSERT")
     );
 }
+
+#[test]
+fn wave4_review_fixes_prevent_false_positives_and_harden_sarif_and_ignore() {
+    let kernel = PanoptikonKernel::new();
+
+    // 1. LETHE must NOT false-positive on phf_shared, mock_hf_model, npm_package_version, or test_npm_launcher.js
+    let benign_lethe = InspectionContext {
+        unified_diff: "diff --git a/Cargo.lock b/Cargo.lock\n\
+                       +name = \"phf_shared\"\n\
+                       +name = \"mock_hf_model\"\n\
+                       diff --git a/scripts/test_npm_launcher.js b/scripts/test_npm_launcher.js\n\
+                       +const ver = process.env.npm_package_version;\n"
+            .to_owned(),
+        ..InspectionContext::default()
+    };
+    assert!(
+        kernel
+            .evaluate_one(ModuleId::LetheProtocol, &benign_lethe)
+            .findings
+            .is_empty()
+    );
+
+    // 2. PANOPTES must NOT false-positive on deleting src/inspect.rs or docs/spec.md, or Rust iter.skip(1)
+    let benign_panoptes = InspectionContext {
+        unified_diff: "diff --git a/src/inspect.rs b/src/inspect.rs\n\
+                       deleted file mode 100644\n\
+                       diff --git a/docs/spec.md b/docs/spec.md\n\
+                       deleted file mode 100644\n\
+                       diff --git a/src/parser.rs b/src/parser.rs\n\
+                       +for item in items.iter().skip(1) {}\n"
+            .to_owned(),
+        ..InspectionContext::default()
+    };
+    assert!(
+        kernel
+            .evaluate_one(ModuleId::PanoptesScore, &benign_panoptes)
+            .findings
+            .is_empty()
+    );
+
+    // 3. BASILISK must NOT flag .unwrap() calls inside inline #[cfg(test)] mod tests
+    let mut cfg_test_diff = "diff --git a/src/engine.rs b/src/engine.rs\n\
+                             +pub fn ok() -> usize { 1 }\n\
+                             +#[cfg(test)]\n\
+                             +mod tests {\n"
+        .to_owned();
+    for i in 0..8 {
+        cfg_test_diff.push_str(&format!("+    let x{i} = Some({i}).unwrap();\n"));
+    }
+    cfg_test_diff.push_str("+}\n");
+    let v_bas = kernel.evaluate_one(
+        ModuleId::BasiliskWatch,
+        &InspectionContext {
+            unified_diff: cfg_test_diff,
+            ..InspectionContext::default()
+        },
+    );
+    assert!(v_bas.findings.is_empty());
+
+    // 4. /./src/a.rs normalizes cleanly in PanoptikonIgnore
+    let rules = PanoptikonIgnore::parse("path:/./src/\n");
+    let f = Finding::new("ATLAS_TODO_DEBT_SPIKE", FindingSeverity::Warn, "msg")
+        .with_location("/./src/a.rs");
+    assert!(rules.is_suppressed(ModuleId::AtlasWeight, &f));
+
+    // 5. Two identical findings in the same file receive DISTINCT SARIF partialFingerprints
+    let dup_ctx = InspectionContext {
+        unified_diff: "diff --git a/src/secrets.rs b/src/secrets.rs\n\
+                       +const A: &str = \"sk-ant-api03-1111111111\";\n\
+                       +const B: &str = \"sk-ant-api03-2222222222\";\n"
+            .to_owned(),
+        ..InspectionContext::default()
+    };
+    let sarif = kernel.evaluate_all(&dup_ctx).to_sarif_json();
+    let fps: BTreeSet<String> = sarif["runs"][0]["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["properties"]["findingCode"] == "LETHE_SECRET_EXPOSURE")
+        .filter_map(|r| {
+            r["partialFingerprints"]["primaryLocationLineHash"]
+                .as_str()
+                .map(ToOwned::to_owned)
+        })
+        .collect();
+    assert_eq!(fps.len(), 2);
+}

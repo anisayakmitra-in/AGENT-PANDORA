@@ -41,12 +41,18 @@ pub struct PanoptikonIgnore {
 }
 
 fn normalize_ignore_path(raw: &str) -> String {
-    raw.trim()
-        .replace('\\', "/")
-        .trim_start_matches("./")
-        .trim_start_matches('/')
-        .trim_end_matches('/')
-        .to_owned()
+    let mut s = raw.trim().replace('\\', "/");
+    loop {
+        let next = s
+            .strip_prefix('/')
+            .or_else(|| s.strip_prefix("./"))
+            .map(ToOwned::to_owned);
+        match next {
+            Some(trimmed) => s = trimmed,
+            None => break,
+        }
+    }
+    s.trim_end_matches('/').to_owned()
 }
 
 impl PanoptikonIgnore {

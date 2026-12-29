@@ -15,31 +15,44 @@ impl PanoptikonModule for LetheProtocol {
     }
 
     fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
-        const SECRET_PATTERNS: &[(&str, &str)] = &[
+        const PEM_PATTERNS: &[(&str, &str)] = &[
             ("BEGIN PRIVATE KEY", "PEM private key block"),
             ("BEGIN RSA PRIVATE KEY", "RSA private key block"),
             ("BEGIN OPENSSH PRIVATE KEY", "OpenSSH private key block"),
-            ("ghp_", "GitHub personal access token"),
-            ("github_pat_", "GitHub fine-grained PAT"),
-            ("AIzaSy", "Google API key"),
-            ("AKIA", "AWS access key ID"),
-            ("sk-live-", "Live secret API key"),
-            ("sk-proj-", "OpenAI project API key"),
-            ("sk-ant-", "Anthropic API key"),
-            ("sk_live_", "Stripe live secret key"),
-            ("rk_live_", "Stripe restricted live key"),
-            ("xoxb-", "Slack bot token"),
-            ("xoxp-", "Slack user token"),
-            ("npm_", "npm access token"),
-            ("hf_", "HuggingFace access token"),
-            ("eyJhbGciOi", "hardcoded JWT token"),
+        ];
+        // (prefix, label, min_token_chars_after_prefix, allow_underscore_in_suffix)
+        const TOKEN_PATTERNS: &[(&str, &str, usize, bool)] = &[
+            ("ghp_", "GitHub personal access token", 10, false),
+            ("github_pat_", "GitHub fine-grained PAT", 16, true),
+            ("AIzaSy", "Google API key", 16, true),
+            ("AKIA", "AWS access key ID", 16, false),
+            ("sk-live-", "Live secret API key", 10, false),
+            ("sk-proj-", "OpenAI project API key", 10, true),
+            ("sk-ant-", "Anthropic API key", 10, true),
+            ("sk_live_", "Stripe live secret key", 12, false),
+            ("rk_live_", "Stripe restricted live key", 12, false),
+            ("xoxb-", "Slack bot token", 10, false),
+            ("xoxp-", "Slack user token", 10, false),
+            ("npm_", "npm access token", 20, false),
+            ("hf_", "HuggingFace access token", 20, false),
+            ("eyJhbGciOi", "hardcoded JWT token", 16, true),
         ];
         let mut findings = Vec::new();
         for file in ctx.parsed_diff() {
             for line in &file.added_lines {
-                if let Some((_, label)) =
-                    SECRET_PATTERNS.iter().find(|(pat, _)| line.contains(*pat))
-                {
+                let matched_label = PEM_PATTERNS
+                    .iter()
+                    .find(|(pat, _)| line.contains(*pat))
+                    .map(|(_, label)| *label)
+                    .or_else(|| {
+                        TOKEN_PATTERNS
+                            .iter()
+                            .find(|&&(pat, _, min_len, allow_us)| {
+                                contains_bounded_token(line, pat, min_len, allow_us)
+                            })
+                            .map(|(_, label, _, _)| *label)
+                    });
+                if let Some(label) = matched_label {
                     findings.push(
                         Finding::new(
                             "LETHE_SECRET_EXPOSURE",
@@ -74,6 +87,40 @@ impl PanoptikonModule for LetheProtocol {
         }
         ModuleVerdict::from_findings(self.id(), findings)
     }
+}
+
+fn contains_bounded_token(
+    line: &str,
+    prefix: &str,
+    min_suffix: usize,
+    allow_underscore: bool,
+) -> bool {
+    let bytes = line.as_bytes();
+    let mut start = 0usize;
+    while let Some(rel) = line[start..].find(prefix) {
+        let idx = start + rel;
+        let boundary_ok = idx == 0 || {
+            let prev = bytes[idx - 1];
+            !(prev.is_ascii_alphanumeric() || prev == b'_')
+        };
+        if boundary_ok {
+            let after = &line[idx + prefix.len()..];
+            let token_len = after
+                .chars()
+                .take_while(|c| {
+                    c.is_ascii_alphanumeric()
+                        || *c == '-'
+                        || *c == '.'
+                        || (allow_underscore && *c == '_')
+                })
+                .count();
+            if token_len >= min_suffix {
+                return true;
+            }
+        }
+        start = idx + prefix.len();
+    }
+    false
 }
 
 fn shannon_entropy(s: &str) -> f64 {

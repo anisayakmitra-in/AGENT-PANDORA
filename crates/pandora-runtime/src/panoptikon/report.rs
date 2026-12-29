@@ -29,27 +29,56 @@ const ALL_LAYERS: [PanoptikonLayer; 8] = [
 ];
 
 fn normalize_sarif_uri(raw: Option<&str>) -> String {
-    let cleaned = raw
-        .unwrap_or("")
-        .trim()
-        .replace('\\', "/")
-        .trim_start_matches("./")
-        .trim_start_matches('/')
-        .to_owned();
-    if cleaned.is_empty() {
+    let mut s = raw.unwrap_or("").trim().replace('\\', "/");
+    // Strip Windows drive prefix like "C:/..."
+    if s.len() >= 2 && s.as_bytes()[0].is_ascii_alphabetic() && s.as_bytes()[1] == b':' {
+        s = s[2..].to_owned();
+    }
+    loop {
+        let next = s
+            .strip_prefix('/')
+            .or_else(|| s.strip_prefix("./"))
+            .map(ToOwned::to_owned);
+        match next {
+            Some(trimmed) => s = trimmed,
+            None => break,
+        }
+    }
+    let clean_segments: Vec<&str> = s
+        .split('/')
+        .filter(|seg| !seg.is_empty() && *seg != "." && *seg != "..")
+        .collect();
+    if clean_segments.is_empty() {
+        return "Cargo.toml".to_owned();
+    }
+    let joined = clean_segments.join("/");
+    let mut encoded = String::with_capacity(joined.len());
+    for b in joined.bytes() {
+        match b {
+            b' ' => encoded.push_str("%20"),
+            b'#' => encoded.push_str("%23"),
+            b'?' => encoded.push_str("%3F"),
+            b'%' => encoded.push_str("%25"),
+            c if c.is_ascii_control() => {}
+            c => encoded.push(c as char),
+        }
+    }
+    if encoded.is_empty() {
         "Cargo.toml".to_owned()
     } else {
-        cleaned
+        encoded
     }
 }
 
-fn sarif_fingerprint(rule_id: &str, code: &str, uri: &str, message: &str) -> String {
+fn sarif_fingerprint(rule_id: &str, code: &str, uri: &str, idx: usize, message: &str) -> String {
     let mut h = Sha256::new();
     h.update(rule_id.as_bytes());
     h.update(b"|");
     h.update(code.as_bytes());
     h.update(b"|");
     h.update(uri.as_bytes());
+    h.update(b"|");
+    h.update(idx.to_string().as_bytes());
     h.update(b"|");
     h.update(message.as_bytes());
     let hex: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
@@ -110,6 +139,8 @@ impl PanoptikonReport {
             .collect();
 
         let mut results = Vec::new();
+        let mut occurrence_counts: std::collections::BTreeMap<(String, String, String), usize> =
+            std::collections::BTreeMap::new();
         for v in &self.verdicts {
             let rule_id = format!("PANOPTIKON-{:02}-{}", v.number, v.module_id.slug());
             for f in &v.findings {
@@ -119,7 +150,11 @@ impl PanoptikonReport {
                     FindingSeverity::Info => "note",
                 };
                 let uri = normalize_sarif_uri(f.location.as_deref());
-                let fp = sarif_fingerprint(&rule_id, &f.code, &uri, &f.message);
+                let key = (rule_id.clone(), f.code.clone(), uri.clone());
+                let occ = occurrence_counts.entry(key).or_insert(0);
+                let occ_idx = *occ;
+                *occ += 1;
+                let fp = sarif_fingerprint(&rule_id, &f.code, &uri, occ_idx, &f.message);
                 let item = json!({
                     "ruleId": rule_id,
                     "level": level,

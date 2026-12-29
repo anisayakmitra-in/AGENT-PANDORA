@@ -20,9 +20,18 @@ impl PanoptikonModule for BasiliskWatch {
         let mut findings = Vec::new();
         for file in ctx.parsed_diff() {
             let is_test = file.path.contains("test");
+            let mut in_inline_cfg_test = false;
+            let mut added_unwraps = 0usize;
             for line in &file.added_lines {
                 let t = line.trim();
+                if t.starts_with("//") {
+                    continue;
+                }
+                if t.starts_with("#[cfg(test)]") {
+                    in_inline_cfg_test = true;
+                }
                 if file.path.ends_with(".rs")
+                    && !in_inline_cfg_test
                     && (t.starts_with("unsafe ") || t.contains(" unsafe {"))
                 {
                     findings.push(
@@ -37,7 +46,10 @@ impl PanoptikonModule for BasiliskWatch {
                         ),
                     );
                 }
-                if (file.path.ends_with(".js") || file.path.ends_with(".ts"))
+                if (file.path.ends_with(".js")
+                    || file.path.ends_with(".ts")
+                    || file.path.ends_with(".jsx")
+                    || file.path.ends_with(".tsx"))
                     && (t.contains("eval(") || t.contains("new Function("))
                 {
                     findings.push(
@@ -88,6 +100,7 @@ impl PanoptikonModule for BasiliskWatch {
                     );
                 }
                 if !is_test
+                    && !in_inline_cfg_test
                     && file.path.ends_with(".rs")
                     && t.contains("format!(\"")
                     && (t.contains("SELECT ")
@@ -106,6 +119,7 @@ impl PanoptikonModule for BasiliskWatch {
                     );
                 }
                 if !is_test
+                    && !in_inline_cfg_test
                     && file.path.ends_with(".rs")
                     && (t.contains("Command::new(\"sh\")")
                         || t.contains("Command::new(\"bash\")")
@@ -115,38 +129,40 @@ impl PanoptikonModule for BasiliskWatch {
                         Finding::new(
                             "BASILISK_RAW_SHELL_SPAWN",
                             FindingSeverity::Warn,
-                            format!("Shell spawn added in '{}'; confirm env_clear() & containment", file.path),
-                        )
-                        .with_location(file.path.clone())
-                        .with_recommendation("Sanitize env vars via env_clear() and avoid untrusted shell interpolation."),
-                    );
-                }
-            }
-            if !is_test && file.path.ends_with(".rs") {
-                let added_unwraps = file
-                    .added_lines
-                    .iter()
-                    .filter(|l| {
-                        let t = l.trim();
-                        !t.starts_with("//") && t.contains(".unwrap()")
-                    })
-                    .count();
-                if added_unwraps >= 6 {
-                    findings.push(
-                        Finding::new(
-                            "BASILISK_UNWRAP_SPIKE",
-                            FindingSeverity::Warn,
                             format!(
-                                "{} newly added .unwrap() call(s) in non-test file '{}'",
-                                added_unwraps, file.path
+                                "Shell spawn added in '{}'; confirm env_clear() & containment",
+                                file.path
                             ),
                         )
                         .with_location(file.path.clone())
                         .with_recommendation(
-                            "Propagate errors with `?` or `.ok_or_else(...)` instead of panicking on unwrap().",
+                            "Sanitize env vars via env_clear() and avoid untrusted shell interpolation.",
                         ),
                     );
                 }
+                if !is_test
+                    && !in_inline_cfg_test
+                    && file.path.ends_with(".rs")
+                    && t.contains(".unwrap()")
+                {
+                    added_unwraps += 1;
+                }
+            }
+            if !is_test && file.path.ends_with(".rs") && added_unwraps >= 6 {
+                findings.push(
+                    Finding::new(
+                        "BASILISK_UNWRAP_SPIKE",
+                        FindingSeverity::Warn,
+                        format!(
+                            "{} newly added .unwrap() call(s) in non-test file '{}'",
+                            added_unwraps, file.path
+                        ),
+                    )
+                    .with_location(file.path.clone())
+                    .with_recommendation(
+                        "Propagate errors with `?` or `.ok_or_else(...)` instead of panicking on unwrap().",
+                    ),
+                );
             }
         }
         ModuleVerdict::from_findings(self.id(), findings)

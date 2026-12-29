@@ -10,6 +10,32 @@ use super::{
 /// swallowed errors (`let _ =`), and weakened test checks.
 pub struct PanoptesScore;
 
+fn is_real_test_file(path: &str) -> bool {
+    let norm = path.replace('\\', "/");
+    if norm.ends_with(".md") || norm.ends_with(".txt") || norm.starts_with("docs/") {
+        return false;
+    }
+    let file_name = norm.rsplit('/').next().unwrap_or(&norm);
+    norm.starts_with("tests/")
+        || norm.contains("/tests/")
+        || norm.contains("/__tests__/")
+        || file_name == "tests.rs"
+        || file_name.ends_with("_test.rs")
+        || file_name.ends_with("_tests.rs")
+        || file_name.ends_with("_test.go")
+        || file_name.ends_with("_test.dart")
+        || file_name.ends_with(".test.js")
+        || file_name.ends_with(".test.ts")
+        || file_name.ends_with(".test.jsx")
+        || file_name.ends_with(".test.tsx")
+        || file_name.ends_with(".spec.js")
+        || file_name.ends_with(".spec.ts")
+        || file_name.ends_with(".spec.jsx")
+        || file_name.ends_with(".spec.tsx")
+        || (file_name.ends_with(".py")
+            && (file_name.starts_with("test_") || file_name.ends_with("_test.py")))
+}
+
 impl PanoptikonModule for PanoptesScore {
     fn id(&self) -> ModuleId {
         ModuleId::PanoptesScore
@@ -18,10 +44,14 @@ impl PanoptikonModule for PanoptesScore {
     fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
         let mut findings = Vec::new();
         for file in ctx.parsed_diff() {
-            let is_test_file = file.path.contains("test")
-                || file.path.contains("spec")
-                || file.path.ends_with("_test.rs")
-                || file.path.ends_with("_test.dart");
+            let is_test_file = is_real_test_file(&file.path);
+            let is_js_ts = file.path.ends_with(".js")
+                || file.path.ends_with(".ts")
+                || file.path.ends_with(".jsx")
+                || file.path.ends_with(".tsx");
+            let is_go = file.path.ends_with(".go");
+            let is_py = file.path.ends_with(".py");
+            let is_rs = file.path.ends_with(".rs");
 
             let removed_asserts = file
                 .removed_lines
@@ -79,13 +109,20 @@ impl PanoptikonModule for PanoptesScore {
 
             for line in &file.added_lines {
                 let t = line.trim();
-                if t.contains("#[ignore")
-                    || t.contains(".skip(")
-                    || t.contains("t.Skip(")
-                    || t.contains("xit(")
-                    || t.contains("skip: true")
-                    || t.contains("@pytest.mark.skip")
-                {
+                if t.starts_with("//") || t.starts_with('*') || (is_py && t.starts_with('#')) {
+                    continue;
+                }
+                let skipped_marker = (is_rs && t.starts_with("#[ignore"))
+                    || (is_go && is_test_file && t.contains("t.Skip("))
+                    || (is_py && is_test_file && t.contains("@pytest.mark.skip"))
+                    || (is_js_ts
+                        && is_test_file
+                        && (t.contains("test.skip(")
+                            || t.contains("it.skip(")
+                            || t.contains("describe.skip(")
+                            || t.contains("xit(")))
+                    || (file.path.ends_with("_test.dart") && t.contains("skip: true"));
+                if skipped_marker {
                     findings.push(
                         Finding::new(
                             "PANOPTES_TEST_SKIPPED",
@@ -99,10 +136,10 @@ impl PanoptikonModule for PanoptesScore {
                     );
                 }
                 if is_test_file
-                    && (t == "assert!(true);"
-                        || t == "assert!(true)"
-                        || t == "assert True"
-                        || t.contains("expect(true).toBe(true)"))
+                    && ((is_rs && (t == "assert!(true);" || t == "assert!(true)"))
+                        || (is_py && t == "assert True")
+                        || (is_js_ts && t == "expect(true).toBe(true);")
+                        || (is_js_ts && t == "expect(true).toBe(true)"))
                 {
                     findings.push(
                         Finding::new(

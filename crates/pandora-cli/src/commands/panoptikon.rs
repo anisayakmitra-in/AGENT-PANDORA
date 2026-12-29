@@ -748,15 +748,30 @@ fn cmd_baseline(parsed: &super::ParsedArgs) -> Result<CommandResult, CliError> {
             }
         }
     }
+    suppressible.retain(|c| !floor_locked.contains(c));
 
     let write_file = parsed.has_flag("write");
     let ignore_path = workspace.join(".panoptikonignore");
     let mut added_entries: Vec<String> = Vec::new();
+    let mut did_write = false;
     if write_file && !suppressible.is_empty() {
-        let existing = fs::read_to_string(&ignore_path).unwrap_or_default();
-        let existing_lines: BTreeSet<String> = existing
+        let existing = match fs::read_to_string(&ignore_path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => {
+                return Err(CliError::execution(
+                    format!(
+                        "failed to read existing baseline file '{}': {e}",
+                        ignore_path.display()
+                    ),
+                    json!({"path": ignore_path}),
+                ));
+            }
+        };
+        let existing_codes: BTreeSet<String> = existing
             .lines()
-            .map(|l| l.trim().to_ascii_uppercase())
+            .filter_map(|l| l.trim().strip_prefix("code:"))
+            .map(|c| c.trim().to_ascii_uppercase())
             .collect();
         let mut out = existing;
         if !out.is_empty() && !out.ends_with('\n') {
@@ -768,32 +783,41 @@ fn cmd_baseline(parsed: &super::ParsedArgs) -> Result<CommandResult, CliError> {
             );
         }
         for code in &suppressible {
-            let entry = format!("code:{code}");
-            if !existing_lines.contains(&entry.to_ascii_uppercase()) {
+            if !existing_codes.contains(code) {
+                let entry = format!("code:{code}");
                 out.push_str(&entry);
                 out.push('\n');
                 added_entries.push(entry);
             }
         }
-        fs::write(&ignore_path, out).map_err(|e| {
-            CliError::execution(
-                format!(
-                    "failed to write baseline file '{}': {e}",
-                    ignore_path.display()
-                ),
-                json!({"path": ignore_path}),
-            )
-        })?;
+        if !added_entries.is_empty() {
+            fs::write(&ignore_path, out).map_err(|e| {
+                CliError::execution(
+                    format!(
+                        "failed to write baseline file '{}': {e}",
+                        ignore_path.display()
+                    ),
+                    json!({"path": ignore_path}),
+                )
+            })?;
+            did_write = true;
+        }
     }
 
     let suppressible_vec: Vec<String> = suppressible.into_iter().collect();
     let locked_vec: Vec<String> = floor_locked.into_iter().collect();
-    let mut msg = if write_file {
+    let mut msg = if did_write {
         format!(
             "PANOPTIKON baseline updated '{}': added {} rule(s) ({} total suppressible, {} safety-floor locked)",
             ignore_path.display(),
             added_entries.len(),
             suppressible_vec.len(),
+            locked_vec.len()
+        )
+    } else if write_file {
+        format!(
+            "PANOPTIKON baseline unchanged '{}': 0 new rule(s) to add ({} safety-floor locked)",
+            ignore_path.display(),
             locked_vec.len()
         )
     } else {
@@ -813,7 +837,7 @@ fn cmd_baseline(parsed: &super::ParsedArgs) -> Result<CommandResult, CliError> {
     Ok(success(
         "panoptikon baseline",
         json!({
-            "written": write_file,
+            "written": did_write,
             "path": ignore_path,
             "added": added_entries,
             "suppressible_codes": suppressible_vec,
@@ -1181,6 +1205,30 @@ mod tests {
         assert!(ignore_text.contains("code:ATLAS_TODO_DEBT_SPIKE"));
         assert!(!ignore_text.contains("LETHE_SECRET_EXPOSURE"));
         assert!(!ignore_text.contains("MOLOCH"));
+
+        // Re-running baseline --write with identical findings makes no unnecessary rewrite
+        let repeat = execute(&[
+            "baseline".to_owned(),
+            "--workspace".to_owned(),
+            ws.clone(),
+            "--diff".to_owned(),
+            mixed_diff.to_string_lossy().into_owned(),
+            "--write".to_owned(),
+        ])
+        .expect("idempotent baseline should succeed");
+        assert_eq!(repeat.data["written"], false);
+
+        // Corrupt non-UTF-8 .panoptikonignore must fail closed instead of wiping existing file
+        std::fs::write(tmp.join(".panoptikonignore"), [0xff_u8, 0xfe_u8]).expect("write bad bytes");
+        let corrupt = execute(&[
+            "baseline".to_owned(),
+            "--workspace".to_owned(),
+            ws,
+            "--diff".to_owned(),
+            mixed_diff.to_string_lossy().into_owned(),
+            "--write".to_owned(),
+        ]);
+        assert!(corrupt.is_err());
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
