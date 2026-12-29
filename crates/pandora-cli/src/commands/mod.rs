@@ -80,6 +80,7 @@ mod rollout;
 mod run;
 mod runtime;
 pub(crate) mod sandbox;
+pub(crate) mod sanjay;
 mod secret;
 mod service;
 mod session;
@@ -160,6 +161,7 @@ pub(crate) const ROOT_COMMANDS: &[&str] = &[
     "lsp",
     "release",
     "panoptikon",
+    "sanjay",
 ];
 
 /// [`ROOT_COMMANDS`] joined by single spaces, the way the POSIX, zsh, and fish
@@ -251,6 +253,7 @@ pub fn execute(raw_args: Vec<String>) -> Result<CommandResult, CliError> {
         }
         "package" => package::execute(&args[1..]),
         "panoptikon" => panoptikon::execute(&args[1..]),
+        "sanjay" => sanjay::execute(&args[1..]),
         "setup" => setup::execute(&args[1..]),
         "run" => run::execute(&args[1..]),
         "service" => service::execute(&args[1..]),
@@ -616,7 +619,7 @@ pub(crate) fn session_error(error: SessionError) -> CliError {
 }
 
 fn usage() -> &'static str {
-    r#"usage: pandora <help|setup|run|service|auth|secret|backup|chat|curriculum|decision|tui|harness|slash|session|job|subagent|skill|package|registry|runtime|memory|approval|provider|mcp|tool|orchestration|operations|strategies|evaluation|evolution|feedback|rollout|efficiency|fleet|graph|completions|migrate|update|uninstall|doctor|policy|google|cron|prompt|dsrs|gepa|prp|branch|pr|lsp|release|panoptikon> [options]
+    r#"usage: pandora <help|setup|run|service|auth|secret|backup|chat|curriculum|decision|tui|harness|slash|session|job|subagent|skill|package|registry|runtime|memory|approval|provider|mcp|tool|orchestration|operations|strategies|evaluation|evolution|feedback|rollout|efficiency|fleet|graph|completions|migrate|update|uninstall|doctor|policy|google|cron|prompt|dsrs|gepa|prp|branch|pr|lsp|release|panoptikon|sanjay> [options]
 
 commands:
   help (or --help)
