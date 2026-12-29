@@ -1215,6 +1215,7 @@
     });
     const dlSvgBtn = el("button", "m3-btn m3-btn-ghost m3-btn-xs", "SVG");
     dlSvgBtn.type = "button";
+    dlSvgBtn.setAttribute("aria-label", "Download PANOPTIKON SVG badge");
     dlSvgBtn.addEventListener("click", async () => {
       try {
         const exp = await callPanoptikonApi("get_panoptikon_exports", {}, "/api/panoptikon/exports");
