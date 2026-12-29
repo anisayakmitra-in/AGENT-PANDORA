@@ -2,10 +2,10 @@
 
 ## v4.4.4
 
-### PANOPTIKON 31-Module Suite, Security Hardening, Studio Resilience & CI Fixes
-- **PANOPTIKON 31-Module Defense & Quality Suite (`crates/pandora-runtime/src/panoptikon/`, `crates/pandora-cli/src/commands/panoptikon.rs`)**: Added `PanoptikonKernel`, `ArgosCollector`, SQLite WAL `PanoptikonStore` with atomic `BEGIN IMMEDIATE` `hades_ledger` transactions and strict `pin_file`/`verify_pins` path containment, `pandora panoptikon` CLI, and SARIF 2.1.0 Code Scanning integration (always emitting `locations` and filtering `Info` advisories from Code Scanning alerts).
-- **Security Hardening (`#70`)**: Fail-closed fd containment in `pandora-sandbox`, redacted `StoredMcpAuth` debug output, exact-port loopback CORS validation, and `env_clear()` on shell spawns in `cron_engine.rs` and Studio backend.
-- **Studio UI & CI Reliability (`apps/pandora-desktop/ui/studio.js`, `.github/workflows/ci.yml`)**: Dynamic bridge URL resolution and inline backend error surfacing in Studio; switched CI macOS verify runner from `macos-26` to `macos-latest` to avoid queue cancellations; bumped `tokio` to `1.55.0`.
+### PANOPTIKON 31-Module Suite, Spatial 3D Studio UI, Security Hardening & Flutter Parity
+- **PANOPTIKON 31-Module Defense & Quality Suite (`crates/pandora-runtime/src/panoptikon/`, `crates/pandora-cli/src/commands/panoptikon.rs`)**: Added `PanoptikonKernel`, `ArgosCollector`, SQLite WAL `PanoptikonStore` with atomic `BEGIN IMMEDIATE` `hades_ledger` transactions and strict `pin_file`/`verify_pins` path containment, `pandora panoptikon` CLI (`list`, `scan`, `scorecard`, `baseline`, `inspect`, `gate`, `pin`, `verify-pins`, `ledger`, `lessons`, `policy`, `install-hook`), and SARIF 2.1.0 Code Scanning integration.
+- **Studio Spatial 3D UI, 8-Layer Matrix & `PatchTx`/Handoff Replay (`apps/pandora-desktop/`)**: Added **Spatial 3D** reactive UI mode (cursor spotlight, 1px border sheen, ±5° 3D tilt, ambient dot grid, `prefers-reduced-motion` support) + **Spatial 3D / Neutral** toggle; SVG `PANOPTES` gauge, clickable 8-layer health matrix, `MNEMOSYNE` Pin Manager, `.panoptikonignore` editor, `GORGON ARRAY` score trend sparkline, SVG/Markdown export, `PatchTx` diff timeline & rollback, Cross-Harness Handoff replay, and Command Palette actions.
+- **Flutter Companion & Security Hardening (`apps/pandora_flutter/`, `#70`)**: Added Flutter `CockpitHttpService` / `CockpitRepository` / `MissionControlViewModel` / UI parity for PANOPTIKON & `PatchTx`, fail-closed fd containment in `pandora-sandbox`, redacted `StoredMcpAuth` debug output, exact-port loopback CORS validation, `env_clear()` on shell spawns, `tokio 1.55.0`, and `macos-latest` CI reliability.
 
 ## v4.4.3
 
