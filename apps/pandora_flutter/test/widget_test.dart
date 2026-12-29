@@ -132,6 +132,86 @@ class _FakeCockpitRepo extends CockpitRepository {
       hasApiKey: apiKey.isNotEmpty,
     );
   }
+
+  final List<Map<String, dynamic>> _dots = [
+    {
+      'dot_id': 'dot-sec-1',
+      'name': 'Sentinel',
+      'goal': 'Audit auth flows',
+      'state': 'paused',
+      'pending_takeover': {'reason': 'confirm write'},
+      'flight_log': [
+        {'step': 1},
+      ],
+    },
+  ];
+  final List<Map<String, dynamic>> _packs = [
+    {
+      'pack_id': 'security-audit',
+      'display_name': 'Security Audit',
+      'enabled': false,
+    },
+  ];
+
+  @override
+  Future<List<Map<String, dynamic>>> loadDots() async =>
+      _dots.map((e) => Map<String, dynamic>.from(e)).toList();
+
+  @override
+  Future<List<Map<String, dynamic>>> loadVerticalPlugins() async =>
+      _packs.map((e) => Map<String, dynamic>.from(e)).toList();
+
+  @override
+  Future<Map<String, dynamic>> loadBrowserStatus() async => {
+    'gecko_binary': null,
+    'tor_socks_port': 9050,
+  };
+
+  @override
+  Future<Map<String, dynamic>> spawnDot(String name, String goal) async {
+    final dot = {
+      'dot_id': 'dot-${_dots.length + 1}',
+      'name': name,
+      'goal': goal,
+      'state': 'running',
+      'flight_log': <Map<String, dynamic>>[],
+    };
+    _dots.add(dot);
+    return {'dot': dot};
+  }
+
+  @override
+  Future<Map<String, dynamic>> pauseDot(String dotId) async {
+    for (final d in _dots) {
+      if (d['dot_id'] == dotId) d['state'] = 'paused';
+    }
+    return {'ok': true};
+  }
+
+  @override
+  Future<Map<String, dynamic>> resumeDot(String dotId) async {
+    for (final d in _dots) {
+      if (d['dot_id'] == dotId) d['state'] = 'running';
+    }
+    return {'ok': true};
+  }
+
+  @override
+  Future<Map<String, dynamic>> toggleVerticalPlugin(
+    String packId,
+    bool enabled,
+  ) async {
+    for (final p in _packs) {
+      if (p['pack_id'] == packId) p['enabled'] = enabled;
+    }
+    return {'ok': true};
+  }
+
+  @override
+  Future<Map<String, dynamic>> checkBrowserUrl(String url) async => {
+    'allowed': true,
+    'target': {'canonical_url': url, 'is_onion_v3': url.contains('.onion')},
+  };
 }
 
 void main() {
@@ -177,7 +257,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('file_editor_save_btn')));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Factory'));
+      await tester.tap(find.text('Tasks'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('factory_chaos_btn')));
       await tester.pumpAndSettle();
@@ -186,7 +266,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('diff --git a/Cargo.toml b/Cargo.toml'), findsOneWidget);
 
-      await tester.tap(find.text('Models & Privacy'));
+      await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('purge_button')));
       await tester.pumpAndSettle();
@@ -210,10 +290,91 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.text('Pandora Cockpit'), findsOneWidget);
+    expect(find.text('Pandora Studio'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('locale_toggle')));
     await tester.pumpAndSettle();
-    expect(find.text('প্যান্ডোরা ককপিট'), findsOneWidget);
+    expect(find.text('প্যান্ডোরা স্টুডিও'), findsOneWidget);
   });
+
+  testWidgets(
+    'mobile 390x844 theme toggle, takeover badge, validation, plugin Undo, and URL check',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final vm = MissionControlViewModel(repository: _FakeCockpitRepo());
+      await vm.refresh();
+      await vm.refreshDotsAndPlugins();
+
+      await tester.pumpWidget(PandoraCockpitApp(viewModel: vm));
+      await tester.pumpAndSettle();
+
+      // 1. Theme toggle switches dark -> light
+      final beforeCtx = tester.element(find.byKey(const ValueKey('theme_toggle')));
+      expect(Theme.of(beforeCtx).brightness, Brightness.dark);
+      await tester.tap(find.byKey(const ValueKey('theme_toggle')));
+      await tester.pumpAndSettle();
+      final afterCtx = tester.element(find.byKey(const ValueKey('theme_toggle')));
+      expect(Theme.of(afterCtx).brightness, Brightness.light);
+
+      // Scroll down to Ops Deck
+      await tester.scrollUntilVisible(
+        find.textContaining('[TAKEOVER]'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      // 2. Pending takeover rendered
+      expect(find.textContaining('[TAKEOVER]'), findsOneWidget);
+
+      // 3. Inline validation error on short dot name
+      await tester.ensureVisible(find.byKey(const ValueKey('dot_name_input')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('dot_name_input')), 'A');
+      await tester.enterText(
+        find.byKey(const ValueKey('dot_goal_input')),
+        'Audit',
+      );
+      await tester.ensureVisible(find.byKey(const ValueKey('dot_spawn_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('dot_spawn_button')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('at least 2 characters'), findsWidgets);
+
+      // 4. Optimistic plugin toggle + Undo SnackBar
+      final packChip = find.widgetWithText(FilterChip, 'Security Audit');
+      await tester.scrollUntilVisible(
+        packChip,
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(packChip);
+      await tester.pumpAndSettle();
+      await tester.tap(packChip);
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsOneWidget);
+      expect(tester.widget<FilterChip>(packChip).selected, isTrue);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilterChip>(packChip).selected, isFalse);
+
+      // 5. Gecko URL check verdict
+      await tester.ensureVisible(find.byKey(const ValueKey('browser_url_input')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('browser_url_input')),
+        'https://example.com',
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('browser_check_button')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('browser_check_button')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('CLEARNET OK'), findsOneWidget);
+    },
+  );
 }

@@ -85,6 +85,26 @@ GoRouter createAppRouter(MissionControlViewModel viewModel) {
         ],
       ),
       GoRoute(
+        path: '/software-factory',
+        redirect: (context, state) => '/factory',
+      ),
+      GoRoute(
+        path: '/tasks',
+        redirect: (context, state) => '/factory',
+      ),
+      GoRoute(
+        path: '/mission-control',
+        redirect: (context, state) => '/overview',
+      ),
+      GoRoute(
+        path: '/activity',
+        redirect: (context, state) => '/overview',
+      ),
+      GoRoute(
+        path: '/settings',
+        redirect: (context, state) => '/privacy',
+      ),
+      GoRoute(
         path: '/panel/:kind',
         builder: (context, state) => PanelDetailView(
           panelKind: state.pathParameters['kind'] ?? 'Unknown',

@@ -170,13 +170,31 @@ pub(super) fn handle_connection(
         ("GET", "/") | ("GET", "/index.html") => {
             let html_bytes = DASHBOARD_HTML.as_bytes();
             let headers = format!(
-                "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/{}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: http://127.0.0.1:{local_port}\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 200 OK\r\nServer: pandora-cockpit-web/{}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; connect-src 'self' ws: wss:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:\r\nAccess-Control-Allow-Origin: http://127.0.0.1:{local_port}\r\nConnection: close\r\n\r\n",
                 env!("CARGO_PKG_VERSION"),
                 html_bytes.len()
             );
             stream.write_all(headers.as_bytes())?;
             stream.write_all(html_bytes)?;
             stream.flush()?;
+        }
+        ("GET", "/healthz") | ("GET", "/readyz") => {
+            let panels = controller
+                .lock()
+                .map(|c| c.layout().panel_count())
+                .unwrap_or(0);
+            let status = if path == "/readyz" { "ready" } else { "ok" };
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({
+                    "status": status,
+                    "service": "pandora-cockpit-web",
+                    "panels": panels,
+                }),
+                local_port,
+            )?;
         }
         ("GET", "/api/approvals") => {
             let query = raw_path.split_once('?').map(|(_, q)| q).unwrap_or("");
@@ -2583,6 +2601,28 @@ pub(super) fn handle_connection(
                     .and_then(Value::as_str)
                     .unwrap_or("")
                     .trim();
+                let validation_err = if name.len() < 2 {
+                    Some("dot name must be at least 2 characters")
+                } else if name.len() > 120 {
+                    Some("dot name must be at most 120 characters")
+                } else if goal.len() < 3 {
+                    Some("dot goal must be at least 3 characters")
+                } else if goal.len() > 2000 {
+                    Some("dot goal must be at most 2000 characters")
+                } else {
+                    None
+                };
+                if let Some(err_msg) = validation_err {
+                    write_json_response(
+                        &mut stream,
+                        400,
+                        "Bad Request",
+                        &json!({ "error": err_msg }),
+                        local_port,
+                    )?;
+                    let _ = stream.shutdown(std::net::Shutdown::Write);
+                    return Ok(());
+                }
                 let role_raw = payload
                     .get("role")
                     .and_then(Value::as_str)
@@ -2899,7 +2939,7 @@ fn write_json_response(
     let body_str = serde_json::to_string(payload)
         .map_err(|e| IoError::new(ErrorKind::InvalidData, e.to_string()))?;
     let resp = format!(
-        "HTTP/1.1 {status_code} {reason}\r\nServer: pandora-cockpit-web/{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: http://127.0.0.1:{local_port}\r\nConnection: close\r\n\r\n{}",
+        "HTTP/1.1 {status_code} {reason}\r\nServer: pandora-cockpit-web/{}\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: http://127.0.0.1:{local_port}\r\nConnection: close\r\n\r\n{}",
         env!("CARGO_PKG_VERSION"),
         body_str.len(),
         body_str
