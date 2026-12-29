@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="pandora-studio.css" />
   </head>
-  <body data-theme="aurora">
+  <body data-theme="aurora" data-ui-mode="spatial">
     <a class="skip-link" href="#main-content">Skip to main content</a>
     <div id="app-shell" class="m3-shell">
       <div id="drawer-scrim" class="drawer-scrim" hidden></div>
@@ -150,6 +150,10 @@
           </div>
 
           <div class="topbar-right">
+            <button id="toggle-ui-mode-btn" class="tb-toggle-btn" type="button" aria-pressed="true" title="Toggle UI Style (Spatial 3D / Neutral)" aria-label="Toggle UI Style">
+              <svg class="sb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7l9-5zM12 22V12M21 7l-9 5-9-5"/></svg>
+              <span class="tb-lbl">Spatial 3D</span>
+            </button>
             <button id="topbar-share-btn" class="m3-btn m3-btn-ghost m3-btn-sm" type="button" title="Share">
               <svg class="sb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M16 6l-4-4-4 4M12 2v13"/></svg>
               <span class="tb-lbl">Share</span>
@@ -789,6 +793,11 @@
                           <option value="aurora">Dark (Default)</option>
                           <option value="oled">Black</option>
                           <option value="light">Light</option>
+                        </select>
+                        <label class="m3-label" for="ui-mode-select">UI Style</label>
+                        <select id="ui-mode-select" class="m3-textfield" aria-label="UI Style">
+                          <option value="spatial">Spatial 3D (Reactive)</option>
+                          <option value="neutral">Neutral Studio (Flat)</option>
                         </select>
                         <label class="m3-label" for="appearance-accent">Accent</label>
                         <input id="appearance-accent" class="color-input" type="color" value="#8B7CF6" />

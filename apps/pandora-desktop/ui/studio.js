@@ -2097,6 +2097,101 @@
   petToggleApp?.addEventListener("change", () => syncPetMascot(petToggleApp.checked));
   petToggleTab?.addEventListener("change", () => syncPetMascot(petToggleTab.checked));
 
+  // UI Mode toggle (Spatial 3D reactive vs Neutral Studio flat) + rAF-batched pointer spotlight/tilt
+  const UI_MODE_KEY = "pandora-studio-ui-mode";
+  const uiModeSelect = document.getElementById("ui-mode-select");
+  const uiModeToggleBtn = document.getElementById("toggle-ui-mode-btn");
+  const reducedMotionMq = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  function applyUiMode(mode) {
+    const clean = mode === "neutral" ? "neutral" : "spatial";
+    document.body.dataset.uiMode = clean;
+    if (uiModeSelect) uiModeSelect.value = clean;
+    if (uiModeToggleBtn) {
+      const isSpatial = clean === "spatial";
+      uiModeToggleBtn.setAttribute("aria-pressed", String(isSpatial));
+      const lbl = uiModeToggleBtn.querySelector(".tb-lbl");
+      if (lbl) lbl.textContent = isSpatial ? "Spatial 3D" : "Neutral";
+    }
+    try { localStorage.setItem(UI_MODE_KEY, clean); } catch (_) {}
+  }
+
+  let savedUiMode = "spatial";
+  try {
+    const storedMode = localStorage.getItem(UI_MODE_KEY);
+    if (storedMode === "neutral" || storedMode === "spatial") savedUiMode = storedMode;
+  } catch (_) {}
+  applyUiMode(savedUiMode);
+
+  uiModeSelect?.addEventListener("change", () => applyUiMode(uiModeSelect.value));
+  uiModeToggleBtn?.addEventListener("click", () => {
+    const next = document.body.dataset.uiMode === "spatial" ? "neutral" : "spatial";
+    applyUiMode(next);
+    toast(next === "spatial" ? "Spatial 3D UI enabled" : "Neutral Studio UI enabled");
+  });
+
+  const mainStage = document.getElementById("main-content");
+  if (mainStage) {
+    let rafPending = false;
+    let lastClientX = 0;
+    let lastClientY = 0;
+    let activeHoverEl = null;
+
+    const resetTilt = (node) => {
+      if (!node) return;
+      node.style.removeProperty("--rx");
+      node.style.removeProperty("--ry");
+      node.style.removeProperty("--tz");
+    };
+
+    mainStage.addEventListener("pointermove", (ev) => {
+      if (document.body.dataset.uiMode !== "spatial" || reducedMotionMq.matches) return;
+      lastClientX = ev.clientX;
+      lastClientY = ev.clientY;
+      const target = ev.target instanceof Element
+        ? ev.target.closest(".prompt-chip.tile, .m3-card, .composer-box, .panoptikon-mod-row")
+        : null;
+      if (activeHoverEl && activeHoverEl !== target) resetTilt(activeHoverEl);
+      activeHoverEl = target;
+
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(() => {
+        rafPending = false;
+        const stageRect = mainStage.getBoundingClientRect();
+        const cardRect = activeHoverEl ? activeHoverEl.getBoundingClientRect() : null;
+        mainStage.style.setProperty("--mx", `${lastClientX - stageRect.left}px`);
+        mainStage.style.setProperty("--my", `${lastClientY - stageRect.top}px`);
+
+        if (activeHoverEl && cardRect && cardRect.width > 0 && cardRect.height > 0) {
+          const x = lastClientX - cardRect.left;
+          const y = lastClientY - cardRect.top;
+          activeHoverEl.style.setProperty("--x", `${x}px`);
+          activeHoverEl.style.setProperty("--y", `${y}px`);
+          if (activeHoverEl.classList.contains("prompt-chip")) {
+            const nx = (x / cardRect.width - 0.5) * 2;
+            const ny = (y / cardRect.height - 0.5) * 2;
+            activeHoverEl.style.setProperty("--ry", `${(nx * 5).toFixed(2)}deg`);
+            activeHoverEl.style.setProperty("--rx", `${(-ny * 5).toFixed(2)}deg`);
+            activeHoverEl.style.setProperty("--tz", "4px");
+          }
+        }
+      });
+    }, { passive: true });
+
+    mainStage.addEventListener("pointerleave", () => {
+      resetTilt(activeHoverEl);
+      activeHoverEl = null;
+    });
+
+    reducedMotionMq.addEventListener("change", () => {
+      if (reducedMotionMq.matches) {
+        resetTilt(activeHoverEl);
+        activeHoverEl = null;
+      }
+    });
+  }
+
   // Real-density topbar context pill + composer runtime meta + project-aware suggestion tile
   function syncTopbarAndComposerMeta(state) {
     const branch = state?.git_branch || "studio-rebuild-v1";
