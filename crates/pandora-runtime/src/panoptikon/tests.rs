@@ -1082,3 +1082,30 @@ fn gorgon_recent_metrics_clamps_limit_and_svg_badge_reflects_status() {
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn module_policy_allows_disabling_non_moloch_and_persists_across_reopen() {
+    let tmp = std::env::temp_dir().join(format!("pandora-policy-reopen-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    {
+        let store = PanoptikonStore::open(&tmp).expect("open store");
+        assert!(store.set_module_enabled(ModuleId::Moloch, false).is_err());
+        store
+            .set_module_enabled(ModuleId::AtlasWeight, false)
+            .expect("disable non-moloch");
+    }
+    let reopened = PanoptikonStore::open(&tmp).expect("reopen store");
+    let disabled = reopened.disabled_modules().expect("disabled set");
+    assert!(disabled.contains(&ModuleId::AtlasWeight));
+    assert!(!disabled.contains(&ModuleId::Moloch));
+    reopened
+        .set_module_enabled(ModuleId::AtlasWeight, true)
+        .expect("re-enable");
+    assert!(
+        !reopened
+            .disabled_modules()
+            .expect("disabled set")
+            .contains(&ModuleId::AtlasWeight)
+    );
+    let _ = std::fs::remove_dir_all(&tmp);
+}
