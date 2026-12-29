@@ -1060,3 +1060,25 @@ fn wave4_review_fixes_prevent_false_positives_and_harden_sarif_and_ignore() {
         .collect();
     assert_eq!(fps.len(), 2);
 }
+
+#[test]
+fn gorgon_recent_metrics_clamps_limit_and_svg_badge_reflects_status() {
+    let tmp = std::env::temp_dir().join(format!("pandora-gorgon-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let store = PanoptikonStore::open(&tmp).expect("open store");
+    let kernel = PanoptikonKernel::new();
+
+    let clean = kernel.evaluate_all(&InspectionContext::default());
+    store.record_scan_report(&clean, 4).expect("record 1");
+    store.record_scan_report(&clean, 5).expect("record 2");
+
+    let metrics = store.recent_metrics(0).expect("clamped limit=1");
+    assert_eq!(metrics.len(), 1);
+    assert_eq!(metrics[0].panoptes_score, 1000);
+
+    let svg = clean.to_svg_badge();
+    assert!(svg.contains("<svg"));
+    assert!(svg.contains("1000/1000"));
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}
