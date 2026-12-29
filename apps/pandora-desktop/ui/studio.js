@@ -1251,8 +1251,9 @@
     try {
       const report = await inv("get_panoptikon_scan");
       renderReviewIntegrityStrip(report);
-    } catch (_) {
-      // Optional local check — stay quiet if backend is unavailable
+    } catch (err) {
+      strip.hidden = false;
+      strip.textContent = `Integrity check error: ${err?.message || err || "unavailable"}`;
     } finally {
       integrityInFlight = false;
     }
@@ -1920,7 +1921,11 @@
     });
   }
 
-  const PANOPTIKON_BRIDGE_BASE = "http://127.0.0.1:47120";
+  const PANOPTIKON_BRIDGE_BASE =
+    window.__PANDORA_BRIDGE_URL__ ||
+    (window.location?.origin?.startsWith("http")
+      ? window.location.origin
+      : "http://127.0.0.1:47120");
   async function callPanoptikonApi(tauriCmd, tauriArgs, httpPath, httpOpts = {}) {
     const inv = window.__TAURI__?.core?.invoke;
     if (inv) {
@@ -1943,8 +1948,13 @@
       const res = await callPanoptikonApi("get_panoptikon_policy", {}, "/api/panoptikon/policy");
       panoptikonPolicyCache = Array.isArray(res?.modules) ? res.modules : [];
       renderPanoptikonPolicyList();
-    } catch (_) {
-      // Quiet fallback when backend is unavailable
+    } catch (err) {
+      if (window.__TAURI__?.core?.invoke) {
+        const listEl = document.getElementById("panoptikon-modules-list");
+        if (listEl) {
+          listEl.textContent = `Failed to load workspace check policy: ${err?.message || err || "error"}`;
+        }
+      }
     }
   }
 
@@ -1991,8 +2001,10 @@
         item.textContent = `[${hashShort}] ${entry.payload || entry.id}`;
         listEl.appendChild(item);
       });
-    } catch (_) {
-      // Quiet fallback
+    } catch (err) {
+      if (window.__TAURI__?.core?.invoke && statusEl) {
+        statusEl.textContent = `Ledger unavailable: ${err?.message || err || "error"}`;
+      }
     }
   }
 

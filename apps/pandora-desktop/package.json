@@ -1,6 +1,6 @@
 {
   "name": "pandora-desktop",
-  "version": "4.4.3",
+  "version": "4.4.4",
   "private": true,
   "description": "AGENT-PANDORA native desktop mission-control app (Tauri v2, unsigned Windows/macOS/Linux)",
   "scripts": {

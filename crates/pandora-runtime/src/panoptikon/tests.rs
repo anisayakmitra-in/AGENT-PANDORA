@@ -656,6 +656,7 @@ fn wave2_layer_summaries_sarif_and_markdown_export_work() {
             .as_str()
             .is_some_and(|u| !u.is_empty())
     }));
+    assert!(results.iter().all(|r| r["level"] != "note"));
 
     // Markdown export contains health matrix and finding details
     let md = report.to_markdown();

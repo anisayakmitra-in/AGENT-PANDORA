@@ -75,7 +75,7 @@ CACHE_WAIVER_MARKER = "pandora-ci-cache-waived"
 # A matrix exists to surface platform differences, so one platform failing must
 # not suppress the verdict from the others.
 VERIFY_MATRIX = ("ci.yml", "verify")
-VERIFY_PLATFORMS = ("ubuntu-latest", "macos-26", "windows-latest")
+VERIFY_PLATFORMS = ("ubuntu-latest", "macos-latest", "windows-latest")
 
 
 def workflow(name: str) -> str:

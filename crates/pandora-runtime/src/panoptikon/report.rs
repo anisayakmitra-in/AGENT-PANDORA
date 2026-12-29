@@ -83,6 +83,9 @@ impl PanoptikonReport {
         for v in &self.verdicts {
             let rule_id = format!("PANOPTIKON-{:02}-{}", v.number, v.module_id.slug());
             for f in &v.findings {
+                if f.severity == FindingSeverity::Info {
+                    continue;
+                }
                 let level = match f.severity {
                     FindingSeverity::Critical | FindingSeverity::High => "error",
                     FindingSeverity::Warn => "warning",

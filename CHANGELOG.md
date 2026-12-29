@@ -1,5 +1,12 @@
 # Changelog
 
+## v4.4.4
+
+### PANOPTIKON 31-Module Suite, Security Hardening, Studio Resilience & CI Fixes
+- **PANOPTIKON 31-Module Defense & Quality Suite (`crates/pandora-runtime/src/panoptikon/`, `crates/pandora-cli/src/commands/panoptikon.rs`)**: Added `PanoptikonKernel`, `ArgosCollector`, SQLite WAL `PanoptikonStore` with atomic `BEGIN IMMEDIATE` `hades_ledger` transactions and strict `pin_file`/`verify_pins` path containment, `pandora panoptikon` CLI, and SARIF 2.1.0 Code Scanning integration (always emitting `locations` and filtering `Info` advisories from Code Scanning alerts).
+- **Security Hardening (`#70`)**: Fail-closed fd containment in `pandora-sandbox`, redacted `StoredMcpAuth` debug output, exact-port loopback CORS validation, and `env_clear()` on shell spawns in `cron_engine.rs` and Studio backend.
+- **Studio UI & CI Reliability (`apps/pandora-desktop/ui/studio.js`, `.github/workflows/ci.yml`)**: Dynamic bridge URL resolution and inline backend error surfacing in Studio; switched CI macOS verify runner from `macos-26` to `macos-latest` to avoid queue cancellations; bumped `tokio` to `1.55.0`.
+
 ## v4.4.3
 
 ### Full Flutter/Desktop Parity for ACP Harnesses & Task Handoffs
