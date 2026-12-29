@@ -1136,3 +1136,14 @@ fn moloch_blocks_irreversible_action_without_confirmation_and_checkpoint() {
     );
     assert_eq!(allowed.status, VerdictStatus::Pass);
 }
+
+#[test]
+fn argos_collector_handles_non_git_temp_workspace_gracefully() {
+    let tmp = std::env::temp_dir().join(format!("pandora-argos-nongit-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).expect("create tmp");
+    let ctx = ArgosCollector::collect(&tmp);
+    assert!(ctx.unified_diff.is_empty());
+    assert!(ctx.checkpoint_ready);
+    let _ = std::fs::remove_dir_all(&tmp);
+}
