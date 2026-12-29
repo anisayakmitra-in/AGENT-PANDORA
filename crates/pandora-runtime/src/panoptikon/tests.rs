@@ -1147,3 +1147,12 @@ fn argos_collector_handles_non_git_temp_workspace_gracefully() {
     assert!(ctx.checkpoint_ready);
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn panoptikon_ignore_ignores_comments_and_blank_lines() {
+    let rules = PanoptikonIgnore::parse("\n  # comment line\n   \n# another comment\ncode:ATLAS_FILE_GROWTH\n");
+    assert_eq!(rules.codes.len(), 1);
+    assert!(rules.codes.contains("ATLAS_FILE_GROWTH"));
+    assert!(rules.path_prefixes.is_empty());
+    assert!(rules.modules.is_empty());
+}
