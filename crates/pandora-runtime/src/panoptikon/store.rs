@@ -18,6 +18,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
+/// Recorded SHA-256 fingerprint for a workspace-relative invariant file (`MNEMOSYNE OVERRIDE`).
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct PinnedFileRecord {
     pub rel_path: String,
@@ -25,6 +26,7 @@ pub struct PinnedFileRecord {
     pub pinned_at: u64,
 }
 
+/// Detected integrity mismatch or missing file for a pinned invariant.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct PinDrift {
     pub rel_path: String,
@@ -33,6 +35,7 @@ pub struct PinDrift {
     pub reason: String,
 }
 
+/// Cross-session recurring finding distilled into an actionable rule (`OUROBOROS LOOP`).
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct DistilledLesson {
     pub signature: String,
@@ -43,6 +46,7 @@ pub struct DistilledLesson {
     pub suggested_rule: String,
 }
 
+/// Historical scan telemetry sample stored for `GORGON ARRAY` trend analysis.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct GorgonMetric {
     pub seq: i64,
@@ -53,6 +57,7 @@ pub struct GorgonMetric {
     pub duration_ms: u64,
 }
 
+/// SQLite WAL persistence handle for PANOPTIKON state (`.pandora/panoptikon.db`).
 pub struct PanoptikonStore {
     conn: Connection,
     path: PathBuf,
