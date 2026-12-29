@@ -235,6 +235,39 @@ pandora swarm <connect|status|propose|vote|sync-gradients> [options]
   Emit a ready-to-use MCP configuration snippet for Google Workspace servers.
 - **Cockpit Web A2A & WebMCP**: `CockpitWebServer` serves `GET /.well-known/agent.json`, `POST /a2a`, and `GET /api/webmcp/tools`.
 
+---
+
+## `pandora panoptikon`
+
+31-module local-first AI coding-agent defense & code-quality suite (`PanoptikonKernel` + `ArgosCollector` + `.pandora/panoptikon.db` SQLite WAL store):
+
+```text
+pandora panoptikon <list|scan|scorecard|baseline|inspect|gate|pin|verify-pins|ledger|lessons|policy|install-hook> [options]
+```
+
+### Subcommands
+
+- `list`: List all 31 PANOPTIKON modules grouped by their 8 architectural layers.
+- `scan [--base <ref>] [--diff <path>] [--layer <layer>] [--format text|json|sarif|markdown|svg] [--output <path>] [--fail-on-block] [--fail-on-warn] [--no-record]`: Run all 31 modules on workspace/diff changes and optionally emit SARIF 2.1.0, Markdown, or SVG badge output.
+- `scorecard`: Render the 8-layer health matrix and `PANOPTES SCORE` summary.
+- `baseline`: Capture or compare against a workspace baseline snapshot.
+- `inspect <module>`: Evaluate a single module by number (`1..=31`), slug, or canonical name.
+- `gate --action <action> [--confirmed] [--checkpoint-ready]`: Run `MOLOCH` (#31) irreversible-action pre-flight gate.
+- `pin <rel-path>` / `verify-pins`: Pin SHA-256 fingerprints of workspace-relative invariant files (`MNEMOSYNE OVERRIDE`) and verify against tampering.
+- `ledger [--limit <n>] [--verify]`: Inspect and cryptographically verify the `HADES LEDGER` SHA-256 hash chain.
+- `lessons [--min-count <n>]`: View recurring findings distilled into candidate rules (`OUROBOROS LOOP`).
+- `policy [--enable <module>] [--disable <module>]`: View or update per-workspace module toggles (`MOLOCH` #31 remains locked on).
+- `install-hook [--force]`: Install a local git `pre-commit` hook running `pandora panoptikon scan --fail-on-block`.
+
+---
+
+## `pandora tx` & `pandora handoff`
+
+- `pandora tx <list|inspect <tx-id>|rollback <tx-id>> [dir]`
+  Inspect atomic multi-file patch transaction journals under `.pandora/tx/` (with SHA-256 pre/post-images and unified diffs) or roll back a transaction.
+- `pandora handoff <list|inspect <id>|harnesses> [dir]`
+  Inspect SHA-256 integrity-verified cross-harness task handoff packets under `.pandora/handoffs/` and detect locally installed ACP harnesses (`agy`, `dsh`, `grok`, `kiro`).
+
 
 
 
