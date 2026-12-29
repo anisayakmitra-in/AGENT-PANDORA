@@ -646,6 +646,16 @@ pub fn is_safe_git_ref(raw: &str) -> bool {
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-' | '~' | '^'))
 }
 
+/// Verifies that `git_ref` is syntactically safe and resolves to a real commit in `workdir`.
+pub fn git_ref_exists(workdir: &Path, git_ref: &str) -> bool {
+    let trimmed = git_ref.trim();
+    if !is_safe_git_ref(trimmed) {
+        return false;
+    }
+    let spec = format!("{trimmed}^{{commit}}");
+    run_git_readonly(workdir, &["rev-parse", "--verify", "--quiet", &spec]).is_some()
+}
+
 /// ARGOS-PERPETUA — Local-only read-only workspace snapshot collector.
 pub struct ArgosCollector;
 
@@ -664,13 +674,13 @@ impl ArgosCollector {
         if let Some(base) = base_ref.map(str::trim).filter(|s| is_safe_git_ref(s)) {
             let range = format!("{base}...HEAD");
             if let Some(range_diff) =
-                run_git_readonly(workspace_root, &["diff", "--no-color", &range])
+                run_git_readonly(workspace_root, &["diff", "--no-color", &range, "--"])
                 && !range_diff.trim().is_empty()
             {
                 diff_parts.push(range_diff);
             }
             if let Some(range_files) =
-                run_git_readonly(workspace_root, &["diff", "--name-only", &range])
+                run_git_readonly(workspace_root, &["diff", "--name-only", &range, "--"])
             {
                 for line in range_files.lines() {
                     let p = line.trim();

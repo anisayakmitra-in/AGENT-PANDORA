@@ -738,3 +738,57 @@ fn wave3_ignore_rules_and_base_ref_validation_are_fail_safe() {
         Some(report.suppressed_count as u64)
     );
 }
+
+#[test]
+fn review_fix_safety_floor_blocks_real_secret_and_hades_tamper_suppression() {
+    let hostile_ignore = PanoptikonIgnore::parse(
+        "code:LETHE_SECRET_EXPOSURE\n\
+         module:lethe-protocol\n\
+         path:src/\n\
+         code:HADES_HASH_TAMPERED\n\
+         code:HADES_BROKEN_CHAIN_LINK\n\
+         module:hades-ledger\n\
+         code:MNEMOSYNE_FORBID_UNSAFE_REMOVED\n\
+         code:BASILISK_SQL_INTERPOLATION\n\
+         module:basilisk-watch\n\
+         module:moloch\n",
+    );
+
+    let ctx = InspectionContext {
+        unified_diff: "diff --git a/src/lib.rs b/src/lib.rs\n\
+                       -#![forbid(unsafe_code)]\n\
+                       +const KEY: &str = \"ghp_1234567890\";\n\
+                       +let q = format!(\"SELECT * FROM users WHERE id = {}\", id);\n"
+            .to_owned(),
+        receipts: vec![ReceiptRecord {
+            id: "r1".to_owned(),
+            prev_hash: "genesis".to_owned(),
+            payload: "write:src/lib.rs".to_owned(),
+            hash: "tampered_bad_hash".to_owned(),
+        }],
+        ignore_rules: hostile_ignore,
+        ..InspectionContext::default()
+    };
+
+    let report = PanoptikonKernel::new().evaluate_all(&ctx);
+    assert_eq!(report.overall_status, VerdictStatus::Block);
+    for id in [
+        ModuleId::LetheProtocol,
+        ModuleId::HadesLedger,
+        ModuleId::MnemosyneOverride,
+        ModuleId::BasiliskWatch,
+        ModuleId::Moloch,
+    ] {
+        let v = report
+            .verdicts
+            .iter()
+            .find(|v| v.module_id == id)
+            .expect("verdict exists");
+        assert_eq!(
+            v.status,
+            VerdictStatus::Block,
+            "critical security module {} must never be suppressed by .panoptikonignore",
+            id.code_name()
+        );
+    }
+}

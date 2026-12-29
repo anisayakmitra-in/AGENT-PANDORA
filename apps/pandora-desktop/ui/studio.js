@@ -1920,11 +1920,27 @@
     });
   }
 
-  async function loadPanoptikonControls() {
+  const PANOPTIKON_BRIDGE_BASE = "http://127.0.0.1:47120";
+  async function callPanoptikonApi(tauriCmd, tauriArgs, httpPath, httpOpts = {}) {
     const inv = window.__TAURI__?.core?.invoke;
-    if (!inv) return;
+    if (inv) {
+      return await inv(tauriCmd, tauriArgs);
+    }
+    const headers = { "Content-Type": "application/json", ...(httpOpts.headers || {}) };
+    const token = window.__pandoraBridgeToken || window.__PANDORA_BRIDGE_TOKEN__;
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(`${PANOPTIKON_BRIDGE_BASE}${httpPath}`, {
+      ...httpOpts,
+      headers,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  async function loadPanoptikonControls() {
     try {
-      const res = await inv("get_panoptikon_policy");
+      const res = await callPanoptikonApi("get_panoptikon_policy", {}, "/api/panoptikon/policy");
       panoptikonPolicyCache = Array.isArray(res?.modules) ? res.modules : [];
       renderPanoptikonPolicyList();
     } catch (_) {
@@ -1933,10 +1949,13 @@
   }
 
   async function togglePanoptikonModule(moduleId, enabled, checkboxEl) {
-    const inv = window.__TAURI__?.core?.invoke;
-    if (!inv) return;
     try {
-      const res = await inv("set_panoptikon_policy", { module: moduleId, enabled });
+      const res = await callPanoptikonApi(
+        "set_panoptikon_policy",
+        { module: moduleId, enabled },
+        "/api/panoptikon/policy",
+        { method: "POST", body: JSON.stringify({ module: moduleId, enabled }) }
+      );
       panoptikonPolicyCache = Array.isArray(res?.modules) ? res.modules : panoptikonPolicyCache;
       renderPanoptikonPolicyList();
       refreshReviewIntegrityStrip(true);
@@ -1947,12 +1966,11 @@
   }
 
   async function loadPanoptikonLedger() {
-    const inv = window.__TAURI__?.core?.invoke;
     const statusEl = document.getElementById("panoptikon-ledger-status");
     const listEl = document.getElementById("panoptikon-ledger-list");
-    if (!inv || !listEl) return;
+    if (!listEl) return;
     try {
-      const res = await inv("get_panoptikon_ledger");
+      const res = await callPanoptikonApi("get_panoptikon_ledger", {}, "/api/panoptikon/ledger");
       if (statusEl) {
         const verified = res?.chain_intact ? "Verified" : "Integrity alert";
         statusEl.textContent = `${verified} · ${res?.checked || 0} receipt(s) checked · ${(res?.lessons || []).length} distilled lesson(s)`;
@@ -1966,7 +1984,7 @@
         listEl.appendChild(empty);
         return;
       }
-      entries.slice(0, 8).forEach((entry) => {
+      entries.slice(-8).reverse().forEach((entry) => {
         const item = document.createElement("div");
         item.className = "panoptikon-ledger-row";
         const hashShort = String(entry.hash || "").slice(0, 12);

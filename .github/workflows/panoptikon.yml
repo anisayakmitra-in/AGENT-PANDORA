@@ -30,12 +30,22 @@ jobs:
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
 
       - name: Run PANOPTIKON 31-module SARIF scan
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_REF: ${{ github.base_ref }}
         run: |
-          BASE_ARGS=""
-          if git rev-parse --verify origin/main >/dev/null 2>&1; then
-            BASE_ARGS="--base origin/main"
+          set -euo pipefail
+          BASE_ARGS=()
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_REF" ]; then
+            TARGET_REF="origin/$PR_BASE_REF"
+            if git rev-parse --verify --quiet "${TARGET_REF}^{commit}" >/dev/null; then
+              BASE_ARGS=(--base "$TARGET_REF")
+            fi
+          elif git rev-parse --verify --quiet "HEAD~1^{commit}" >/dev/null; then
+            BASE_ARGS=(--base "HEAD~1")
           fi
-          cargo run --locked -p pandora-cli -- panoptikon scan $BASE_ARGS --format sarif --output panoptikon.sarif --no-record
+          cargo run --locked -p pandora-cli -- panoptikon scan "${BASE_ARGS[@]}" --format sarif --output panoptikon.sarif --no-record
 
       - name: Upload PANOPTIKON SARIF to GitHub Code Scanning
         if: always() && hashFiles('panoptikon.sarif') != ''

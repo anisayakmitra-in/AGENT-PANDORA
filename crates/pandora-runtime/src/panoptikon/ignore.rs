@@ -1,27 +1,35 @@
 //! Fail-safe `.panoptikonignore` suppression rules for PANOPTIKON.
 //!
 //! Supported rule lines (ignoring blank lines and `#` comments):
-//! - `code:<FINDING_CODE>` — suppress a specific finding code (case-insensitive)
-//! - `path:<prefix>` — suppress findings whose location starts with `<prefix>`
-//! - `module:<slug-or-name>` — suppress findings from a specific module
+//! - `code:<FINDING_CODE>` — suppress a specific non-critical finding code (case-insensitive)
+//! - `path:<prefix>` — suppress non-critical findings whose location starts with `<prefix>`
+//! - `module:<slug-or-name>` — suppress non-critical findings from a specific module
 //!
 //! Hardcoded non-suppressible safety floor:
-//! `MOLOCH` (#31) and critical security findings (`LETHE_SECRET_LITERAL`,
-//! `BASILISK_UNSAFE_BLOCK`, `HADES_LEDGER_TAMPERED`,
-//! `MNEMOSYNE_PINNED_FILE_TAMPERED`, `MOLOCH_IRREVERSIBLE_UNCONFIRMED`)
-//! can NEVER be suppressed by `.panoptikonignore`.
+//! `MOLOCH` (#31), ANY `FindingSeverity::Critical` finding, and hardcoded security-floor
+//! finding codes (`LETHE_SECRET_EXPOSURE`, `BASILISK_UNSAFE_BLOCK`, `BASILISK_DYNAMIC_EVAL`,
+//! `BASILISK_SQL_INTERPOLATION`, `HADES_BROKEN_CHAIN_LINK`, `HADES_HASH_TAMPERED`,
+//! `MNEMOSYNE_PINNED_FILE_TAMPERED`, `MNEMOSYNE_FORBID_UNSAFE_REMOVED`,
+//! `MOLOCH_UPSTREAM_CRITICAL_BLOCK`, `MOLOCH_MISSING_OPERATOR_CONFIRMATION`,
+//! `MOLOCH_MISSING_PREFLIGHT_BACKUP`) can NEVER be suppressed by `.panoptikonignore`.
 
-use super::{Finding, ModuleId};
+use super::{Finding, FindingSeverity, ModuleId};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-const NON_SUPPRESSIBLE_CODES: [&str; 5] = [
-    "LETHE_SECRET_LITERAL",
+const NON_SUPPRESSIBLE_CODES: [&str; 11] = [
+    "LETHE_SECRET_EXPOSURE",
     "BASILISK_UNSAFE_BLOCK",
-    "HADES_LEDGER_TAMPERED",
+    "BASILISK_DYNAMIC_EVAL",
+    "BASILISK_SQL_INTERPOLATION",
+    "HADES_BROKEN_CHAIN_LINK",
+    "HADES_HASH_TAMPERED",
     "MNEMOSYNE_PINNED_FILE_TAMPERED",
-    "MOLOCH_IRREVERSIBLE_UNCONFIRMED",
+    "MNEMOSYNE_FORBID_UNSAFE_REMOVED",
+    "MOLOCH_UPSTREAM_CRITICAL_BLOCK",
+    "MOLOCH_MISSING_OPERATOR_CONFIRMATION",
+    "MOLOCH_MISSING_PREFLIGHT_BACKUP",
 ];
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -74,9 +82,12 @@ impl PanoptikonIgnore {
     }
 
     /// Returns `true` if `finding` from `module` is suppressed by these rules.
-    /// Never suppresses `MOLOCH` or hardcoded critical security-floor findings.
+    /// Never suppresses `MOLOCH`, `FindingSeverity::Critical`, or hardcoded security-floor codes.
     pub fn is_suppressed(&self, module: ModuleId, finding: &Finding) -> bool {
-        if module == ModuleId::Moloch || is_non_suppressible_code(&finding.code) {
+        if module == ModuleId::Moloch
+            || finding.severity == FindingSeverity::Critical
+            || is_non_suppressible_code(&finding.code)
+        {
             return false;
         }
         if self.modules.contains(&module) {

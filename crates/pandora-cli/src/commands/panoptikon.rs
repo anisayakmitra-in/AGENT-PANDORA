@@ -15,7 +15,7 @@ use super::{parse_options, path_option};
 use crate::output::{CliError, CommandResult, success};
 use pandora_runtime::panoptikon::{
     ArgosCollector, InspectionContext, ModuleId, PanoptikonKernel, PanoptikonStore, TaskProfile,
-    VerdictStatus, is_safe_git_ref,
+    VerdictStatus, git_ref_exists, is_safe_git_ref,
 };
 use serde_json::json;
 use std::fs;
@@ -124,6 +124,12 @@ fn build_context(parsed: &super::ParsedArgs) -> Result<(PathBuf, InspectionConte
             if !is_safe_git_ref(raw) {
                 return Err(CliError::usage(format!(
                     "invalid or unsafe git base ref '{raw}'"
+                )));
+            }
+            if !git_ref_exists(&workspace, raw) {
+                return Err(CliError::usage(format!(
+                    "git base ref '{raw}' could not be resolved in '{}'",
+                    workspace.display()
                 )));
             }
             Some(raw)
@@ -908,16 +914,46 @@ mod tests {
             "scan".to_owned(),
             "--workspace".to_owned(),
             tmp.to_string_lossy().into_owned(),
-            "--base".to_owned(),
-            "HEAD".to_owned(),
             "--diff".to_owned(),
             diff_file.to_string_lossy().into_owned(),
             "--no-record".to_owned(),
         ])
-        .expect("scan with ignore and safe --base should succeed");
+        .expect("scan with ignore should succeed");
         assert!(res.data["report"]["suppressed_count"].as_u64().unwrap_or(0) >= 1);
         assert!(res.human.contains("suppressed"));
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn review_fix_nonexistent_base_ref_fails_closed() {
+        // Inline = form exercises build_context::is_safe_git_ref directly
+        let injected = execute(&[
+            "scan".to_owned(),
+            "--base=--exec=evil".to_owned(),
+            "--no-record".to_owned(),
+        ]);
+        assert!(injected.is_err());
+
+        // Syntactically safe ref that does not exist in git must fail closed, never silently PASS
+        let missing = execute(&[
+            "scan".to_owned(),
+            "--base".to_owned(),
+            "definitely_nonexistent_panoptikon_ref_9999".to_owned(),
+            "--no-record".to_owned(),
+        ]);
+        assert!(
+            missing.is_err(),
+            "nonexistent --base ref must fail closed instead of scanning empty diff"
+        );
+
+        // Existing ref HEAD in the repo succeeds
+        let ok = execute(&[
+            "scan".to_owned(),
+            "--base".to_owned(),
+            "HEAD".to_owned(),
+            "--no-record".to_owned(),
+        ]);
+        assert!(ok.is_ok(), "existing git ref HEAD should scan cleanly");
     }
 }
