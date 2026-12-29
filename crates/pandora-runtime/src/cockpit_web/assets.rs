@@ -641,11 +641,11 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
             .grid-12 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .grid-9 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
-        @media (max-width: 680px) {
+        @media (max-width: 768px) {
             .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .grid-9, .grid-12 { grid-template-columns: 1fr; }
             .dock { width: 100%; }
-            .dock .btn { flex: 1; padding: 8px 8px; font-size: 11.5px; }
+            .dock .btn { flex: 1; padding: 8px 8px; font-size: 11.5px; min-height: 48px; }
         }
         @media (prefers-reduced-motion: reduce) {
             .panel-card, .btn, .seg-btn, .filter-pill, .plugin-chip, .input { transition: none; }
