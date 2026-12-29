@@ -10,7 +10,7 @@ class AppLocalizationsBn extends AppLocalizations {
   AppLocalizationsBn([String locale = 'bn']) : super(locale);
 
   @override
-  String get appTitle => 'প্যান্ডোরা ককপিট';
+  String get appTitle => 'প্যান্ডোরা স্টুডিও';
 
   @override
   String get navChat => 'চ্যাট';
@@ -19,16 +19,16 @@ class AppLocalizationsBn extends AppLocalizations {
   String get navWorkspace => 'ওয়ার্কস্পেস';
 
   @override
-  String get navOverview => 'ওভারভিউ';
+  String get navOverview => 'অ্যাক্টিভিটি';
 
   @override
   String get navJepa => 'জেপা';
 
   @override
-  String get navFactory => 'ফ্যাক্টরি';
+  String get navFactory => 'টাস্ক';
 
   @override
-  String get navPrivacy => 'মডেল ও গোপনীয়তা';
+  String get navPrivacy => 'সেটিংস';
 
   @override
   String get refreshTooltip => 'লোকাল লুপব্যাক স্ন্যাপশট রিফ্রেশ করুন';
@@ -88,7 +88,7 @@ class AppLocalizationsBn extends AppLocalizations {
       'লোকাল লুপব্যাক থেকে রিয়েল-টাইম প্রেডিকশন সারপ্রাইজ এবং VICReg টেলিমেট্রি।';
 
   @override
-  String get factorySectionTitle => 'সফটওয়্যার ফ্যাক্টরি পাইপলাইন';
+  String get factorySectionTitle => 'টাস্ক';
 
   @override
   String get factorySectionSubtitle =>

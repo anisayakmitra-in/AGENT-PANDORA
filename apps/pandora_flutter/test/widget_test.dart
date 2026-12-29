@@ -257,7 +257,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('file_editor_save_btn')));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Factory'));
+      await tester.tap(find.text('Tasks'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('factory_chaos_btn')));
       await tester.pumpAndSettle();
@@ -266,7 +266,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('diff --git a/Cargo.toml b/Cargo.toml'), findsOneWidget);
 
-      await tester.tap(find.text('Models & Privacy'));
+      await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('purge_button')));
       await tester.pumpAndSettle();
@@ -290,11 +290,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.text('Pandora Cockpit'), findsOneWidget);
+    expect(find.text('Pandora Studio'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('locale_toggle')));
     await tester.pumpAndSettle();
-    expect(find.text('প্যান্ডোরা ককপিট'), findsOneWidget);
+    expect(find.text('প্যান্ডোরা স্টুডিও'), findsOneWidget);
   });
 
   testWidgets(

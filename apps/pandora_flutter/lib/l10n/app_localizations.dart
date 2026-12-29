@@ -98,7 +98,7 @@ abstract class AppLocalizations {
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:
-  /// **'Pandora Cockpit'**
+  /// **'Pandora Studio'**
   String get appTitle;
 
   /// No description provided for @navChat.
@@ -116,7 +116,7 @@ abstract class AppLocalizations {
   /// No description provided for @navOverview.
   ///
   /// In en, this message translates to:
-  /// **'Overview'**
+  /// **'Activity'**
   String get navOverview;
 
   /// No description provided for @navJepa.
@@ -128,13 +128,13 @@ abstract class AppLocalizations {
   /// No description provided for @navFactory.
   ///
   /// In en, this message translates to:
-  /// **'Factory'**
+  /// **'Tasks'**
   String get navFactory;
 
   /// No description provided for @navPrivacy.
   ///
   /// In en, this message translates to:
-  /// **'Models & Privacy'**
+  /// **'Settings'**
   String get navPrivacy;
 
   /// No description provided for @refreshTooltip.
@@ -248,13 +248,13 @@ abstract class AppLocalizations {
   /// No description provided for @factorySectionTitle.
   ///
   /// In en, this message translates to:
-  /// **'Software Factory Pipeline'**
+  /// **'Tasks'**
   String get factorySectionTitle;
 
   /// No description provided for @factorySectionSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Trigger deterministic local checks, cold diff reviews, and chaos probes.'**
+  /// **'Run local checks, cold diff reviews, and chaos probes.'**
   String get factorySectionSubtitle;
 
   /// No description provided for @factoryRunExplore.

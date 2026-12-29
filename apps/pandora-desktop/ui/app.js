@@ -1,7 +1,8 @@
 const invoke = window.__TAURI__?.core?.invoke;
 const listen = window.__TAURI__?.event?.listen;
-const tabOrder = ["chat", "explorer", "cockpit", "factory", "provider", "legal"];
+const tabOrder = ["chat", "explorer", "cockpit", "factory", "provider", "legal", "pulls", "scheduled", "plugins", "review", "history"];
 const DOTS_BRIDGE_BASE = "http://127.0.0.1:47120";
+window.__pandoraTaskMeta = window.__pandoraTaskMeta || {};
 
 const FILE_PAGE_SIZE = 80;
 const CHAT_DRAFT_KEY = "pandora-chat-draft";
@@ -213,7 +214,32 @@ function showToast(message, optsOrIsError = false) {
   setTimeout(dismiss, opts.durationMs || (opts.actionLabel ? 5000 : 2600));
 }
 
-function selectTab(name, updateHash = true) {
+function getCanonicalHash(name) {
+  const map = {
+    chat: "chat",
+    explorer: "explore",
+    cockpit: "activity",
+    factory: "tasks",
+    review: "review",
+    history: "history",
+    provider: "settings",
+    pulls: "pulls",
+    scheduled: "scheduled",
+    plugins: "plugins",
+  };
+  return `#/${map[name] || "chat"}`;
+}
+
+function selectTab(rawName, updateHash = true) {
+  const aliasKey = String(rawName || "").toLowerCase();
+  let name = (typeof TAB_ALIASES !== "undefined" && TAB_ALIASES[aliasKey]) || aliasKey;
+  if (name === "legal") {
+    name = "provider";
+    window.__pandoraPendingSettingsSection = "privacy";
+  } else if (aliasKey === "controls") {
+    name = "provider";
+    window.__pandoraPendingSettingsSection = "controls";
+  }
   if (!tabOrder.includes(name)) name = "chat";
   const mainEl = document.getElementById("main-content");
   const chatThread = document.getElementById("chat-thread");
@@ -224,7 +250,7 @@ function selectTab(name, updateHash = true) {
   }
   activeTabName = name;
 
-  document.querySelectorAll(".m3-nav-item").forEach((b) => {
+  document.querySelectorAll(".m3-nav-item[data-tab]").forEach((b) => {
     const active = b.dataset.tab === name;
     b.classList.toggle("active", active);
     b.setAttribute("aria-selected", active ? "true" : "false");
@@ -237,7 +263,7 @@ function selectTab(name, updateHash = true) {
 
   if (updateHash) {
     try {
-      const targetHash = `#tab=${name}`;
+      const targetHash = getCanonicalHash(name);
       if (location.hash !== targetHash) history.replaceState(null, "", targetHash);
     } catch (_) {}
   }
@@ -248,15 +274,21 @@ function selectTab(name, updateHash = true) {
     else if (mainEl) mainEl.scrollTop = saved;
   });
 
-  if (name === "cockpit") {
+  if (name === "cockpit" || name === "plugins") {
     refreshDesktopDotsAndPlugins();
-  } else if (name === "factory") {
+  } else if (name === "review" || name === "pulls") {
+    refreshGitDiff();
+    refreshPatchTx();
+  } else if (name === "history") {
     refreshPatchTx();
     refreshHarnessesAndHandoffs();
   }
-}
 
-const navButtons = Array.from(document.querySelectorAll(".m3-nav-item"));
+  window.dispatchEvent(new CustomEvent("pandora:tabchange", { detail: { name, rawName: aliasKey } }));
+}
+window.__pandoraSelectTab = selectTab;
+
+const navButtons = Array.from(document.querySelectorAll(".m3-nav-item[data-tab]"));
 navButtons.forEach((btn, idx) => {
   btn.addEventListener("click", () => selectTab(btn.dataset.tab));
   btn.addEventListener("keydown", (e) => {
@@ -293,6 +325,9 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
     openCommandPalette();
+  } else if ((e.ctrlKey || e.metaKey) && e.key === ",") {
+    e.preventDefault();
+    selectTab("provider");
   } else if (e.altKey && e.key >= "1" && e.key <= "6") {
     e.preventDefault();
     const target = tabOrder[Number(e.key) - 1];
@@ -549,25 +584,42 @@ function renderPanelsGrid() {
 }
 
 function renderState(state) {
-  document.getElementById("ws-path-input").value = state.workspace_root || "";
-  document.getElementById("active-provider-pill").textContent =
-    `${state.provider.protocol} • ${state.provider.model_id}`;
+  const wsEl = document.getElementById("ws-path-input");
+  if (wsEl) wsEl.value = state.workspace_root || "";
+  const provPill = document.getElementById("active-provider-pill");
+  if (provPill && state.provider) {
+    const provText = `${state.provider.protocol} ${state.provider.model_id}`;
+    provPill.textContent = provText;
+    const rtLine = document.getElementById("sb-runtime-line");
+    if (rtLine) rtLine.title = `Local Runtime Active - ${provText}`;
+  }
+  const modelLabel = document.getElementById("model-label");
+  const modelOpt = document.getElementById("model-option");
+  if (state.provider?.model_id) {
+    if (modelLabel) modelLabel.textContent = state.provider.model_id;
+    if (modelOpt) modelOpt.textContent = state.provider.model_id;
+  }
 
   const snap = state.cockpit || {};
-  document.getElementById("m-panels").textContent = snap.panel_count ?? "—";
-  document.getElementById("m-healthy").textContent = snap.healthy_panels ?? "—";
-  document.getElementById("m-jepa").textContent =
-    snap.jepa_surprise != null ? Number(snap.jepa_surprise).toFixed(3) : "0.000";
-  document.getElementById("m-vicreg").textContent =
-    snap.jepa_vicreg_loss != null ? Number(snap.jepa_vicreg_loss).toFixed(4) : "0.0000";
+  const mPanels = document.getElementById("m-panels");
+  const mHealthy = document.getElementById("m-healthy");
+  const mJepa = document.getElementById("m-jepa");
+  const mVicreg = document.getElementById("m-vicreg");
+  if (mPanels) mPanels.textContent = snap.panel_count ?? "—";
+  if (mHealthy) mHealthy.textContent = snap.healthy_panels ?? "—";
+  if (mJepa) mJepa.textContent = snap.jepa_surprise != null ? Number(snap.jepa_surprise).toFixed(3) : "0.000";
+  if (mVicreg) mVicreg.textContent = snap.jepa_vicreg_loss != null ? Number(snap.jepa_vicreg_loss).toFixed(4) : "0.0000";
 
   lastPanels = Array.isArray(snap.panels) ? snap.panels : [];
   renderPanelsGrid();
 
   if (state.feature_flags) {
-    document.getElementById("flag-jepa").checked = !!state.feature_flags.jepa_surprise_gating;
-    document.getElementById("flag-check").checked = !!state.feature_flags.automated_check_brake;
-    document.getElementById("flag-review").checked = !!state.feature_flags.cold_diff_review_brake;
+    const fj = document.getElementById("flag-jepa");
+    const fc = document.getElementById("flag-check");
+    const fr = document.getElementById("flag-review");
+    if (fj) fj.checked = !!state.feature_flags.jepa_surprise_gating;
+    if (fc) fc.checked = !!state.feature_flags.automated_check_brake;
+    if (fr) fr.checked = !!state.feature_flags.cold_diff_review_brake;
   }
 
   const runsEl = document.getElementById("factory-runs-list");
@@ -605,10 +657,13 @@ function renderState(state) {
   const history = state.chat_history || [];
   const lastTurn = history[history.length - 1];
   const chatKey = `${state.active_session || "default"}:${history.length}:${lastTurn ? `${lastTurn.role}:${lastTurn.turns}:${lastTurn.tool_calls}:${(lastTurn.content || "").length}` : ""}`;
-  if (history.length > 0 && chatKey !== lastRenderedChatKey) {
+  if (thread && history.length > 0 && chatKey !== lastRenderedChatKey) {
     lastRenderedChatKey = chatKey;
     thread.innerHTML = "";
     history.forEach((turn) => {
+      if (turn.role === "user") {
+        window.__pandoraLastUserPrompt = turn.content || window.__pandoraLastUserPrompt || "";
+      }
       const box = document.createElement("div");
       box.className = `chat-msg ${turn.role === "user" ? "user" : "assistant"}`;
       if (turn.role !== "user") {
@@ -616,7 +671,7 @@ function renderState(state) {
         meta.className = "chat-meta";
         const tools = turn.tools_used?.length ? ` • tools: ${turn.tools_used.join(", ")}` : "";
         const info = document.createElement("span");
-        info.textContent = `Pandora • ${turn.turns} turns • ${turn.tool_calls} tool calls${tools}`;
+        info.textContent = `Pandora • ${turn.turns || 1} turns • ${turn.tool_calls || 0} tool calls${tools}`;
         const copyBtn = document.createElement("button");
         copyBtn.type = "button";
         copyBtn.className = "msg-copy-btn";
@@ -629,6 +684,22 @@ function renderState(state) {
         meta.appendChild(info);
         meta.appendChild(copyBtn);
         box.appendChild(meta);
+
+        if ((turn.turns || 0) > 0 || (turn.tool_calls || 0) > 0 || turn.tools_used?.length) {
+          const steps = document.createElement("details");
+          steps.className = "chat-steps";
+          const sum = document.createElement("summary");
+          const toolCount = turn.tool_calls || (turn.tools_used || []).length;
+          sum.textContent = `Steps (${turn.turns || 1} turn${(turn.turns || 1) === 1 ? "" : "s"}, ${toolCount} tool call${toolCount === 1 ? "" : "s"})`;
+          const sBody = document.createElement("div");
+          sBody.className = "chat-steps-body";
+          sBody.textContent = turn.tools_used?.length
+            ? `Tools used: ${turn.tools_used.join(", ")}`
+            : "Completed locally without external tool calls.";
+          steps.appendChild(sum);
+          steps.appendChild(sBody);
+          box.appendChild(steps);
+        }
       }
       const body = document.createElement("div");
       body.className = "chat-body";
@@ -637,10 +708,13 @@ function renderState(state) {
       thread.appendChild(box);
     });
     thread.scrollTop = thread.scrollHeight;
-  } else if (history.length === 0 && lastRenderedChatKey !== "") {
+  } else if (thread && history.length === 0 && lastRenderedChatKey !== "") {
     lastRenderedChatKey = "";
     restoreChatHero();
   }
+
+  window.__pandoraLastState = state;
+  window.dispatchEvent(new CustomEvent("pandora:state", { detail: state }));
 }
 
 async function loadState() {
@@ -650,6 +724,8 @@ async function loadState() {
     renderState(st);
     await loadExplorer(currentRelDir);
     refreshDesktopDotsAndPlugins();
+    refreshGitDiff();
+    refreshPatchTx();
   });
 }
 
@@ -778,12 +854,13 @@ async function sendChat() {
   const input = document.getElementById("chat-input");
   const prompt = input.value.trim();
   if (!prompt) return;
+  window.__pandoraLastUserPrompt = prompt;
   const btn = document.getElementById("send-chat-btn");
   btn.disabled = true;
   input.value = "";
   autoResizeComposer();
   const statusLine = document.getElementById("chat-status-line");
-  statusLine.textContent = "Running embedded Pandora AgentLoop…";
+  statusLine.textContent = "Thinking locally…";
   const thread = document.getElementById("chat-thread");
   const hero = thread.querySelector(".chat-hero");
   if (hero) hero.remove();
@@ -795,8 +872,14 @@ async function sendChat() {
   try {
     const nextState = await timedInvoke("send_chat_message", { prompt });
     try { localStorage.removeItem(CHAT_DRAFT_KEY); } catch (_) {}
+    const latestTurn = (nextState?.chat_history || []).slice(-1)[0];
+    if (latestTurn && latestTurn.role !== "user" && ((latestTurn.tool_calls || 0) > 0 || (latestTurn.tools_used || []).length > 0)) {
+      window.__pandoraActiveThreadEdited = true;
+    }
     renderState(nextState);
     statusLine.textContent = "Zero telemetry • Local-first execution";
+    refreshGitDiff();
+    refreshPatchTx();
   } catch (err) {
     skel.remove();
     input.value = prompt;
@@ -825,6 +908,10 @@ document.getElementById("chat-input").addEventListener("keydown", (e) => {
 });
 
 document.getElementById("clear-chat-btn").addEventListener("click", async () => {
+  window.__pandoraActiveThreadEdited = false;
+  const input = document.getElementById("chat-input");
+  if (input) { input.value = ""; autoResizeComposer(); }
+  try { localStorage.removeItem(CHAT_DRAFT_KEY); } catch (_) {}
   if (!invoke) return;
   await invoke("clear_chat_history");
   const st = await invoke("get_app_state");
@@ -832,6 +919,7 @@ document.getElementById("clear-chat-btn").addEventListener("click", async () => 
 });
 
 document.getElementById("session-select")?.addEventListener("change", async (e) => {
+  window.__pandoraActiveThreadEdited = false;
   if (!invoke) return;
   const st = await invoke("select_session", { sessionId: e.target.value });
   renderState(st);
@@ -839,6 +927,10 @@ document.getElementById("session-select")?.addEventListener("change", async (e) 
 });
 
 document.getElementById("new-session-btn")?.addEventListener("click", async () => {
+  window.__pandoraActiveThreadEdited = false;
+  const input = document.getElementById("chat-input");
+  if (input) { input.value = ""; autoResizeComposer(); }
+  try { localStorage.removeItem(CHAT_DRAFT_KEY); } catch (_) {}
   if (!invoke) return;
   const id = `session-${Date.now().toString().slice(-4)}`;
   const st = await invoke("select_session", { sessionId: id });
@@ -984,12 +1076,11 @@ document.getElementById("term-run-btn").addEventListener("click", async () => {
   }
 });
 
-const savedTheme = localStorage.getItem("pandora-theme");
-if (savedTheme) {
-  document.body.setAttribute("data-theme", savedTheme);
-  document.getElementById("theme-select").value = savedTheme;
-}
-document.getElementById("theme-select").addEventListener("change", (e) => {
+const savedTheme = localStorage.getItem("pandora-theme") || "aurora";
+document.body.setAttribute("data-theme", savedTheme);
+const ts = document.getElementById("theme-select");
+if (ts) ts.value = savedTheme;
+document.getElementById("theme-select")?.addEventListener("change", (e) => {
   applyTheme(e.target.value);
 });
 
@@ -1009,7 +1100,7 @@ document.getElementById("export-chat-btn").addEventListener("click", async () =>
   }
 });
 
-// Mission Control filter & search
+// Activity filter & search
 document.getElementById("panel-search-input")?.addEventListener("input", debounce(renderPanelsGrid, 180));
 document.querySelectorAll("[data-panel-filter]").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -1021,18 +1112,29 @@ document.querySelectorAll("[data-panel-filter]").forEach((btn) => {
   });
 });
 
-document.getElementById("refresh-snapshot-btn").addEventListener("click", loadState);
+document.getElementById("refresh-snapshot-btn")?.addEventListener("click", loadState);
 
 document.querySelectorAll(".factory-run-btn").forEach((btn) => {
   btn.addEventListener("click", async () => {
     if (!invoke) return;
+    const taskKind = btn.dataset.task;
+    const dot = document.querySelector(`[data-task-card="${taskKind}"] .status-dot`);
+    if (dot) dot.className = "status-dot running";
+    window.__pandoraTaskMeta[taskKind] = { status: "running", ts: Date.now() };
+    window.dispatchEvent(new CustomEvent("pandora:taskrun", { detail: { taskKind, status: "running" } }));
     btn.disabled = true;
     try {
-      await invoke("run_factory_task", { taskKind: btn.dataset.task });
+      await invoke("run_factory_task", { taskKind });
+      window.__pandoraTaskMeta[taskKind] = { status: "passed", ts: Date.now() };
+      if (dot) dot.className = "status-dot passed";
       await loadState();
-      showToast(`Factory task completed: ${btn.dataset.task}`);
+      showToast(`Task completed: ${taskKind}`);
+      window.dispatchEvent(new CustomEvent("pandora:taskrun", { detail: { taskKind, status: "passed" } }));
     } catch (err) {
-      showToast(`Factory task failed: ${err}`, true);
+      window.__pandoraTaskMeta[taskKind] = { status: "failed", ts: Date.now() };
+      if (dot) dot.className = "status-dot failed";
+      showToast(`Task failed: ${err}`, true);
+      window.dispatchEvent(new CustomEvent("pandora:taskrun", { detail: { taskKind, status: "failed" } }));
     } finally {
       btn.disabled = false;
     }
@@ -1040,6 +1142,7 @@ document.querySelectorAll(".factory-run-btn").forEach((btn) => {
 });
 
 function renderGitDiff(container, statusLines, diffText) {
+  if (!container) return;
   container.innerHTML = "";
   const header = statusLines.length ? statusLines.join("\n") : "Working tree clean.";
   const combined = diffText ? `${header}\n\n${diffText}` : header;
@@ -1068,11 +1171,14 @@ async function refreshGitDiff() {
     try {
       const snap = await timedInvoke("get_git_review");
       renderGitDiff(view, snap.status_lines || [], snap.diff_text || "");
+      window.__pandoraLastDiff = snap;
+      window.dispatchEvent(new CustomEvent("pandora:diff", { detail: snap }));
     } catch (err) {
-      view.textContent = `Error: ${err}`;
+      if (view) view.textContent = `Error: ${err}`;
     }
   });
 }
+window.__pandoraRefreshGitDiff = refreshGitDiff;
 
 async function refreshPatchTx() {
   if (!invoke) return;
@@ -1081,12 +1187,14 @@ async function refreshPatchTx() {
     if (!listEl) return;
     try {
       const items = await timedInvoke("list_patch_transactions");
+      window.__pandoraLastTx = items || [];
       listEl.innerHTML = "";
       if (!items || !items.length) {
         const empty = document.createElement("div");
         empty.className = "hint";
-        empty.textContent = "No checkpointed patch transactions yet. Save a file in Workspace to create one.";
+        empty.textContent = "No history yet. Save a file in Explore to create one.";
         listEl.appendChild(empty);
+        window.dispatchEvent(new CustomEvent("pandora:tx", { detail: [] }));
         return;
       }
       items.forEach((tx) => {
@@ -1095,7 +1203,7 @@ async function refreshPatchTx() {
         const meta = document.createElement("div");
         meta.className = "tx-meta";
         const title = document.createElement("strong");
-        title.textContent = `${tx.description} (${tx.files_changed.length} file)`;
+        title.textContent = `${tx.description} (${(tx.files_changed || []).length} file${(tx.files_changed || []).length === 1 ? "" : "s"})`;
         const sub = document.createElement("span");
         sub.className = "tx-id";
         sub.textContent = `${tx.tx_id} • ${tx.status}`;
@@ -1106,15 +1214,16 @@ async function refreshPatchTx() {
           const rb = document.createElement("button");
           rb.type = "button";
           rb.className = "m3-btn m3-btn-outlined m3-btn-sm";
-          rb.textContent = "Rollback";
+          rb.textContent = "Undo";
           rb.addEventListener("click", async () => {
             rb.disabled = true;
             try {
               await timedInvoke("rollback_patch_transaction", { txId: tx.tx_id });
-              showToast(`Rolled back ${tx.tx_id}`);
+              showToast(`Undone ${tx.tx_id}`);
               await refreshPatchTx();
+              await refreshGitDiff();
             } catch (err) {
-              showToast(`Rollback failed: ${err}`, true);
+              showToast(`Undo failed: ${err}`, true);
               rb.disabled = false;
             }
           });
@@ -1122,11 +1231,13 @@ async function refreshPatchTx() {
         }
         listEl.appendChild(row);
       });
+      window.dispatchEvent(new CustomEvent("pandora:tx", { detail: items }));
     } catch (err) {
-      listEl.textContent = `Tx error: ${err}`;
+      listEl.textContent = `History error: ${err}`;
     }
   });
 }
+window.__pandoraRefreshPatchTx = refreshPatchTx;
 
 document.getElementById("refresh-tx-btn")?.addEventListener("click", refreshPatchTx);
 document.getElementById("refresh-git-btn").addEventListener("click", () => {
@@ -1224,7 +1335,8 @@ document.getElementById("save-provider-btn").addEventListener("click", async () 
       baseUrl,
       apiKey: document.getElementById("p-key").value,
     });
-    document.getElementById("active-provider-pill").textContent = `${info.protocol} • ${info.model_id}`;
+    const pill = document.getElementById("active-provider-pill");
+    if (pill) pill.textContent = `${info.protocol} ${info.model_id}`;
     status.textContent = "Provider configured in local memory.";
     if (saveBtn) {
       saveBtn.textContent = "Saved!";
@@ -1267,28 +1379,36 @@ let paletteActiveIdx = 0;
 
 function applyTheme(theme) {
   document.body.setAttribute("data-theme", theme);
-  document.getElementById("theme-select").value = theme;
+  const sel = document.getElementById("theme-select");
+  if (sel) sel.value = theme;
   localStorage.setItem("pandora-theme", theme);
-  showToast(`Theme: ${theme}`);
+  window.dispatchEvent(new CustomEvent("pandora:theme", { detail: { theme } }));
+  showToast(`Theme: ${theme === "light" ? "Light" : theme === "oled" ? "Black" : "Dark"}`);
 }
+window.__pandoraApplyTheme = applyTheme;
 
 const paletteCommands = [
-  { label: "Go to Agent Chat", hint: "Alt+1", run: () => selectTab("chat") },
-  { label: "Go to Workspace Explorer", hint: "Alt+2", run: () => selectTab("explorer") },
-  { label: "Go to Mission Control", hint: "Alt+3", run: () => selectTab("cockpit") },
-  { label: "Go to Software Factory", hint: "Alt+4", run: () => selectTab("factory") },
-  { label: "Go to Model & Provider", hint: "Alt+5", run: () => selectTab("provider") },
-  { label: "Go to Privacy & Legal", hint: "Alt+6", run: () => selectTab("legal") },
+  { label: "New Chat", hint: "Alt+1", run: () => selectTab("chat") },
+  { label: "Pull Requests", hint: "Review", run: () => selectTab("pulls") },
+  { label: "Scheduled", hint: "Tasks", run: () => selectTab("scheduled") },
+  { label: "Plugins", hint: "Packs", run: () => selectTab("plugins") },
+  { label: "Explore", hint: "Alt+2", run: () => selectTab("explorer") },
+  { label: "Activity", hint: "Alt+3", run: () => selectTab("cockpit") },
+  { label: "Tasks", hint: "Alt+4", run: () => selectTab("factory") },
+  { label: "Review", hint: "Diff", run: () => selectTab("review") },
+  { label: "History & Undo", hint: "Checkpoints", run: () => selectTab("history") },
+  { label: "Settings", hint: "Ctrl+,", run: () => selectTab("provider") },
+  { label: "Privacy & Legal", hint: "Settings", run: () => selectTab("legal") },
   { label: "Toggle Sidebar", hint: "Layout", run: () => document.getElementById("sidebar-toggle-btn")?.click() },
-  { label: "Refresh Mission Control Snapshot", hint: "Runtime", run: () => loadState() },
-  { label: "Sync Dots & Vertical Plugins", hint: "Operations", run: () => { selectTab("cockpit"); refreshDesktopDotsAndPlugins(); } },
-  { label: "Refresh Git Diff & PatchTx", hint: "Factory", run: () => { selectTab("factory"); refreshGitDiff(); refreshPatchTx(); } },
-  { label: "Focus Gecko URL Validator", hint: "Browser", run: () => { selectTab("cockpit"); document.getElementById("desktop-browser-url")?.focus(); } },
-  { label: "Run Factory Chaos Probe", hint: "Factory", run: () => document.querySelector('[data-task="chaos_probe"]')?.click() },
-  { label: "Export Chat Transcript (Markdown)", hint: "Clipboard", run: () => document.getElementById("export-chat-btn").click() },
-  { label: "Switch Theme: Carbon Dark", hint: "Theme", run: () => applyTheme("aurora") },
-  { label: "Switch Theme: Midnight OLED", hint: "Theme", run: () => applyTheme("oled") },
-  { label: "Switch Theme: Warm Light", hint: "Theme", run: () => applyTheme("light") },
+  { label: "Refresh Activity", hint: "Runtime", run: () => loadState() },
+  { label: "Sync Dots & Plugins", hint: "Activity", run: () => { selectTab("cockpit"); refreshDesktopDotsAndPlugins(); } },
+  { label: "Refresh Review & History", hint: "Review", run: () => { selectTab("review"); refreshGitDiff(); refreshPatchTx(); } },
+  { label: "Focus Browser URL Check", hint: "Settings", run: () => { window.__pandoraPendingSettingsSection = "browser"; selectTab("provider"); document.getElementById("desktop-browser-url")?.focus(); } },
+  { label: "Run Chaos Probe", hint: "Tasks", run: () => document.querySelector('[data-task="chaos_probe"]')?.click() },
+  { label: "Export Chat (Markdown)", hint: "Clipboard", run: () => document.getElementById("export-chat-btn")?.click() },
+  { label: "Switch Theme: Dark", hint: "Theme", run: () => applyTheme("aurora") },
+  { label: "Switch Theme: Black", hint: "Theme", run: () => applyTheme("oled") },
+  { label: "Switch Theme: Light", hint: "Theme", run: () => applyTheme("light") },
 ];
 
 function renderPaletteItems() {
@@ -1407,7 +1527,7 @@ async function refreshHarnessesAndHandoffs() {
         hList.appendChild(chip);
       });
     } catch (err) {
-      hList.textContent = `Harness error: ${err}`;
+      hList.textContent = `Skill error: ${err}`;
     }
     try {
       const packets = await timedInvoke("list_harness_handoffs");
@@ -1415,7 +1535,7 @@ async function refreshHarnessesAndHandoffs() {
       if (!packets || !packets.length) {
         const empty = document.createElement("div");
         empty.className = "hint";
-        empty.textContent = "No harness handoff packets yet.";
+        empty.textContent = "No handoffs yet.";
         hoList.appendChild(empty);
         return;
       }
@@ -1428,7 +1548,7 @@ async function refreshHarnessesAndHandoffs() {
         title.textContent = `${p.from_harness} -> ${p.to_harness}: ${p.goal}`;
         const sub = document.createElement("span");
         sub.className = "tx-id";
-        sub.textContent = `${p.handoff_id} • ${(p.patch_tx_ids || []).length} PatchTx linked`;
+        sub.textContent = `${p.handoff_id} • ${(p.patch_tx_ids || []).length} checkpoints linked`;
         meta.appendChild(title);
         meta.appendChild(sub);
         row.appendChild(meta);
@@ -1661,58 +1781,18 @@ async function refreshDesktopDotsAndPlugins() {
         });
       }, refreshDesktopDotsAndPlugins);
 
-      withRenderBoundary(packsEl, "Vertical Plugins", () => {
-        packsEl.innerHTML = "";
-        packs.forEach((p) => {
-          let currentEnabled = Boolean(p.enabled);
-          const chip = document.createElement("button");
-          chip.type = "button";
-          chip.className = `pack-chip${currentEnabled ? " enabled" : ""}`;
-          chip.textContent = `${p.display_name || p.pack_id} • ${currentEnabled ? "ON" : "OFF"}`;
-          const applyChipVisual = (val) => {
-            chip.classList.toggle("enabled", val);
-            chip.textContent = `${p.display_name || p.pack_id} • ${val ? "ON" : "OFF"}`;
-          };
-          const sendToggle = async (targetEnabled) => {
-            await callDotApi(
-              "toggle_vertical_plugin",
-              { packId: p.pack_id, enabled: targetEnabled },
-              "/api/plugins/verticals/toggle",
-              { method: "POST", body: JSON.stringify({ pack_id: p.pack_id, enabled: targetEnabled }) },
-            );
-          };
-          chip.addEventListener("click", async () => {
-            const prev = currentEnabled;
-            const next = !prev;
-            currentEnabled = next;
-            applyChipVisual(next);
-            try {
-              await sendToggle(next);
-              setDesktopDotsFeedback(`${p.pack_id} ${next ? "enabled" : "disabled"}`, "ok");
-              showToast(`${p.display_name || p.pack_id} ${next ? "enabled" : "disabled"}`, {
-                actionLabel: "Undo",
-                onAction: async () => {
-                  try {
-                    await sendToggle(prev);
-                    currentEnabled = prev;
-                    applyChipVisual(prev);
-                    await refreshDesktopDotsAndPlugins();
-                  } catch (err) {
-                    setDesktopDotsFeedback(`Undo toggle failed: ${err.message || err}`, "err");
-                  }
-                },
-              });
-              await refreshDesktopDotsAndPlugins();
-            } catch (e) {
-              currentEnabled = prev;
-              applyChipVisual(prev);
-              setDesktopDotsFeedback(`Toggle failed: ${e.message || e}`, "err");
-              showToast(`Toggle failed: ${e.message || e}`, true);
-            }
-          });
-          packsEl.appendChild(chip);
-        });
-      }, refreshDesktopDotsAndPlugins);
+      window.__pandoraLastDots = dots;
+      window.__pandoraLastPacks = packs;
+      window.__pandoraTogglePlugin = async (packId, targetEnabled) => {
+        await callDotApi(
+          "toggle_vertical_plugin",
+          { packId, enabled: targetEnabled },
+          "/api/plugins/verticals/toggle",
+          { method: "POST", body: JSON.stringify({ pack_id: packId, enabled: targetEnabled }) },
+        );
+        await refreshDesktopDotsAndPlugins();
+      };
+      window.dispatchEvent(new CustomEvent("pandora:ops", { detail: { dots, packs, browser: brData } }));
     } catch (err) {
       setDesktopDotsFeedback(`Dots service offline: ${err.message || err}`, "warn");
     }
@@ -1835,25 +1915,64 @@ window.addEventListener("offline", syncOfflineBanner);
 syncOfflineBanner();
 
 // Deep-link tab hash navigation
+// Route aliases: new names + legacy routes (/software-factory -> /tasks, /mission-control -> /activity)
+const TAB_ALIASES = {
+  chat: "chat", threads: "chat", "new-chat": "chat",
+  explorer: "explorer", explore: "explorer", projects: "explorer",
+  cockpit: "cockpit", activity: "cockpit", "mission-control": "cockpit",
+  factory: "factory", tasks: "factory", "software-factory": "factory",
+  review: "review",
+  history: "history", handoffs: "history",
+  provider: "provider", settings: "provider", controls: "provider",
+  legal: "legal",
+  pulls: "pulls", "pull-requests": "pulls",
+  scheduled: "scheduled",
+  plugins: "plugins",
+};
 function applyTabFromHash() {
-  const m = String(location.hash || "").match(/^#tab=([a-z]+)$/);
-  if (m && tabOrder.includes(m[1])) {
-    selectTab(m[1], false);
+  const pathMatch = String(location.pathname || "").match(/\/(software-factory|mission-control)\/?$/i);
+  if (pathMatch) {
+    const slug = pathMatch[1].toLowerCase();
+    const target = TAB_ALIASES[slug];
+    const canonical = slug === "software-factory" ? "tasks" : "activity";
+    history.replaceState(null, "", `#/${canonical}`);
+    selectTab(target, false);
+    return;
+  }
+  const m = String(location.hash || "").match(/^#(?:tab=|\/)([a-z-]+)$/);
+  const raw = m && m[1].toLowerCase();
+  const target = raw && TAB_ALIASES[raw];
+  if (target && tabOrder.includes(target)) {
+    selectTab(raw, false);
+    const canonical = {
+      chat: "chat", explorer: "explore", cockpit: "activity", factory: "tasks",
+      review: "review", history: "history",
+      provider: "settings", legal: "settings", pulls: "pulls", scheduled: "scheduled", plugins: "plugins",
+    }[target];
+    if (canonical && ["software-factory", "mission-control"].includes(raw)) {
+      history.replaceState(null, "", `#/${canonical}`);
+    }
   }
 }
 window.addEventListener("hashchange", applyTabFromHash);
 applyTabFromHash();
 
-// Restore autosaved chat draft
+// Keep New Chat composer clean & empty on /new-chat or fresh empty load
 const chatDraftInput = document.getElementById("chat-input");
 if (chatDraftInput) {
-  try {
-    const savedDraft = localStorage.getItem(CHAT_DRAFT_KEY);
-    if (savedDraft) {
-      chatDraftInput.value = savedDraft;
-      autoResizeComposer();
-    }
-  } catch (_) {}
+  const isNewChatRoute = /^#(?:tab=|\/)?(?:new-chat|chat)?$/i.test(String(location.hash || ""));
+  if (isNewChatRoute) {
+    chatDraftInput.value = "";
+    try { localStorage.removeItem(CHAT_DRAFT_KEY); } catch (_) {}
+  } else {
+    try {
+      const savedDraft = localStorage.getItem(CHAT_DRAFT_KEY);
+      if (savedDraft) {
+        chatDraftInput.value = savedDraft;
+        autoResizeComposer();
+      }
+    } catch (_) {}
+  }
 }
 
 loadState();

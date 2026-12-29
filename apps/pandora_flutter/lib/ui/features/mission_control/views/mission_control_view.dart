@@ -1268,7 +1268,7 @@ class _FactoryTabState extends State<_FactoryTab> {
                   children: [
                     const Expanded(
                       child: Text(
-                        'Patch Transactions & Rollback',
+                        'History & Undo',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -1276,14 +1276,14 @@ class _FactoryTabState extends State<_FactoryTab> {
                       key: const ValueKey('refresh_tx_btn'),
                       onPressed: viewModel.refreshPatchTransactions,
                       icon: const Icon(Icons.history, size: 18),
-                      label: const Text('Refresh Tx'),
+                      label: const Text('Refresh'),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 if (viewModel.patchTransactions.isEmpty)
                   const Text(
-                    'No checkpointed patch transactions recorded yet.',
+                    'No saved history yet.',
                   )
                 else
                   for (final tx in viewModel.patchTransactions)
@@ -1303,7 +1303,7 @@ class _FactoryTabState extends State<_FactoryTab> {
                                   .rollbackPatchTransaction(
                                     (tx['tx_id'] ?? '').toString(),
                                   ),
-                              child: const Text('Rollback'),
+                              child: const Text('Undo'),
                             ),
                         ],
                       ),
@@ -1323,7 +1323,7 @@ class _FactoryTabState extends State<_FactoryTab> {
                   children: [
                     const Expanded(
                       child: Text(
-                        'ACP Harnesses & Handoffs',
+                        'Handoffs',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -1337,7 +1337,7 @@ class _FactoryTabState extends State<_FactoryTab> {
                 ),
                 const SizedBox(height: 8),
                 if (viewModel.acpHarnesses.isEmpty)
-                  const Text('Tap Refresh to inspect local ACP harnesses.')
+                  const Text('Tap Refresh to inspect local skills.')
                 else
                   Wrap(
                     spacing: 8,
@@ -1346,7 +1346,7 @@ class _FactoryTabState extends State<_FactoryTab> {
                       for (final h in viewModel.acpHarnesses)
                         Chip(
                           label: Text(
-                            '${(h['spec'] as Map?)?['display_name'] ?? 'harness'} • ${h['installed'] == true ? 'installed' : 'missing'}',
+                            '${(h['spec'] as Map?)?['display_name'] ?? 'skill'} • ${h['installed'] == true ? 'installed' : 'missing'}',
                           ),
                         ),
                     ],

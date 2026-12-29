@@ -10,7 +10,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'Pandora Cockpit';
+  String get appTitle => 'Pandora Studio';
 
   @override
   String get navChat => 'Chat';
@@ -19,16 +19,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navWorkspace => 'Workspace';
 
   @override
-  String get navOverview => 'Overview';
+  String get navOverview => 'Activity';
 
   @override
   String get navJepa => 'JEPA';
 
   @override
-  String get navFactory => 'Factory';
+  String get navFactory => 'Tasks';
 
   @override
-  String get navPrivacy => 'Models & Privacy';
+  String get navPrivacy => 'Settings';
 
   @override
   String get refreshTooltip => 'Refresh local loopback snapshot';
@@ -88,11 +88,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Real-time prediction surprise and VICReg regularization telemetry from local loopback.';
 
   @override
-  String get factorySectionTitle => 'Software Factory Pipeline';
+  String get factorySectionTitle => 'Tasks';
 
   @override
   String get factorySectionSubtitle =>
-      'Trigger deterministic local checks, cold diff reviews, and chaos probes.';
+      'Run local checks, cold diff reviews, and chaos probes.';
 
   @override
   String get factoryRunExplore => 'Explore';
