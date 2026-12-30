@@ -98,6 +98,10 @@ impl BabelNormalizedText {
     pub fn is_empty(&self) -> bool {
         self.normalized_tokens.is_empty()
     }
+
+    pub fn contains_any_intent(&self, intents: &[&str]) -> bool {
+        intents.iter().any(|i| self.has_intent(i))
+    }
 }
 
 /// Software-only geospatial & state-estimation metadata adapters (#04 Heimdall, #05 Eye of Odin,
