@@ -693,6 +693,11 @@ impl EpisodeReliabilityGuard {
             .budget_utilization_pct(self.input_token_budget)
     }
 
+    /// Returns `true` when the latest sliding-window entropy exceeds the 1.45-bit warning level.
+    pub fn is_entropy_elevated(&self) -> bool {
+        self.latest_entropy_bits() > 1.45
+    }
+
     /// Constructs an `AgentRewindCheckpoint` (`arXiv:2608.14380`) by decontaminating
     /// failed retry turns (`arXiv:2605.08563`) and binding the current step + Merkle root.
     pub fn build_rewind_checkpoint(
@@ -1126,6 +1131,7 @@ mod tests {
         guard.record_step("read_file", "Cargo.toml", 100);
         assert!(guard.is_loop_risk());
         assert!(guard.budget_utilization_pct() > 0.0);
+        assert!(!guard.is_entropy_elevated());
         assert_eq!(
             guard.remaining_token_budget(),
             DEFAULT_EPISODE_INPUT_TOKEN_BUDGET - 2_500
