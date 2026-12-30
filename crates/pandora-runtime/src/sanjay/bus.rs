@@ -244,6 +244,18 @@ impl BopBusEngine {
         flushed
     }
 
+    pub const fn is_online(&self) -> bool {
+        self.connectivity_online
+    }
+
+    pub const fn active_epoch(&self) -> u64 {
+        self.key_epoch
+    }
+
+    pub fn online_peer_count(&self) -> usize {
+        self.peers.values().filter(|p| p.online).count()
+    }
+
     fn record_delivered(&mut self, env: BusEnvelope) {
         if self.delivered.len() >= self.max_delivered_history {
             self.delivered.pop_front();
