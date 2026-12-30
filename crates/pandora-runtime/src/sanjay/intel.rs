@@ -90,6 +90,14 @@ impl BabelNormalizedText {
     pub fn is_halt_intent(&self) -> bool {
         self.has_intent("stop") || self.has_intent("quarantine")
     }
+
+    pub fn token_count(&self) -> usize {
+        self.normalized_tokens.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.normalized_tokens.is_empty()
+    }
 }
 
 /// Software-only geospatial & state-estimation metadata adapters (#04 Heimdall, #05 Eye of Odin,
