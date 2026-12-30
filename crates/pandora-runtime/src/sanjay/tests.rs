@@ -503,3 +503,31 @@ fn paragon_tool_cache_bounds_entries_and_prunes_expired() {
     assert!(evicted > 0);
     assert_eq!(paragon.cache_len(), 0);
 }
+
+#[test]
+fn sanjay_kernel_observes_settling_and_builds_decontaminated_rewind() {
+    let mut kernel = SanjayKernel::default();
+    assert!(!kernel.observe_workspace_settling("h1", 100));
+    assert!(!kernel.observe_workspace_settling("h2", 101));
+    assert!(!kernel.observe_workspace_settling("h1", 102));
+    assert!(kernel.observe_workspace_settling("h2", 103));
+
+    let turns = vec![
+        crate::reliability_science::TurnRecord {
+            turn_index: 0,
+            content: "verified step".into(),
+            failed_attempt: false,
+            failure_constraint: None,
+        },
+        crate::reliability_science::TurnRecord {
+            turn_index: 1,
+            content: "bad call".into(),
+            failed_attempt: true,
+            failure_constraint: Some("avoid bad call".into()),
+        },
+    ];
+    let cp = kernel.build_decontaminated_rewind("ckpt-sanjay", "root-123", &turns, 104);
+    assert_eq!(cp.verified_turn_count, 1);
+    assert_eq!(cp.avoid_constraints, vec!["avoid bad call"]);
+    assert!(kernel.resilience.verify_ledger_chain());
+}

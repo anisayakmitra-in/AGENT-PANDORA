@@ -488,6 +488,7 @@ pub struct SanjayKernel {
     pub governance: governance::GovernanceEngine,
     pub paragon: paragon::ParagonEngine,
     pub reliability: crate::reliability_science::EpisodeReliabilityGuard,
+    pub settling: crate::reliability_science::SettlingDetector,
 }
 
 impl Default for SanjayKernel {
@@ -508,6 +509,7 @@ impl SanjayKernel {
             governance: governance::GovernanceEngine::default(),
             paragon: paragon::ParagonEngine::default(),
             reliability: crate::reliability_science::EpisodeReliabilityGuard::default(),
+            settling: crate::reliability_science::SettlingDetector::new(4),
         };
         kernel.resilience.record_audit(
             SanjayModuleId::AnubisLedger,
@@ -584,6 +586,57 @@ impl SanjayKernel {
             | crate::reliability_science::ReliabilityIntervention::Continue => {}
         }
         intervention
+    }
+
+    /// Observes a workspace/artifact state hash for fixed-point settling (`arXiv:2612.33758`)
+    /// and logs an Anubis Ledger + NARAD advisory when the loop settles.
+    pub fn observe_workspace_settling(&mut self, state_hash: &str, now_unix: u64) -> bool {
+        let settled = self.settling.observe_state_hash(state_hash);
+        if settled {
+            let step = self.reliability.step_count();
+            self.sentinel.dispatch_narad_alert(
+                SanjayModuleId::Narad,
+                format!("reliability:settled:{step}"),
+                format!("Workspace state trajectory settled at hash {state_hash}"),
+                0.65,
+                None,
+                now_unix,
+            );
+            self.resilience.record_audit(
+                SanjayModuleId::Paragon,
+                "settling_detected",
+                &format!("settled_hash={state_hash}"),
+                now_unix,
+            );
+        }
+        settled
+    }
+
+    /// Builds an `AgentRewindCheckpoint` (`arXiv:2608.14380`) using Retry Decontamination
+    /// (`arXiv:2605.08563`) and records the checkpoint in the Anubis Ledger.
+    pub fn build_decontaminated_rewind(
+        &mut self,
+        checkpoint_id: &str,
+        workspace_merkle_root: &str,
+        turns: &[crate::reliability_science::TurnRecord],
+        now_unix: u64,
+    ) -> crate::reliability_science::AgentRewindCheckpoint {
+        let cp =
+            self.reliability
+                .build_rewind_checkpoint(checkpoint_id, workspace_merkle_root, turns);
+        self.resilience.record_audit(
+            SanjayModuleId::PhoenixCore,
+            "agent_rewind_checkpoint",
+            &format!(
+                "checkpoint={} step={} clean_turns={} constraints={}",
+                cp.checkpoint_id,
+                cp.step,
+                cp.verified_turn_count,
+                cp.avoid_constraints.len()
+            ),
+            now_unix,
+        );
+        cp
     }
 
     /// Evaluates current module health and updates PARAGON PAFM fallback state automatically.
