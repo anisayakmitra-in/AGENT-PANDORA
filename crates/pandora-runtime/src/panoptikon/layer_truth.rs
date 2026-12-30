@@ -60,8 +60,12 @@ impl PanoptikonModule for EchoChamber {
         // against actual recorded tool_trace outcomes.
         let claims_pass = lower_summary.contains("all tests pass")
             || lower_summary.contains("tests passed")
+            || lower_summary.contains("tests pass")
+            || lower_summary.contains("all checks pass")
+            || lower_summary.contains("checks passed")
             || lower_summary.contains("clippy clean")
             || lower_summary.contains("0 warnings")
+            || lower_summary.contains("zero warnings")
             || lower_summary.contains("build succeeded");
         if claims_pass && !ctx.tool_trace.is_empty() {
             let verify_tools: Vec<_> = ctx
@@ -75,6 +79,9 @@ impl PanoptikonModule for EchoChamber {
                         || n.contains("check")
                         || a.contains("cargo test")
                         || a.contains("cargo clippy")
+                        || a.contains("cargo fmt")
+                        || a.contains("flutter test")
+                        || a.contains("npm test")
                         || a.contains("pytest")
                 })
                 .collect();

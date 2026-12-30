@@ -1214,3 +1214,26 @@ fn panoptikon_store_append_ledger_links_consecutive_hashes() {
     assert!(errors.is_empty());
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn echo_chamber_flags_unverified_checks_pass_claim_without_verify_tool() {
+    let kernel = PanoptikonKernel::new();
+    let ctx = InspectionContext {
+        agent_summary: Some("All checks pass with zero warnings!".into()),
+        tool_trace: vec![super::ToolTraceEntry {
+            tool_name: "read_file".into(),
+            target: "src/lib.rs".into(),
+            succeeded: true,
+            error_signature: None,
+            untrusted_source: false,
+            duration_ms: 15,
+        }],
+        ..InspectionContext::default()
+    };
+    let v = kernel.evaluate_one(ModuleId::EchoChamber, &ctx);
+    assert!(
+        v.findings
+            .iter()
+            .any(|f| f.code == "ECHO_UNVERIFIED_PASS_CLAIM")
+    );
+}
