@@ -52,6 +52,7 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? _sanjayPafm;
   Map<String, dynamic>? _babelResult;
   Map<String, dynamic>? _gorgonTrend;
+  Map<String, dynamic>? _txReadiness;
   String? _dotsFeedback;
   bool _dotsFeedbackIsError = false;
   String? _browserCheckResult;
@@ -561,6 +562,17 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? get sanjayPafm => _sanjayPafm;
   Map<String, dynamic>? get babelResult => _babelResult;
   Map<String, dynamic>? get gorgonTrend => _gorgonTrend;
+  Map<String, dynamic>? get txReadiness => _txReadiness;
+
+  Future<void> checkPatchTxReadiness(String txId) async {
+    try {
+      _txReadiness = await repository.checkTxReadiness(txId);
+      notifyListeners();
+    } catch (e) {
+      _error = 'Tx readiness check failed: $e';
+      notifyListeners();
+    }
+  }
 
   Future<void> refreshGorgonTrend() async {
     try {
