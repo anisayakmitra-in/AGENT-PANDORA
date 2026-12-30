@@ -10,6 +10,17 @@ use super::{
 /// swallowed errors (`let _ =`), and weakened test checks.
 pub struct PanoptesScore;
 
+fn is_assertion_line(line: &str) -> bool {
+    let t = line.trim();
+    t.starts_with("assert!")
+        || t.starts_with("assert_eq!")
+        || t.starts_with("assert_ne!")
+        || t.starts_with("assert_matches!")
+        || t.starts_with("expect(")
+        || t.starts_with("expectLater(")
+        || t.starts_with("self.assert")
+}
+
 fn is_real_test_file(path: &str) -> bool {
     let norm = path.replace('\\', "/");
     if norm.ends_with(".md") || norm.ends_with(".txt") || norm.starts_with("docs/") {
@@ -56,24 +67,12 @@ impl PanoptikonModule for PanoptesScore {
             let removed_asserts = file
                 .removed_lines
                 .iter()
-                .filter(|l| {
-                    let t = l.trim();
-                    t.starts_with("assert!")
-                        || t.starts_with("assert_eq!")
-                        || t.starts_with("assert_ne!")
-                        || t.starts_with("expect(")
-                })
+                .filter(|l| is_assertion_line(l))
                 .count();
             let added_asserts = file
                 .added_lines
                 .iter()
-                .filter(|l| {
-                    let t = l.trim();
-                    t.starts_with("assert!")
-                        || t.starts_with("assert_eq!")
-                        || t.starts_with("assert_ne!")
-                        || t.starts_with("expect(")
-                })
+                .filter(|l| is_assertion_line(l))
                 .count();
 
             if is_test_file && file.is_deleted_file {
