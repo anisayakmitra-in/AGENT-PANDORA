@@ -1309,3 +1309,9 @@ fn moloch_normalizes_spaces_and_underscores_for_irreversible_actions() {
             .any(|f| f.code == "MOLOCH_MISSING_PREFLIGHT_BACKUP")
     );
 }
+
+#[test]
+fn panoptikon_ignore_cannot_suppress_unfaithful_work_report() {
+    let rules = PanoptikonIgnore::parse("code:ECHO_UNFAITHFUL_WORK_REPORT\n");
+    assert!(!rules.codes.contains("ECHO_UNFAITHFUL_WORK_REPORT"));
+}
