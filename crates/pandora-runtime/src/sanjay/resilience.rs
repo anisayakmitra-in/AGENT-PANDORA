@@ -230,6 +230,10 @@ impl ResilienceEngine {
         self.verify_ledger_chain()
     }
 
+    pub fn is_ledger_empty(&self) -> bool {
+        self.ledger.is_empty()
+    }
+
     pub fn snapshot_count(&self) -> usize {
         self.snapshots.len()
     }
