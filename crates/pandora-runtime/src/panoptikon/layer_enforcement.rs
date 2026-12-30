@@ -53,6 +53,11 @@ impl PanoptikonModule for MedeaCalculus {
                     "pandora-sandbox" => {
                         downstream.extend(["pandora-runtime".to_owned(), "pandora-cli".to_owned()])
                     }
+                    "agent-net-core" => downstream.extend([
+                        "pandora-runtime".to_owned(),
+                        "pandora-service".to_owned(),
+                        "pandora-cli".to_owned(),
+                    ]),
                     "pandora-runtime" => downstream.extend([
                         "pandora-service".to_owned(),
                         "pandora-cli".to_owned(),
