@@ -1403,3 +1403,22 @@ fn scylla_charybdis_flags_truncate_table_and_drop_column() {
             .any(|f| f.code == "SCYLLA_DESTRUCTIVE_SCHEMA_CHANGE")
     );
 }
+
+#[test]
+fn shepherd_detects_normalized_write_set_collision() {
+    let mut write_sets = std::collections::BTreeMap::new();
+    write_sets.insert("worker-a".to_string(), vec!["./src/lib.rs".to_string()]);
+    write_sets.insert("worker-b".to_string(), vec!["src\\lib.rs".to_string()]);
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::Shepherd,
+        &InspectionContext {
+            agent_write_sets: write_sets,
+            ..InspectionContext::default()
+        },
+    );
+    assert!(
+        v.findings
+            .iter()
+            .any(|f| f.code == "SHEPHERD_WRITE_SET_COLLISION")
+    );
+}
