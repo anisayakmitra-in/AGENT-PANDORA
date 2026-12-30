@@ -2034,6 +2034,16 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify(args || {})
                     })).json()
+                },
+                {
+                    name: "pandora_moloch_preflight",
+                    description: "Run PANOPTIKON #31 MOLOCH irreversible-action pre-flight gate",
+                    inputSchema: { type: "object", required: ["proposed_action"], properties: { proposed_action: { type: "string" }, operator_confirmed: { type: "boolean" }, checkpoint_ready: { type: "boolean" }, upstream_blocks: { type: "array", items: { type: "string" } } } },
+                    execute: async (args) => (await fetch("/api/panoptikon/moloch-check", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(args || {})
+                    })).json()
                 }
             ];
             for (const t of webMcpTools) {

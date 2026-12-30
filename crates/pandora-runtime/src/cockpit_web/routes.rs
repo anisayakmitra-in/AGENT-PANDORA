@@ -928,6 +928,62 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("POST", "/api/panoptikon/moloch-check") => match serde_json::from_slice::<Value>(&body) {
+            Ok(req_val) => {
+                use crate::panoptikon::{
+                    InspectionContext, ModuleId, PanoptikonKernel, VerdictStatus,
+                };
+                let proposed_action = req_val
+                    .get("proposed_action")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_owned);
+                let operator_confirmed = req_val
+                    .get("operator_confirmed")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let checkpoint_ready = req_val
+                    .get("checkpoint_ready")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let upstream_blocks: Vec<String> = req_val
+                    .get("upstream_blocks")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|x| x.as_str().map(str::to_owned))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let ctx = InspectionContext {
+                    proposed_action,
+                    operator_confirmed,
+                    checkpoint_ready,
+                    upstream_blocks,
+                    ..InspectionContext::default()
+                };
+                let verdict = PanoptikonKernel::new().evaluate_one(ModuleId::Moloch, &ctx);
+                let blocked = verdict.status == VerdictStatus::Block;
+                write_json_response(
+                    &mut stream,
+                    200,
+                    "OK",
+                    &json!({
+                        "blocked": blocked,
+                        "verdict": verdict,
+                    }),
+                    local_port,
+                )?;
+            }
+            Err(_) => {
+                write_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid_moloch_payload"}),
+                    local_port,
+                )?;
+            }
+        },
         ("GET", "/.well-known/agent.json") => {
             let mut card = crate::a2a_engine::A2aEngine::local_agent_card("pandora-cockpit");
             card.endpoints = vec![
@@ -999,6 +1055,12 @@ pub(super) fn handle_connection(
                         "description": "Strip failed attempt turns via arXiv:2605.08563 Retry Decontamination",
                         "method": "POST",
                         "endpoint": "/api/sanjay/decontaminate"
+                    },
+                    {
+                        "name": "pandora_moloch_preflight",
+                        "description": "Run PANOPTIKON #31 MOLOCH irreversible-action pre-flight gate",
+                        "method": "POST",
+                        "endpoint": "/api/panoptikon/moloch-check"
                     }
                 ]
             });
