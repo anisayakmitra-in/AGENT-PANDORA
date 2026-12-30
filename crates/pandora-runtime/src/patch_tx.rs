@@ -97,6 +97,10 @@ impl PatchTxReceipt {
     pub fn file_count(&self) -> usize {
         self.files_changed.len()
     }
+
+    pub fn has_diff(&self) -> bool {
+        !self.unified_diff.trim().is_empty()
+    }
 }
 
 /// Lightweight summary returned by [`PatchTxEngine::list`].
@@ -890,6 +894,7 @@ mod tests {
                 .is_rolled_back()
         );
         assert_eq!(engine.inspect("tx-ready").expect("inspect").file_count(), 1);
+        assert!(engine.inspect("tx-ready").expect("inspect").has_diff());
 
         let _ = fs::remove_dir_all(&ws);
     }
