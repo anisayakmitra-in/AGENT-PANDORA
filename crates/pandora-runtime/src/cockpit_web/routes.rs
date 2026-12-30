@@ -1065,6 +1065,17 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("GET", "/api/panoptikon/modules") => {
+            use crate::panoptikon::ModuleId;
+            let slugs: Vec<&'static str> = ModuleId::ALL.iter().map(|m| m.slug()).collect();
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({ "count": slugs.len(), "slugs": slugs }),
+                local_port,
+            )?;
+        }
         ("POST", "/api/panoptikon/ignore-check") => match serde_json::from_slice::<Value>(&body) {
             Ok(req_val) => {
                 use crate::panoptikon::PanoptikonIgnore;
@@ -1384,6 +1395,12 @@ pub(super) fn handle_connection(
                         "description": "Fetch canonical 8 PANOPTIKON architectural layer slugs and labels",
                         "method": "GET",
                         "endpoint": "/api/panoptikon/layers"
+                    },
+                    {
+                        "name": "pandora_get_panoptikon_modules",
+                        "description": "Fetch all 31 PANOPTIKON module slugs",
+                        "method": "GET",
+                        "endpoint": "/api/panoptikon/modules"
                     }
                 ]
             });
