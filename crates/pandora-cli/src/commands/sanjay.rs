@@ -26,6 +26,8 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
         "gate" => cmd_gate(rest),
         "babel" => cmd_babel(rest),
         "reliability" => cmd_reliability(rest),
+        "settling" => cmd_settling(rest),
+        "decontaminate" => cmd_decontaminate(rest),
         "-h" | "--help" | "help" => Ok(success("sanjay", json!({ "usage": usage() }), usage())),
         other => Err(CliError::usage(format!(
             "unknown sanjay subcommand '{other}'\n{}",
@@ -35,7 +37,7 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
 }
 
 fn usage() -> &'static str {
-    "usage: pandora sanjay <list|cop|pafm|gate|babel|reliability> [options]\n\
+    "usage: pandora sanjay <list|cop|pafm|gate|babel|reliability|settling|decontaminate> [options]\n\
      \n\
      subcommands:\n\
        list                                          List all 28 SANJAY modules across 7 engines\n\
@@ -43,7 +45,9 @@ fn usage() -> &'static str {
        pafm [--impaired <n>]                         Evaluate PARAGON PAFM cascade fallback & recovery order\n\
        gate --tier <t1|t2|t3> --action <text> [opts] Evaluate Rudra's Wraith T1/T2/T3 + Devil's Advocate gate\n\
        babel --text <text>                           Normalize Indic/Banglish/Hinglish text via Babel Engine\n\
-       reliability --tools <csv> [--tokens <n>]      Run arXiv:2603.29231v1 MOP entropy & circuit-breaker check"
+       reliability --tools <csv> [--tokens <n>]      Run arXiv:2603.29231v1 MOP entropy & circuit-breaker check\n\
+       settling [--hashes <csv>] [--window <n>]      Detect agentic loop fixed-point settling across state hashes\n\
+       decontaminate [--turns-json <json>]           Strip failed attempt turns via arXiv:2605.08563 Retry Decontamination"
 }
 
 fn has_flag(args: &[String], flag: &str) -> bool {
@@ -325,6 +329,102 @@ fn cmd_reliability(args: &[String]) -> Result<CommandResult, CliError> {
     Ok(success("sanjay.reliability", payload, text))
 }
 
+fn cmd_settling(args: &[String]) -> Result<CommandResult, CliError> {
+    let hashes_csv = flag_value(args, "--hashes").unwrap_or("h1,h2,h1,h2,h1");
+    let window: usize = flag_value(args, "--window")
+        .map(|v| {
+            v.parse::<usize>()
+                .map_err(|_| CliError::usage(format!("invalid --window value '{v}'")))
+        })
+        .transpose()?
+        .unwrap_or(4);
+    let hashes: Vec<&str> = hashes_csv
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    let mut detector = pandora_runtime::reliability_science::SettlingDetector::new(window);
+    let mut settled_at_step: Option<usize> = None;
+    for (idx, h) in hashes.iter().enumerate() {
+        if detector.observe_state_hash(*h) && settled_at_step.is_none() {
+            settled_at_step = Some(idx);
+        }
+    }
+    let settled = settled_at_step.is_some();
+    let text = format!(
+        "SettlingDetector(window={}): observations={} settled={} settled_at_step={:?}",
+        window.max(4),
+        hashes.len(),
+        settled,
+        settled_at_step
+    );
+    Ok(success(
+        "sanjay.settling",
+        json!({
+            "window": window.max(4),
+            "observations": hashes.len(),
+            "settled": settled,
+            "settled_at_step": settled_at_step,
+        }),
+        text,
+    ))
+}
+
+fn cmd_decontaminate(args: &[String]) -> Result<CommandResult, CliError> {
+    use pandora_runtime::reliability_science::{
+        AgentRewindCheckpoint, TurnRecord, decontaminate_retry_history,
+    };
+    let turns: Vec<TurnRecord> = if let Some(raw_json) = flag_value(args, "--turns-json") {
+        serde_json::from_str(raw_json)
+            .map_err(|e| CliError::usage(format!("invalid --turns-json payload: {e}")))?
+    } else {
+        vec![
+            TurnRecord {
+                turn_index: 0,
+                content: "Inspect Cargo.toml workspace members".to_string(),
+                failed_attempt: false,
+                failure_constraint: None,
+            },
+            TurnRecord {
+                turn_index: 1,
+                content: "Call deprecated /v1/legacy endpoint".to_string(),
+                failed_attempt: true,
+                failure_constraint: Some("Avoid /v1/legacy; use /api/reliability".to_string()),
+            },
+            TurnRecord {
+                turn_index: 2,
+                content: "Verify schema alignment in pandora-runtime".to_string(),
+                failed_attempt: false,
+                failure_constraint: None,
+            },
+        ]
+    };
+    let (clean, constraints) = decontaminate_retry_history(&turns);
+    let checkpoint = AgentRewindCheckpoint {
+        checkpoint_id: format!("rewind-{}", now_unix()),
+        step: clean.len(),
+        workspace_merkle_root: "verified-clean-root".to_string(),
+        verified_turn_count: clean.len(),
+        avoid_constraints: constraints.clone(),
+    };
+    let text = format!(
+        "Retry Decontamination (arXiv:2605.08563): input_turns={} clean_turns={} extracted_constraints={}",
+        turns.len(),
+        clean.len(),
+        constraints.len()
+    );
+    Ok(success(
+        "sanjay.decontaminate",
+        json!({
+            "input_turns": turns.len(),
+            "clean_turns": clean,
+            "extracted_constraints": constraints,
+            "rewind_checkpoint": checkpoint,
+        }),
+        text,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -345,5 +445,16 @@ mod tests {
         );
         assert!(execute(&["babel".into(), "--text".into(), "Thamo status dekh".into()]).is_ok());
         assert!(execute(&["reliability".into()]).is_ok());
+        let settled = execute(&[
+            "settling".into(),
+            "--hashes".into(),
+            "a,b,a,b".into(),
+            "--window".into(),
+            "4".into(),
+        ])
+        .expect("settling should succeed");
+        assert_eq!(settled.data["settled"], json!(true));
+        let decontam = execute(&["decontaminate".into()]).expect("decontaminate should succeed");
+        assert_eq!(decontam.data["input_turns"], json!(3));
     }
 }
