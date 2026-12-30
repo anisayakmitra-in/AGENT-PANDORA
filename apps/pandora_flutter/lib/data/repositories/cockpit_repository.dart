@@ -152,6 +152,16 @@ class CockpitRepository {
   Future<Map<String, dynamic>> checkTxReadiness(String txId) =>
       service.fetchTxReadiness(txId);
 
+  Future<Map<String, dynamic>> checkMolochPreflight(
+    String proposedAction, {
+    bool operatorConfirmed = false,
+    bool checkpointReady = false,
+  }) => service.checkMolochPreflight(
+    proposedAction,
+    operatorConfirmed: operatorConfirmed,
+    checkpointReady: checkpointReady,
+  );
+
   Future<Map<String, dynamic>> loadSanjayPafm({int impaired = 0}) =>
       service.fetchSanjayPafm(impaired: impaired);
 

@@ -512,6 +512,27 @@ class CockpitHttpService {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> checkMolochPreflight(
+    String proposedAction, {
+    bool operatorConfirmed = false,
+    bool checkpointReady = false,
+  }) async {
+    final uri = _loopbackUri('/api/panoptikon/moloch-check');
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({
+        'proposed_action': proposedAction.trim(),
+        'operator_confirmed': operatorConfirmed,
+        'checkpoint_ready': checkpointReady,
+      }),
+      timeout: const Duration(seconds: 6),
+    );
+    if (response.statusCode != 200) {
+      throw Exception('MOLOCH HTTP ${response.statusCode}: ${response.body}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> fetchSanjayPafm({int impaired = 0}) async {
     final uri = _loopbackUri('/api/sanjay/pafm?impaired=$impaired');
     final response = await _client.get(uri).timeout(const Duration(seconds: 4));
