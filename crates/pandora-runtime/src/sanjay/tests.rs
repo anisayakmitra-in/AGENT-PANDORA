@@ -722,3 +722,11 @@ fn command_engine_has_unacknowledged_orders_tracks_dispatch() {
     let _ = cmd.dispatch_order("verifier", "english", "check", 100);
     assert!(cmd.has_unacknowledged_orders());
 }
+
+#[test]
+fn resilience_is_ledger_empty_and_bus_peer_count_on_default() {
+    let res = super::resilience::ResilienceEngine::default();
+    assert!(res.is_ledger_empty());
+    let bus = super::bus::BopBusEngine::new("seed-pc");
+    assert_eq!(bus.peer_count(), 0);
+}
