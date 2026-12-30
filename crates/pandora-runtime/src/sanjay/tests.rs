@@ -624,3 +624,12 @@ fn babel_normalized_text_reports_token_count_and_empty() {
     assert!(!non_empty.is_empty());
     assert_eq!(non_empty.token_count(), 2);
 }
+
+#[test]
+fn command_engine_reports_plan_and_order_counts() {
+    let mut cmd = super::command::CommandEngine::new("seed-cmd");
+    assert_eq!(cmd.plan_count(), 0);
+    assert_eq!(cmd.order_count(), 0);
+    let _ = cmd.dispatch_order("verifier", "english", "scan", 100);
+    assert_eq!(cmd.order_count(), 1);
+}
