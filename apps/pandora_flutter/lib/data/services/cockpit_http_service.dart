@@ -596,6 +596,15 @@ class CockpitHttpService {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> fetchPanoptikonModules() async {
+    final uri = _loopbackUri('/api/panoptikon/modules');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) {
+      throw Exception('Panoptikon Modules HTTP ${response.statusCode}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> fetchSanjayPafm({int impaired = 0}) async {
     final uri = _loopbackUri('/api/sanjay/pafm?impaired=$impaired');
     final response = await _client.get(uri).timeout(const Duration(seconds: 4));
