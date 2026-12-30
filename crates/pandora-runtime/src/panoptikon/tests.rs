@@ -1463,3 +1463,16 @@ fn echo_chamber_flags_cargo_test_passed_claim_on_failure() {
             .any(|f| f.code == "ECHO_UNFAITHFUL_WORK_REPORT")
     );
 }
+
+#[test]
+fn lethe_protocol_flags_ec_and_pgp_private_key_headers() {
+    let diff = "diff --git a/secrets.txt b/secrets.txt\n+++ b/secrets.txt\n+-----BEGIN EC PRIVATE KEY-----\n";
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::LetheProtocol,
+        &InspectionContext {
+            unified_diff: diff.into(),
+            ..InspectionContext::default()
+        },
+    );
+    assert!(v.findings.iter().any(|f| f.code == "LETHE_SECRET_EXPOSURE"));
+}
