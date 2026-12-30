@@ -632,4 +632,5 @@ fn command_engine_reports_plan_and_order_counts() {
     assert_eq!(cmd.order_count(), 0);
     let _ = cmd.dispatch_order("verifier", "english", "scan", 100);
     assert_eq!(cmd.order_count(), 1);
+    assert!(SanjayKernel::default().is_healthy_nominal());
 }

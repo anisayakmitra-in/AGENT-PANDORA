@@ -668,6 +668,15 @@ impl SanjayKernel {
         )
     }
 
+    /// Returns `true` when the bus is online, PAFM & Dead-Reckoning are clear,
+    /// and the Anubis Ledger hash chain is intact.
+    pub fn is_healthy_nominal(&self) -> bool {
+        self.bus.is_online()
+            && !self.paragon.is_pafm_active()
+            && !self.governance.is_dead_reckoning_lockdown()
+            && self.resilience.verify_ledger_chain()
+    }
+
     /// Evaluates current module health and updates PARAGON PAFM fallback state automatically.
     pub fn evaluate_pafm(&mut self, now_unix: u64) -> paragon::PafmStatus {
         let health_map = self.bus.health_snapshot();
