@@ -1319,6 +1319,14 @@ class _FactoryTabState extends State<_FactoryTab> {
                       ),
                     ),
                     OutlinedButton.icon(
+                      key: const ValueKey('probe_babel_btn'),
+                      onPressed: () =>
+                          viewModel.normalizeBabelText('Thamo status dekh'),
+                      icon: const Icon(Icons.translate_outlined, size: 18),
+                      label: const Text('Babel'),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
                       key: const ValueKey('probe_pafm_btn'),
                       onPressed: () => viewModel.checkSanjayPafm(impaired: 12),
                       icon: const Icon(Icons.crisis_alert_outlined, size: 18),
@@ -1336,11 +1344,20 @@ class _FactoryTabState extends State<_FactoryTab> {
                 const SizedBox(height: 8),
                 if (viewModel.reliabilityStatus == null &&
                     viewModel.sanjayStatus == null &&
-                    viewModel.sanjayPafm == null)
+                    viewModel.sanjayPafm == null &&
+                    viewModel.babelResult == null)
                   const Text(
                     'Tap Sync to fetch MOP entropy thresholds, SANJAY 28, and PANOPTIKON 31 status.',
                   )
                 else ...[
+                  if (viewModel.babelResult != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        'Babel (${viewModel.babelResult!['detected_script_or_dialect'] ?? 'unknown'}): '
+                        '${((viewModel.babelResult!['normalized_tokens'] as List?) ?? const []).join(', ')}',
+                      ),
+                    ),
                   if (viewModel.sanjayPafm != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
