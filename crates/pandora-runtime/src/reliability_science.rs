@@ -659,6 +659,19 @@ impl EpisodeReliabilityGuard {
             >= self.input_token_budget.saturating_mul(85)
     }
 
+    /// Returns `true` when any `(tool, args)` pair has already reached `loop_repeat_threshold - 1`
+    /// occurrences in the current loop window.
+    pub fn is_loop_risk(&self) -> bool {
+        let warn_at = self.loop_repeat_threshold.saturating_sub(1).max(1);
+        self.recent_tool_args.iter().any(|pair| {
+            self.recent_tool_args
+                .iter()
+                .filter(|other| *other == pair)
+                .count()
+                >= warn_at
+        })
+    }
+
     pub fn latest_entropy_bits(&self) -> f64 {
         self.entropy_history.last().copied().unwrap_or(0.0)
     }
@@ -1103,6 +1116,9 @@ mod tests {
         guard.record_step("read_file", "Cargo.toml", 2_500);
         assert_eq!(guard.step_count(), 1);
         assert!(!guard.is_budget_critical());
+        assert!(!guard.is_loop_risk());
+        guard.record_step("read_file", "Cargo.toml", 100);
+        assert!(guard.is_loop_risk());
         assert_eq!(
             guard.remaining_token_budget(),
             DEFAULT_EPISODE_INPUT_TOKEN_BUDGET - 2_500
