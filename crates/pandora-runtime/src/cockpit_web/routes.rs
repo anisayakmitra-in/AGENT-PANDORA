@@ -751,6 +751,21 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("GET", "/api/sanjay/governance") => {
+            let kernel = crate::sanjay::SanjayKernel::default();
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({
+                    "pafm_active": kernel.governance.is_pafm_active(),
+                    "dead_reckoning_lockdown": kernel.governance.is_dead_reckoning_lockdown(),
+                    "t2_default_timeout_secs": crate::sanjay::governance::T2_DEFAULT_TIMEOUT_SECS,
+                    "tiers": ["t1_autonomous", "t2_timeout", "t3_human_only"],
+                }),
+                local_port,
+            )?;
+        }
         ("GET", "/api/sanjay/pafm") => {
             use crate::sanjay::{ALL_SANJAY_MODULES, ModuleHealth, SanjayModuleId};
             let query = raw_path.split_once('?').map(|(_, q)| q).unwrap_or("");
@@ -1185,6 +1200,12 @@ pub(super) fn handle_connection(
                         "description": "List MNEMOSYNE OVERRIDE pinned invariant files and verify SHA-256 drift",
                         "method": "GET",
                         "endpoint": "/api/panoptikon/pins"
+                    },
+                    {
+                        "name": "pandora_get_sanjay_governance",
+                        "description": "Fetch SANJAY Rudra's Wraith governance tiers, PAFM state, and dead-reckoning status",
+                        "method": "GET",
+                        "endpoint": "/api/sanjay/governance"
                     }
                 ]
             });
