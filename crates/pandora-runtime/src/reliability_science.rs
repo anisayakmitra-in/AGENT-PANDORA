@@ -87,6 +87,12 @@ pub struct SubtaskOutcome {
     pub completed: bool,
 }
 
+impl SubtaskOutcome {
+    pub const fn is_completed(&self) -> bool {
+        self.completed
+    }
+}
+
 /// Computes Graceful Degradation Score `GDS(tau, T) = sum_i w_i * 1[completed_i]` normalized
 /// to `[0.0, 1.0]` when weights are positive.
 pub fn compute_gds(subtasks: &[SubtaskOutcome]) -> f64 {
@@ -933,6 +939,8 @@ mod tests {
             },
         ];
         assert!((compute_gds(&subtasks) - 0.60).abs() < 1e-9);
+        assert!(subtasks[0].is_completed());
+        assert!(!subtasks[2].is_completed());
         let rep = evaluate_reliability_report("m", &[]);
         assert!(!rep.is_frontier_tier());
         assert!(!rep.has_decay());
