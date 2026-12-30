@@ -90,6 +90,10 @@ impl PatchTxReceipt {
         self.status == "applied"
     }
 
+    pub fn is_rolled_back(&self) -> bool {
+        self.status == "rolled_back"
+    }
+
     pub fn file_count(&self) -> usize {
         self.files_changed.len()
     }
@@ -110,6 +114,10 @@ impl PatchTxSummary {
     /// Returns `true` when this transaction is currently in `"applied"` state.
     pub fn is_applied(&self) -> bool {
         self.status == "applied"
+    }
+
+    pub fn is_rolled_back(&self) -> bool {
+        self.status == "rolled_back"
     }
 
     pub fn file_count(&self) -> usize {
@@ -875,6 +883,12 @@ mod tests {
             .expect("readiness check");
         assert_eq!(conflicts, vec!["note.txt"]);
         assert!(engine.inspect("tx-ready").expect("inspect").is_applied());
+        assert!(
+            !engine
+                .inspect("tx-ready")
+                .expect("inspect")
+                .is_rolled_back()
+        );
         assert_eq!(engine.inspect("tx-ready").expect("inspect").file_count(), 1);
 
         let _ = fs::remove_dir_all(&ws);
