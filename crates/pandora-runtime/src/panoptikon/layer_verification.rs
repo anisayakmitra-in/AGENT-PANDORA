@@ -24,6 +24,8 @@ fn is_assertion_line(line: &str) -> bool {
         || t.starts_with("assertThat(")
         || t.starts_with("assertEquals(")
         || t.starts_with("assertNotNull(")
+        || t.starts_with("assertTrue(")
+        || t.starts_with("assertFalse(")
         || t.starts_with("pytest.raises(")
         || t.starts_with("self.assert")
 }
