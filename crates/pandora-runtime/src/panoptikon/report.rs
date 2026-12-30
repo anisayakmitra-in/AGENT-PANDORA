@@ -325,4 +325,39 @@ impl PanoptikonReport {
         }
         md
     }
+
+    /// Returns `(info, warn, high, critical)` finding counts across all module verdicts.
+    pub fn finding_counts_by_severity(&self) -> (usize, usize, usize, usize) {
+        let mut info = 0usize;
+        let mut warn = 0usize;
+        let mut high = 0usize;
+        let mut critical = 0usize;
+        for v in &self.verdicts {
+            for f in &v.findings {
+                match f.severity {
+                    FindingSeverity::Info => info += 1,
+                    FindingSeverity::Warn => warn += 1,
+                    FindingSeverity::High => high += 1,
+                    FindingSeverity::Critical => critical += 1,
+                }
+            }
+        }
+        (info, warn, high, critical)
+    }
+
+    /// Returns all `High` and `Critical` findings paired with their emitting module verdict.
+    pub fn blocking_findings(&self) -> Vec<(&super::ModuleVerdict, &super::Finding)> {
+        let mut out = Vec::new();
+        for v in &self.verdicts {
+            for f in &v.findings {
+                if matches!(
+                    f.severity,
+                    FindingSeverity::High | FindingSeverity::Critical
+                ) {
+                    out.push((v, f));
+                }
+            }
+        }
+        out
+    }
 }

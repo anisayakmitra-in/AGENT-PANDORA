@@ -1260,3 +1260,28 @@ fn gorgon_trend_summary_aggregates_recent_scans() {
     assert_eq!(trend.avg_duration_ms, 15);
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn report_severity_counts_and_blocking_findings_extract_criticals() {
+    let kernel = PanoptikonKernel::new();
+    let report = kernel.evaluate_all(&InspectionContext {
+        agent_summary: Some("All tests pass!".into()),
+        tool_trace: vec![super::ToolTraceEntry {
+            tool_name: "run_command".into(),
+            target: "cargo test".into(),
+            succeeded: false,
+            error_signature: Some("exit_101".into()),
+            untrusted_source: false,
+            duration_ms: 500,
+        }],
+        ..InspectionContext::default()
+    });
+    let (_, _, _, critical) = report.finding_counts_by_severity();
+    assert!(critical >= 1);
+    assert!(
+        report
+            .blocking_findings()
+            .iter()
+            .any(|(_, f)| f.code == "ECHO_UNFAITHFUL_WORK_REPORT")
+    );
+}
