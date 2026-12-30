@@ -62,6 +62,7 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? _panoptikonSummary;
   Map<String, dynamic>? _panoptikonLayers;
   Map<String, dynamic>? _panoptikonModules;
+  Map<String, dynamic>? _sanjaySentinel;
   String? _dotsFeedback;
   bool _dotsFeedbackIsError = false;
   String? _browserCheckResult;
@@ -581,6 +582,17 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? get panoptikonSummary => _panoptikonSummary;
   Map<String, dynamic>? get panoptikonLayers => _panoptikonLayers;
   Map<String, dynamic>? get panoptikonModules => _panoptikonModules;
+  Map<String, dynamic>? get sanjaySentinel => _sanjaySentinel;
+
+  Future<void> refreshSanjaySentinel() async {
+    try {
+      _sanjaySentinel = await repository.loadSanjaySentinel();
+      notifyListeners();
+    } catch (e) {
+      _error = 'SANJAY Sentinel refresh failed: $e';
+      notifyListeners();
+    }
+  }
 
   Future<void> refreshPanoptikonModules() async {
     try {
