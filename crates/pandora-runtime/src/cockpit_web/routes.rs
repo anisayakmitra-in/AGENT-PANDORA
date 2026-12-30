@@ -663,6 +663,28 @@ pub(super) fn handle_connection(
             });
             write_json_response(&mut stream, 200, "OK", &payload, local_port)?;
         }
+        ("GET", "/api/reliability/thresholds") => {
+            use crate::reliability_science::{
+                CALIBRATED_MOP_DELTA, CALIBRATED_MOP_THETA_H, DEFAULT_EPISODE_INPUT_TOKEN_BUDGET,
+                DEFAULT_LOOP_REPEAT_THRESHOLD, DEFAULT_LOOP_WINDOW, DEFAULT_MOP_WINDOW,
+                VAF_FRONTIER_THRESHOLD,
+            };
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({
+                    "mop_window": DEFAULT_MOP_WINDOW,
+                    "mop_theta_h_bits": CALIBRATED_MOP_THETA_H,
+                    "mop_delta": CALIBRATED_MOP_DELTA,
+                    "episode_input_token_budget": DEFAULT_EPISODE_INPUT_TOKEN_BUDGET,
+                    "loop_window": DEFAULT_LOOP_WINDOW,
+                    "loop_repeat_threshold": DEFAULT_LOOP_REPEAT_THRESHOLD,
+                    "vaf_frontier_threshold": VAF_FRONTIER_THRESHOLD,
+                }),
+                local_port,
+            )?;
+        }
         ("POST", "/api/reliability/evaluate") => match serde_json::from_slice::<Value>(&body) {
             Ok(req_val) => {
                 use crate::reliability_science::{
@@ -1439,6 +1461,12 @@ pub(super) fn handle_connection(
                         "description": "Fetch SANJAY Sentinel alert, canary, dampening, and fast-lane telemetry",
                         "method": "GET",
                         "endpoint": "/api/sanjay/sentinel"
+                    },
+                    {
+                        "name": "pandora_get_reliability_thresholds",
+                        "description": "Fetch calibrated arXiv:2603.29231v1 Reliability Science MOP and circuit-breaker thresholds",
+                        "method": "GET",
+                        "endpoint": "/api/reliability/thresholds"
                     }
                 ]
             });
