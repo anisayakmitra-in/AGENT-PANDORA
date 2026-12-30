@@ -50,7 +50,12 @@ impl PanoptikonModule for BasiliskWatch {
                         ),
                     );
                 }
-                if is_js_family && (t.contains("eval(") || t.contains("new Function(")) {
+                if is_js_family
+                    && (t.contains("eval(")
+                        || t.contains("new Function(")
+                        || t.contains("setTimeout(\"")
+                        || t.contains("setInterval(\""))
+                {
                     findings.push(
                         Finding::new(
                             "BASILISK_DYNAMIC_EVAL",
