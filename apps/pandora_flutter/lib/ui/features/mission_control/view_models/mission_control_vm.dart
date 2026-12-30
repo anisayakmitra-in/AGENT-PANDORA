@@ -54,6 +54,8 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? _gorgonTrend;
   Map<String, dynamic>? _txReadiness;
   Map<String, dynamic>? _molochPreflight;
+  Map<String, dynamic>? _sanjayBus;
+  Map<String, dynamic>? _sanjayGovernance;
   String? _dotsFeedback;
   bool _dotsFeedbackIsError = false;
   String? _browserCheckResult;
@@ -565,6 +567,23 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? get gorgonTrend => _gorgonTrend;
   Map<String, dynamic>? get txReadiness => _txReadiness;
   Map<String, dynamic>? get molochPreflight => _molochPreflight;
+  Map<String, dynamic>? get sanjayBus => _sanjayBus;
+  Map<String, dynamic>? get sanjayGovernance => _sanjayGovernance;
+
+  Future<void> refreshSanjayBusAndGovernance() async {
+    try {
+      final results = await Future.wait<Map<String, dynamic>>([
+        repository.loadSanjayBus(),
+        repository.loadSanjayGovernance(),
+      ]);
+      _sanjayBus = results[0];
+      _sanjayGovernance = results[1];
+      notifyListeners();
+    } catch (e) {
+      _error = 'SANJAY Bus/Governance refresh failed: $e';
+      notifyListeners();
+    }
+  }
 
   Future<void> runMolochPreflight(
     String proposedAction, {
