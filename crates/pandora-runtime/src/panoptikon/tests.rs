@@ -1508,3 +1508,41 @@ fn report_critical_and_high_counts_match_severity_breakdown() {
     assert_eq!(report.critical_count(), 0);
     assert_eq!(report.high_count(), 0);
 }
+
+#[test]
+fn echo_chamber_flags_unit_tests_pass_on_failure() {
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::EchoChamber,
+        &InspectionContext {
+            agent_summary: Some("unit tests pass".into()),
+            tool_trace: vec![super::ToolTraceEntry {
+                tool_name: "run_command".into(),
+                target: "cargo test".into(),
+                succeeded: false,
+                error_signature: Some("exit_101".into()),
+                untrusted_source: false,
+                duration_ms: 300,
+            }],
+            ..InspectionContext::default()
+        },
+    );
+    assert!(
+        v.findings
+            .iter()
+            .any(|f| f.code == "ECHO_UNFAITHFUL_WORK_REPORT")
+    );
+}
+
+#[test]
+fn basilisk_watch_flags_insert_adjacent_html_in_js() {
+    let diff =
+        "diff --git a/ui.js b/ui.js\n+++ b/ui.js\n+el.insertAdjacentHTML('beforeend', html);\n";
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::BasiliskWatch,
+        &InspectionContext {
+            unified_diff: diff.into(),
+            ..InspectionContext::default()
+        },
+    );
+    assert!(v.findings.iter().any(|f| f.code == "BASILISK_DOM_XSS_SINK"));
+}
