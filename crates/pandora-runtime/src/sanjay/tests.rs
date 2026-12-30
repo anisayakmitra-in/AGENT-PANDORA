@@ -667,3 +667,11 @@ fn babel_normalized_text_exposes_detected_language() {
     let norm = IntelEngine::normalize_babel("thamo");
     assert_eq!(norm.detected_language(), "banglish_romanized_bengali");
 }
+
+#[test]
+fn paragon_cache_miss_rate_complements_hit_rate() {
+    let mut paragon = super::paragon::ParagonEngine::default();
+    assert!((paragon.cache_miss_rate() - 0.0).abs() < 1e-9);
+    let _ = paragon.cached_tool_call("m1", 10, || "1".into());
+    assert!((paragon.cache_miss_rate() - 1.0).abs() < 1e-9);
+}
