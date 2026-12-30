@@ -580,3 +580,18 @@ fn governance_engine_tracks_pafm_and_dead_reckoning_lockdown() {
     assert!(gov.is_pafm_active());
     assert!(gov.is_dead_reckoning_lockdown());
 }
+
+#[test]
+fn bop_bus_reports_online_epoch_and_peer_count() {
+    let mut bus = super::bus::BopBusEngine::new("seed-bus");
+    assert!(bus.is_online());
+    assert_eq!(bus.active_epoch(), 1);
+    assert_eq!(bus.online_peer_count(), 0);
+    bus.register_peer(super::bus::MeshPeer {
+        peer_id: "peer-1".into(),
+        trust_fingerprint: "fp-1".into(),
+        relay_enabled: true,
+        online: true,
+    });
+    assert_eq!(bus.online_peer_count(), 1);
+}
