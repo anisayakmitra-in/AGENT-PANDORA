@@ -826,6 +826,11 @@ impl SettlingDetector {
     pub const fn window(&self) -> usize {
         self.window
     }
+
+    /// Returns `true` when no state hashes are currently buffered.
+    pub fn is_empty(&self) -> bool {
+        self.recent_state_hashes.is_empty()
+    }
 }
 
 /// Conversation turn tagged with verification status for `arXiv:2605.08563` Retry Decontamination.
@@ -1077,6 +1082,7 @@ mod tests {
         assert_eq!(settler.window(), 4);
         settler.reset();
         assert_eq!(settler.observed_count(), 0);
+        assert!(settler.is_empty());
 
         // 3. Retry context decontamination (arXiv:2605.08563)
         let turns = vec![
