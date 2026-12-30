@@ -634,3 +634,10 @@ fn command_engine_reports_plan_and_order_counts() {
     assert_eq!(cmd.order_count(), 1);
     assert!(SanjayKernel::default().is_healthy_nominal());
 }
+
+#[test]
+fn babel_normalized_text_contains_any_intent_matches_list() {
+    let norm = IntelEngine::normalize_babel("suraksha check koro");
+    assert!(norm.contains_any_intent(&["deploy", "inspect", "defend"]));
+    assert!(!norm.contains_any_intent(&["deploy", "rollback"]));
+}
