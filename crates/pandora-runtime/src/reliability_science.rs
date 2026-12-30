@@ -786,6 +786,18 @@ pub struct AgentRewindCheckpoint {
     pub avoid_constraints: Vec<String>,
 }
 
+impl AgentRewindCheckpoint {
+    /// Returns `true` if any failure constraints were extracted during decontamination.
+    pub fn has_constraints(&self) -> bool {
+        !self.avoid_constraints.is_empty()
+    }
+
+    /// Returns `true` if the checkpoint has at least one verified turn and zero constraints.
+    pub fn is_clean(&self) -> bool {
+        self.verified_turn_count > 0 && self.avoid_constraints.is_empty()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1049,6 +1061,8 @@ mod tests {
         assert_eq!(cp.step, 1);
         assert_eq!(cp.verified_turn_count, 1);
         assert_eq!(cp.avoid_constraints, vec!["do not call /v0/broken"]);
+        assert!(cp.has_constraints());
+        assert!(!cp.is_clean());
         let snap = guard.snapshot();
         assert_eq!(snap.step_count, 1);
         assert_eq!(snap.cumulative_input_tokens, 2_500);
