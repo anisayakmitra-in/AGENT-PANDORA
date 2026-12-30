@@ -675,3 +675,11 @@ fn paragon_cache_miss_rate_complements_hit_rate() {
     let _ = paragon.cached_tool_call("m1", 10, || "1".into());
     assert!((paragon.cache_miss_rate() - 1.0).abs() < 1e-9);
 }
+
+#[test]
+fn command_engine_has_pending_writes_tracks_apollo_staging() {
+    let mut cmd = super::command::CommandEngine::new("seed-ap");
+    assert!(!cmd.has_pending_writes());
+    let _ = cmd.stage_write("reg", "payload", 100);
+    assert!(cmd.has_pending_writes());
+}
