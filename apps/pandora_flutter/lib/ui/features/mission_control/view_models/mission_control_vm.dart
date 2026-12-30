@@ -57,6 +57,8 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? _sanjayBus;
   Map<String, dynamic>? _sanjayGovernance;
   Map<String, dynamic>? _panoptikonPinsStatus;
+  Map<String, dynamic>? _sanjayCommand;
+  Map<String, dynamic>? _sanjayResilience;
   String? _dotsFeedback;
   bool _dotsFeedbackIsError = false;
   String? _browserCheckResult;
@@ -571,6 +573,23 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? get sanjayBus => _sanjayBus;
   Map<String, dynamic>? get sanjayGovernance => _sanjayGovernance;
   Map<String, dynamic>? get panoptikonPinsStatus => _panoptikonPinsStatus;
+  Map<String, dynamic>? get sanjayCommand => _sanjayCommand;
+  Map<String, dynamic>? get sanjayResilience => _sanjayResilience;
+
+  Future<void> refreshSanjayCommandAndResilience() async {
+    try {
+      final results = await Future.wait<Map<String, dynamic>>([
+        repository.loadSanjayCommand(),
+        repository.loadSanjayResilience(),
+      ]);
+      _sanjayCommand = results[0];
+      _sanjayResilience = results[1];
+      notifyListeners();
+    } catch (e) {
+      _error = 'SANJAY Command/Resilience refresh failed: $e';
+      notifyListeners();
+    }
+  }
 
   Future<void> refreshPanoptikonPinsStatus() async {
     try {
