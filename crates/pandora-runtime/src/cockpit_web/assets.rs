@@ -2137,6 +2137,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     description: "Fetch canonical 8 PANOPTIKON architectural layer slugs and labels",
                     inputSchema: { type: "object", properties: {} },
                     execute: async () => (await fetch("/api/panoptikon/layers")).json()
+                },
+                {
+                    name: "pandora_get_panoptikon_modules",
+                    description: "Fetch all 31 PANOPTIKON module slugs",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/panoptikon/modules")).json()
                 }
             ];
             for (const t of webMcpTools) {
