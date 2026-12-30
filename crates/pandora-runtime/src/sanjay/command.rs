@@ -399,4 +399,8 @@ impl CommandEngine {
     pub fn has_pending_writes(&self) -> bool {
         self.pending_write_count() > 0
     }
+
+    pub fn has_unacknowledged_orders(&self) -> bool {
+        self.unacknowledged_order_count() > 0
+    }
 }
