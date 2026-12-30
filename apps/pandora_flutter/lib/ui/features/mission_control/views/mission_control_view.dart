@@ -1273,6 +1273,13 @@ class _FactoryTabState extends State<_FactoryTab> {
                       ),
                     ),
                     OutlinedButton.icon(
+                      key: const ValueKey('refresh_summary_btn'),
+                      onPressed: viewModel.refreshPanoptikonSummary,
+                      icon: const Icon(Icons.summarize_outlined, size: 18),
+                      label: const Text('Summary'),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
                       key: const ValueKey('probe_moloch_btn'),
                       onPressed: () =>
                           viewModel.runMolochPreflight('force-push'),
@@ -1303,6 +1310,14 @@ class _FactoryTabState extends State<_FactoryTab> {
                   ],
                 ),
                 const SizedBox(height: 8),
+                if (viewModel.panoptikonSummary != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      'Baseline: ${viewModel.panoptikonSummary!['panoptes_score'] ?? 1000}/1000 '
+                      '(${viewModel.panoptikonSummary!['is_clean'] == true ? 'CLEAN' : 'ISSUES'})',
+                    ),
+                  ),
                 if (viewModel.panoptikonPinsStatus != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
