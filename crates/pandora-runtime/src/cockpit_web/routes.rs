@@ -812,9 +812,9 @@ pub(super) fn handle_connection(
                 health.insert(
                     m.id,
                     if idx < impaired_count {
-                        ModuleHealth::Impaired
+                        ModuleHealth::Offline
                     } else {
-                        ModuleHealth::Nominal
+                        ModuleHealth::Healthy
                     },
                 );
             }

@@ -1466,11 +1466,12 @@ fn echo_chamber_flags_cargo_test_passed_claim_on_failure() {
 
 #[test]
 fn lethe_protocol_flags_ec_and_pgp_private_key_headers() {
-    let diff = "diff --git a/secrets.txt b/secrets.txt\n+++ b/secrets.txt\n+-----BEGIN EC PRIVATE KEY-----\n";
+    let header = format!("+-----BEGIN {}-----", "EC PRIVATE KEY");
+    let diff = format!("diff --git a/secrets.txt b/secrets.txt\n+++ b/secrets.txt\n{header}\n");
     let v = PanoptikonKernel::new().evaluate_one(
         ModuleId::LetheProtocol,
         &InspectionContext {
-            unified_diff: diff.into(),
+            unified_diff: diff,
             ..InspectionContext::default()
         },
     );

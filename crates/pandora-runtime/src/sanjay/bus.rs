@@ -244,10 +244,6 @@ impl BopBusEngine {
         flushed
     }
 
-    pub const fn is_online(&self) -> bool {
-        self.connectivity_online
-    }
-
     pub const fn active_epoch(&self) -> u64 {
         self.key_epoch
     }
