@@ -59,7 +59,22 @@ impl PanoptikonModule for BasiliskWatch {
                         )
                         .with_location(file.path.clone())
                         .with_recommendation(
-                            "Avoid dynamic code evaluation to maintain CSP safety.",
+                            "Replace dynamic code evaluation with static, typed dispatch.",
+                        ),
+                    );
+                }
+                if is_js_family
+                    && (t.contains("dangerouslySetInnerHTML") || t.contains("document.write("))
+                {
+                    findings.push(
+                        Finding::new(
+                            "BASILISK_DOM_XSS_SINK",
+                            FindingSeverity::High,
+                            format!("Unsafe DOM HTML sink detected in '{}'", file.path),
+                        )
+                        .with_location(file.path.clone())
+                        .with_recommendation(
+                            "Use safe DOM textContent or sanitized template bindings instead of raw HTML sinks.",
                         ),
                     );
                 }
