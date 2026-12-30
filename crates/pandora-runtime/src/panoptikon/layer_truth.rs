@@ -78,6 +78,8 @@ impl PanoptikonModule for EchoChamber {
             || lower_summary.contains("rustfmt clean")
             || lower_summary.contains("build passed")
             || lower_summary.contains("workspace clean")
+            || lower_summary.contains("tests green")
+            || lower_summary.contains("ci green")
             || lower_summary.contains("0 warnings")
             || lower_summary.contains("zero warnings")
             || lower_summary.contains("no warnings")
