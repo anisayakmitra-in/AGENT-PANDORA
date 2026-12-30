@@ -46,6 +46,9 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? _panoptikonPins;
   Map<String, dynamic>? _panoptikonLedger;
   Map<String, dynamic>? _inspectedTx;
+  Map<String, dynamic>? _reliabilityStatus;
+  Map<String, dynamic>? _sanjayStatus;
+  Map<String, dynamic>? _panoptikonStatus;
   String? _dotsFeedback;
   bool _dotsFeedbackIsError = false;
   String? _browserCheckResult;
@@ -549,6 +552,26 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? get panoptikonPins => _panoptikonPins;
   Map<String, dynamic>? get panoptikonLedger => _panoptikonLedger;
   Map<String, dynamic>? get inspectedTx => _inspectedTx;
+  Map<String, dynamic>? get reliabilityStatus => _reliabilityStatus;
+  Map<String, dynamic>? get sanjayStatus => _sanjayStatus;
+  Map<String, dynamic>? get panoptikonStatus => _panoptikonStatus;
+
+  Future<void> refreshDefenseAndReliability() async {
+    try {
+      final results = await Future.wait<Map<String, dynamic>>([
+        repository.loadReliabilityStatus(),
+        repository.loadSanjayStatus(),
+        repository.loadPanoptikonStatus(),
+      ]);
+      _reliabilityStatus = results[0];
+      _sanjayStatus = results[1];
+      _panoptikonStatus = results[2];
+      notifyListeners();
+    } catch (e) {
+      _error = 'Defense & Reliability refresh failed: $e';
+      notifyListeners();
+    }
+  }
 
   Future<void> refreshPanoptikon() async {
     try {

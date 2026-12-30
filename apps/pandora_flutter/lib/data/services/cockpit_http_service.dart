@@ -466,5 +466,32 @@ class CockpitHttpService {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> fetchReliabilityStatus() async {
+    final uri = _loopbackUri('/api/reliability');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) {
+      throw Exception('Reliability HTTP ${response.statusCode}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchSanjayStatus() async {
+    final uri = _loopbackUri('/api/sanjay/status');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) {
+      throw Exception('Sanjay HTTP ${response.statusCode}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchPanoptikonStatus() async {
+    final uri = _loopbackUri('/api/panoptikon/status');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) {
+      throw Exception('Panoptikon HTTP ${response.statusCode}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   void dispose() => _client.close();
 }

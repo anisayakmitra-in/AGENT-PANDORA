@@ -137,4 +137,13 @@ class CockpitRepository {
 
   Future<Map<String, dynamic>> loadBrowserStatus() =>
       service.fetchBrowserStatus();
+
+  Future<Map<String, dynamic>> loadReliabilityStatus() =>
+      service.fetchReliabilityStatus();
+
+  Future<Map<String, dynamic>> loadSanjayStatus() =>
+      service.fetchSanjayStatus();
+
+  Future<Map<String, dynamic>> loadPanoptikonStatus() =>
+      service.fetchPanoptikonStatus();
 }
