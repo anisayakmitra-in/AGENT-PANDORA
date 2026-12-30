@@ -639,6 +639,19 @@ impl SanjayKernel {
         cp
     }
 
+    /// Resets both MOP sliding-window telemetry and the workspace settling detector
+    /// after an operator-approved rewind or fresh episode boundary.
+    pub fn reset_reliability_and_settling(&mut self, now_unix: u64) {
+        self.reliability.apply_context_reset();
+        self.settling.reset();
+        self.resilience.record_audit(
+            SanjayModuleId::Paragon,
+            "reliability_and_settling_reset",
+            "Cleared MOP sliding window and SettlingDetector history",
+            now_unix,
+        );
+    }
+
     /// Evaluates current module health and updates PARAGON PAFM fallback state automatically.
     pub fn evaluate_pafm(&mut self, now_unix: u64) -> paragon::PafmStatus {
         let health_map = self.bus.health_snapshot();
