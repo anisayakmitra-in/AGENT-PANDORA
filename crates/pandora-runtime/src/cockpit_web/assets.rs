@@ -2161,6 +2161,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     description: "Fetch calibrated arXiv:2603.29231v1 Reliability Science MOP and circuit-breaker thresholds",
                     inputSchema: { type: "object", properties: {} },
                     execute: async () => (await fetch("/api/reliability/thresholds")).json()
+                },
+                {
+                    name: "pandora_get_sanjay_paragon",
+                    description: "Fetch SANJAY PARAGON PAFM state and bounded tool-cache telemetry",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/sanjay/paragon")).json()
                 }
             ];
             for (const t of webMcpTools) {
