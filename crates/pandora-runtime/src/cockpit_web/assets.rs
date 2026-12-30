@@ -2097,6 +2097,16 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     description: "Fetch SANJAY B.O.P. zero-trust bus connectivity, epoch, and Indra's Net queue status",
                     inputSchema: { type: "object", properties: {} },
                     execute: async () => (await fetch("/api/sanjay/bus")).json()
+                },
+                {
+                    name: "pandora_check_ignore_rule",
+                    description: "Test whether a .panoptikonignore rule suppresses a finding code or is blocked by the safety floor",
+                    inputSchema: { type: "object", required: ["ignore_rules", "code"], properties: { ignore_rules: { type: "string" }, code: { type: "string" } } },
+                    execute: async (args) => (await fetch("/api/panoptikon/ignore-check", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(args || {})
+                    })).json()
                 }
             ];
             for (const t of webMcpTools) {
