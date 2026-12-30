@@ -53,6 +53,7 @@ impl PanoptikonModule for BasiliskWatch {
                 if is_js_family
                     && (t.contains("eval(")
                         || t.contains("eval.call(")
+                        || t.contains("eval.apply(")
                         || t.contains("new Function(")
                         || t.contains("setTimeout(\"")
                         || t.contains("setInterval(\""))
