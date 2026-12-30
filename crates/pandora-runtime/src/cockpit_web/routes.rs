@@ -784,6 +784,84 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("POST", "/api/sanjay/settling") => match serde_json::from_slice::<Value>(&body) {
+            Ok(req_val) => {
+                use crate::reliability_science::SettlingDetector;
+                let window = req_val
+                    .get("window")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| (v as usize).max(4))
+                    .unwrap_or(4);
+                let hashes: Vec<String> = req_val
+                    .get("hashes")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|x| x.as_str().map(str::to_owned))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let mut detector = SettlingDetector::new(window);
+                let mut settled_at_step: Option<usize> = None;
+                for (idx, h) in hashes.iter().enumerate() {
+                    if detector.observe_state_hash(h.as_str()) && settled_at_step.is_none() {
+                        settled_at_step = Some(idx);
+                    }
+                }
+                write_json_response(
+                    &mut stream,
+                    200,
+                    "OK",
+                    &json!({
+                        "window": window,
+                        "observations": hashes.len(),
+                        "settled": settled_at_step.is_some(),
+                        "settled_at_step": settled_at_step,
+                    }),
+                    local_port,
+                )?;
+            }
+            Err(_) => {
+                write_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid_settling_payload"}),
+                    local_port,
+                )?;
+            }
+        },
+        ("POST", "/api/sanjay/decontaminate") => match serde_json::from_slice::<Value>(&body) {
+            Ok(req_val) => {
+                use crate::reliability_science::{TurnRecord, decontaminate_retry_history};
+                let turns: Vec<TurnRecord> = req_val
+                    .get("turns")
+                    .cloned()
+                    .and_then(|v| serde_json::from_value(v).ok())
+                    .unwrap_or_default();
+                let (clean, constraints) = decontaminate_retry_history(&turns);
+                write_json_response(
+                    &mut stream,
+                    200,
+                    "OK",
+                    &json!({
+                        "input_turns": turns.len(),
+                        "clean_turns": clean,
+                        "extracted_constraints": constraints,
+                    }),
+                    local_port,
+                )?;
+            }
+            Err(_) => {
+                write_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid_decontaminate_payload"}),
+                    local_port,
+                )?;
+            }
+        },
         ("POST", "/api/sanjay/babel") => match serde_json::from_slice::<Value>(&body) {
             Ok(req_val) => {
                 let text = req_val

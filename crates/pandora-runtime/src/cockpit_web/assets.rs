@@ -772,6 +772,15 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     </div>
                     <div id="babel-output" class="feedback-line" aria-live="polite">Enter Indic, Banglish, Hinglish, or multilingual command</div>
                 </details>
+                <details class="sanitize-details">
+                    <summary>PAFM Cascade &amp; Settling Probe</summary>
+                    <div class="form-row">
+                        <input id="pafm-impaired-input" class="input input-sm" type="number" min="0" max="28" value="12" aria-label="Impaired module count">
+                        <button class="btn btn-sm" id="pafm-probe-btn" type="button">Check PAFM</button>
+                        <button class="btn btn-sm" id="settling-probe-btn" type="button">Test Settling</button>
+                    </div>
+                    <div id="pafm-settling-output" class="feedback-line" aria-live="polite">Simulate 40% PAFM cascade or 2-cycle state settling</div>
+                </details>
             </div>
         </section>
 
@@ -1537,6 +1546,42 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                 }
             } catch (err) {
                 out.textContent = "Normalize failed: " + err;
+                out.className = "feedback-line err";
+            }
+        });
+        document.getElementById("pafm-probe-btn")?.addEventListener("click", async () => {
+            const out = document.getElementById("pafm-settling-output");
+            const count = Number(document.getElementById("pafm-impaired-input")?.value || 0);
+            if (!out) return;
+            try {
+                const res = await fetchWithBackoff("/api/sanjay/pafm?impaired=" + encodeURIComponent(String(count)));
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    const q = Array.isArray(data.recovery_queue) ? data.recovery_queue.slice(0, 4).join(" -> ") : "";
+                    out.textContent = "PAFM " + (data.active ? "ACTIVE (T3 SUSPENDED)" : "STANDBY") + " | impaired=" + data.impaired_count + "/" + data.total_modules + (q ? " | next: " + q : "");
+                    out.className = "feedback-line " + (data.active ? "warn" : "ok");
+                }
+            } catch (err) {
+                out.textContent = "PAFM probe failed: " + err;
+                out.className = "feedback-line err";
+            }
+        });
+        document.getElementById("settling-probe-btn")?.addEventListener("click", async () => {
+            const out = document.getElementById("pafm-settling-output");
+            if (!out) return;
+            try {
+                const res = await fetchWithBackoff("/api/sanjay/settling", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ window: 4, hashes: ["h1", "h2", "h1", "h2"] })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    out.textContent = "SettlingDetector(w=" + data.window + "): settled=" + data.settled + " at step " + data.settled_at_step;
+                    out.className = "feedback-line " + (data.settled ? "warn" : "ok");
+                }
+            } catch (err) {
+                out.textContent = "Settling probe failed: " + err;
                 out.className = "feedback-line err";
             }
         });
