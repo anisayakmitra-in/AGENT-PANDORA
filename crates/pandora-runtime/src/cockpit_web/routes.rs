@@ -1013,6 +1013,25 @@ pub(super) fn handle_connection(
             };
             write_json_response(&mut stream, 200, "OK", &payload, local_port)?;
         }
+        ("GET", "/api/panoptikon/summary") => {
+            use crate::panoptikon::{InspectionContext, PanoptikonKernel};
+            let report = PanoptikonKernel::new().evaluate_all(&InspectionContext::default());
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({
+                    "panoptes_score": report.panoptes_score,
+                    "is_clean": report.is_clean(),
+                    "passed": report.passed,
+                    "warned": report.warned,
+                    "blocked": report.blocked,
+                    "critical": report.critical_count(),
+                    "high": report.high_count(),
+                }),
+                local_port,
+            )?;
+        }
         ("POST", "/api/panoptikon/ignore-check") => match serde_json::from_slice::<Value>(&body) {
             Ok(req_val) => {
                 use crate::panoptikon::PanoptikonIgnore;
@@ -1314,6 +1333,12 @@ pub(super) fn handle_connection(
                         "description": "Fetch SANJAY Anubis Ledger integrity, snapshot count, and Phoenix Core notification telemetry",
                         "method": "GET",
                         "endpoint": "/api/sanjay/resilience"
+                    },
+                    {
+                        "name": "pandora_get_panoptikon_summary",
+                        "description": "Fetch baseline PANOPTIKON 31-module score and severity summary",
+                        "method": "GET",
+                        "endpoint": "/api/panoptikon/summary"
                     }
                 ]
             });
