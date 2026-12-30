@@ -1099,6 +1099,12 @@ pub(super) fn handle_connection(
                         "description": "Run PANOPTIKON #31 MOLOCH irreversible-action pre-flight gate",
                         "method": "POST",
                         "endpoint": "/api/panoptikon/moloch-check"
+                    },
+                    {
+                        "name": "pandora_get_gorgon_trend",
+                        "description": "Fetch PANOPTIKON GORGON ARRAY historical scan trend summary and recent metrics",
+                        "method": "GET",
+                        "endpoint": "/api/panoptikon/gorgon"
                     }
                 ]
             });

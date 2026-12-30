@@ -2044,6 +2044,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify(args || {})
                     })).json()
+                },
+                {
+                    name: "pandora_get_gorgon_trend",
+                    description: "Fetch PANOPTIKON GORGON ARRAY historical scan trend summary and recent metrics",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/panoptikon/gorgon")).json()
                 }
             ];
             for (const t of webMcpTools) {
