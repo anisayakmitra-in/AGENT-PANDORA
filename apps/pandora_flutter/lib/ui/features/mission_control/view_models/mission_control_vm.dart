@@ -63,6 +63,7 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? _panoptikonLayers;
   Map<String, dynamic>? _panoptikonModules;
   Map<String, dynamic>? _sanjaySentinel;
+  Map<String, dynamic>? _reliabilityThresholds;
   String? _dotsFeedback;
   bool _dotsFeedbackIsError = false;
   String? _browserCheckResult;
@@ -583,6 +584,17 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? get panoptikonLayers => _panoptikonLayers;
   Map<String, dynamic>? get panoptikonModules => _panoptikonModules;
   Map<String, dynamic>? get sanjaySentinel => _sanjaySentinel;
+  Map<String, dynamic>? get reliabilityThresholds => _reliabilityThresholds;
+
+  Future<void> refreshReliabilityThresholds() async {
+    try {
+      _reliabilityThresholds = await repository.loadReliabilityThresholds();
+      notifyListeners();
+    } catch (e) {
+      _error = 'Reliability thresholds refresh failed: $e';
+      notifyListeners();
+    }
+  }
 
   Future<void> refreshSanjaySentinel() async {
     try {
