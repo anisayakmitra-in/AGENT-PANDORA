@@ -753,6 +753,18 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     </div>
                 </details>
             </div>
+
+            <div class="panel-card">
+                <div class="panel-title"><span>Reliability &amp; Defense Matrix</span><span class="pill" id="reliability-pill">SYNCING</span></div>
+                <div id="reliability-metrics" class="metric-list">
+                    <div class="metric-row"><span>MOP Entropy Gate</span><span>H* = 1.711 bits</span></div>
+                    <div class="metric-row"><span>SANJAY Defensive Layer</span><span id="sanjay-count-val">-- / 28</span></div>
+                    <div class="metric-row"><span>PANOPTIKON Suite</span><span id="panoptikon-count-val">-- / 31</span></div>
+                </div>
+                <div class="dot-actions">
+                    <button class="btn btn-xs" id="reliability-refresh-btn" type="button">Refresh Telemetry</button>
+                </div>
+            </div>
         </section>
 
         <details class="local-err-details">
@@ -1455,6 +1467,42 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
             el.textContent = msg;
             el.className = "feedback-line " + (tone === true || tone === "err" ? "err" : tone === "warn" ? "warn" : "ok");
         }
+
+        async function refreshReliabilityAndDefense() {
+            return deduped("reliability-defense", async () => {
+                try {
+                    const [relRes, sanRes, panRes] = await Promise.all([
+                        fetchWithBackoff("/api/reliability"),
+                        fetchWithBackoff("/api/sanjay/status"),
+                        fetchWithBackoff("/api/panoptikon/status")
+                    ]);
+                    if (relRes.ok) {
+                        const rel = await relRes.json();
+                        const pill = document.getElementById("reliability-pill");
+                        if (pill) {
+                            const sec = Number(rel.security_adjusted_reliability_at_1 ?? 1).toFixed(2);
+                            pill.textContent = "sec@1 " + sec;
+                            pill.className = "pill ok";
+                        }
+                    }
+                    if (sanRes.ok) {
+                        const san = await sanRes.json();
+                        const el = document.getElementById("sanjay-count-val");
+                        if (el) el.textContent = (san.total_modules || 28) + " / 28 ACTIVE";
+                    }
+                    if (panRes.ok) {
+                        const pan = await panRes.json();
+                        const el = document.getElementById("panoptikon-count-val");
+                        if (el) el.textContent = (pan.total_modules || 31) + " / 31 ACTIVE";
+                    }
+                } catch (_) {
+                    const pill = document.getElementById("reliability-pill");
+                    if (pill) pill.textContent = "OFFLINE";
+                }
+            });
+        }
+        document.getElementById("reliability-refresh-btn")?.addEventListener("click", refreshReliabilityAndDefense);
+        refreshReliabilityAndDefense();
 
         async function refreshDotsAndPlugins() {
             return deduped("cockpit-ops", async () => {

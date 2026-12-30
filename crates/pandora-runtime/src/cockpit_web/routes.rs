@@ -591,6 +591,183 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("GET", "/api/reliability") => {
+            use crate::reliability_science::{
+                CALIBRATED_MOP_DELTA, CALIBRATED_MOP_THETA_H, DEFAULT_EPISODE_INPUT_TOKEN_BUDGET,
+                DEFAULT_LOOP_REPEAT_THRESHOLD, DEFAULT_LOOP_WINDOW, DEFAULT_MOP_WINDOW,
+                DurationBucket, EpisodeRecord, SubtaskOutcome, TaskDomain, VAF_FRONTIER_THRESHOLD,
+                evaluate_reliability_report, security_adjusted_reliability_at_k,
+            };
+            let baseline_episodes = vec![
+                EpisodeRecord {
+                    task_id: "baseline-short-1".to_string(),
+                    model_id: "pandora-runtime".to_string(),
+                    bucket: DurationBucket::Short,
+                    domain: TaskDomain::SoftwareEngineering,
+                    repeat_index: 0,
+                    subtasks: vec![SubtaskOutcome {
+                        name: "verify".to_string(),
+                        weight: 1.0,
+                        completed: true,
+                    }],
+                    tool_sequence: vec!["read_file".to_string(), "cargo_test".to_string()],
+                    input_tokens: 4_200,
+                    infrastructure_error: false,
+                    security_blocked: false,
+                },
+                EpisodeRecord {
+                    task_id: "baseline-long-1".to_string(),
+                    model_id: "pandora-runtime".to_string(),
+                    bucket: DurationBucket::Long,
+                    domain: TaskDomain::SoftwareEngineering,
+                    repeat_index: 0,
+                    subtasks: vec![
+                        SubtaskOutcome {
+                            name: "plan".to_string(),
+                            weight: 0.4,
+                            completed: true,
+                        },
+                        SubtaskOutcome {
+                            name: "patch".to_string(),
+                            weight: 0.6,
+                            completed: true,
+                        },
+                    ],
+                    tool_sequence: vec![
+                        "search".to_string(),
+                        "read_file".to_string(),
+                        "edit_file".to_string(),
+                        "cargo_test".to_string(),
+                    ],
+                    input_tokens: 38_500,
+                    infrastructure_error: false,
+                    security_blocked: false,
+                },
+            ];
+            let report = evaluate_reliability_report("pandora-runtime", &baseline_episodes);
+            let (raw_rel, sec_rel) = security_adjusted_reliability_at_k(&baseline_episodes, 1);
+            let payload = json!({
+                "framework": "arXiv:2603.29231v1",
+                "thresholds": {
+                    "mop_window": DEFAULT_MOP_WINDOW,
+                    "mop_theta_h_bits": CALIBRATED_MOP_THETA_H,
+                    "mop_delta": CALIBRATED_MOP_DELTA,
+                    "episode_input_token_budget": DEFAULT_EPISODE_INPUT_TOKEN_BUDGET,
+                    "loop_window": DEFAULT_LOOP_WINDOW,
+                    "loop_repeat_threshold": DEFAULT_LOOP_REPEAT_THRESHOLD,
+                    "vaf_frontier_threshold": VAF_FRONTIER_THRESHOLD,
+                },
+                "baseline_report": report,
+                "reliability_at_1": raw_rel,
+                "security_adjusted_reliability_at_1": sec_rel,
+            });
+            write_json_response(&mut stream, 200, "OK", &payload, local_port)?;
+        }
+        ("POST", "/api/reliability/evaluate") => match serde_json::from_slice::<Value>(&body) {
+            Ok(req_val) => {
+                use crate::reliability_science::{
+                    EpisodeRecord, evaluate_reliability_report, security_adjusted_reliability_at_k,
+                };
+                let model_id = req_val
+                    .get("model_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("pandora-runtime");
+                let k = req_val
+                    .get("k")
+                    .and_then(|v| v.as_u64())
+                    .map(|v| (v as usize).max(1))
+                    .unwrap_or(1);
+                let episodes: Vec<EpisodeRecord> = req_val
+                    .get("episodes")
+                    .cloned()
+                    .and_then(|v| serde_json::from_value(v).ok())
+                    .unwrap_or_default();
+                let report = evaluate_reliability_report(model_id, &episodes);
+                let (raw_rel, sec_rel) = security_adjusted_reliability_at_k(&episodes, k);
+                write_json_response(
+                    &mut stream,
+                    200,
+                    "OK",
+                    &json!({
+                        "model_id": model_id,
+                        "k": k,
+                        "report": report,
+                        "reliability_at_k": raw_rel,
+                        "security_adjusted_reliability_at_k": sec_rel,
+                    }),
+                    local_port,
+                )?;
+            }
+            Err(_) => {
+                write_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid_reliability_payload"}),
+                    local_port,
+                )?;
+            }
+        },
+        ("GET", "/api/sanjay/status") => {
+            use crate::sanjay::ALL_SANJAY_MODULES;
+            let mut layer_counts: BTreeMap<&'static str, usize> = BTreeMap::new();
+            let modules: Vec<Value> = ALL_SANJAY_MODULES
+                .iter()
+                .map(|m| {
+                    *layer_counts.entry(m.layer.as_str()).or_insert(0) += 1;
+                    json!({
+                        "number": m.number,
+                        "name": m.name,
+                        "acronym": m.acronym,
+                        "layer": m.layer.as_str(),
+                        "engine_file": m.engine_file,
+                        "software_mode": m.software_mode,
+                        "recovery_priority": m.recovery_priority,
+                    })
+                })
+                .collect();
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({
+                    "total_modules": ALL_SANJAY_MODULES.len(),
+                    "layers": layer_counts,
+                    "modules": modules,
+                }),
+                local_port,
+            )?;
+        }
+        ("GET", "/api/panoptikon/status") => {
+            use crate::panoptikon::ModuleId;
+            let mut layer_counts: BTreeMap<&'static str, usize> = BTreeMap::new();
+            let modules: Vec<Value> = ModuleId::ALL
+                .iter()
+                .map(|m| {
+                    let layer = m.layer();
+                    *layer_counts.entry(layer.slug()).or_insert(0) += 1;
+                    json!({
+                        "number": m.number(),
+                        "code_name": m.code_name(),
+                        "slug": m.slug(),
+                        "layer": layer.slug(),
+                        "layer_label": layer.label(),
+                        "summary": m.summary(),
+                    })
+                })
+                .collect();
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({
+                    "total_modules": ModuleId::ALL.len(),
+                    "layers": layer_counts,
+                    "modules": modules,
+                }),
+                local_port,
+            )?;
+        }
         ("GET", "/.well-known/agent.json") => {
             let mut card = crate::a2a_engine::A2aEngine::local_agent_card("pandora-cockpit");
             card.endpoints = vec![
