@@ -59,6 +59,8 @@ impl PanoptikonModule for EchoChamber {
         // arXiv:2611.25760 — Unfaithful Work Report detection: cross-check summary pass claims
         // against actual recorded tool_trace outcomes.
         let claims_pass = lower_summary.contains("all tests pass")
+            || lower_summary.contains("all unit tests pass")
+            || lower_summary.contains("cargo test passed")
             || lower_summary.contains("tests passed")
             || lower_summary.contains("tests pass")
             || lower_summary.contains("all checks pass")
