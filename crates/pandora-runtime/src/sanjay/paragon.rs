@@ -170,4 +170,12 @@ impl ParagonEngine {
     pub const fn total_cache_lookups(&self) -> u64 {
         self.cache_hits.saturating_add(self.cache_misses)
     }
+
+    /// Returns the cache miss ratio in `[0.0, 1.0]`.
+    pub fn cache_miss_rate(&self) -> f64 {
+        if self.total_cache_lookups() == 0 {
+            return 0.0;
+        }
+        1.0 - self.cache_hit_rate()
+    }
 }
