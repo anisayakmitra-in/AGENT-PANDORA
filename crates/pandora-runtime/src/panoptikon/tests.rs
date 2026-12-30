@@ -1315,3 +1315,11 @@ fn panoptikon_ignore_cannot_suppress_unfaithful_work_report() {
     let rules = PanoptikonIgnore::parse("code:ECHO_UNFAITHFUL_WORK_REPORT\n");
     assert!(!rules.codes.contains("ECHO_UNFAITHFUL_WORK_REPORT"));
 }
+
+#[test]
+fn report_layer_by_slug_and_is_clean_work_on_empty_context() {
+    let report = PanoptikonKernel::new().evaluate_all(&InspectionContext::default());
+    assert!(report.is_clean());
+    let truth = report.layer_by_slug("truth").expect("truth layer");
+    assert_eq!(truth.blocked, 0);
+}
