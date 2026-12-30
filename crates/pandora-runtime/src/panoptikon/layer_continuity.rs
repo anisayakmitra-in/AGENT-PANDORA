@@ -20,6 +20,11 @@ impl PanoptikonModule for LetheProtocol {
             ("BEGIN RSA PRIVATE KEY", "RSA private key block"),
             ("BEGIN OPENSSH PRIVATE KEY", "OpenSSH private key block"),
             ("BEGIN EC PRIVATE KEY", "EC private key block"),
+            ("BEGIN DSA PRIVATE KEY", "DSA private key block"),
+            (
+                "BEGIN ENCRYPTED PRIVATE KEY",
+                "Encrypted PEM private key block",
+            ),
             ("BEGIN PGP PRIVATE KEY BLOCK", "PGP private key block"),
         ];
         let mut findings = Vec::new();
