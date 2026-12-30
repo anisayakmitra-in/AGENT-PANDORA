@@ -242,8 +242,21 @@ fn cmd_gate(args: &[String]) -> Result<CommandResult, CliError> {
 }
 
 fn cmd_babel(args: &[String]) -> Result<CommandResult, CliError> {
+    if has_flag(args, "--list") {
+        let langs = IntelEngine::supported_babel_languages();
+        let text = format!(
+            "Babel Engine (#13) — {} supported languages/scripts:\n{}",
+            langs.len(),
+            langs.join(", ")
+        );
+        return Ok(success(
+            "sanjay.babel.list",
+            json!({ "count": langs.len(), "languages": langs }),
+            text,
+        ));
+    }
     let text = flag_value(args, "--text")
-        .ok_or_else(|| CliError::usage("missing required --text <text> argument"))?;
+        .ok_or_else(|| CliError::usage("missing required --text <text> (or --list) argument"))?;
     let normalized = IntelEngine::normalize_babel(text);
     let summary = format!(
         "Dialect: {} | Tokens: {}",

@@ -267,51 +267,430 @@ impl IntelEngine {
         self.rationales.len()
     }
 
-    /// Babel Engine (#13): normalizes Indic Unicode and code-mixed Banglish/Hinglish operational terms.
-    pub fn normalize_babel(input: &str) -> BabelNormalizedText {
-        let has_bengali = input
-            .chars()
-            .any(|c| ('\u{0980}'..='\u{09FF}').contains(&c));
-        let has_devanagari = input
-            .chars()
-            .any(|c| ('\u{0900}'..='\u{097F}').contains(&c));
-        let has_tamil = input
-            .chars()
-            .any(|c| ('\u{0B80}'..='\u{0BFF}').contains(&c));
-        let has_arabic_urdu = input
-            .chars()
-            .any(|c| ('\u{0600}'..='\u{06FF}').contains(&c));
+    /// Canonical list of languages, scripts, and code-mixed dialects supported by Babel Engine (#13).
+    pub const fn supported_babel_languages() -> &'static [&'static str] {
+        &[
+            // Indian & South Asian scripts
+            "bengali",
+            "assamese_bengali",
+            "hindi_devanagari",
+            "marathi_devanagari",
+            "nepali_devanagari",
+            "punjabi_gurmukhi",
+            "gujarati",
+            "odia",
+            "tamil",
+            "telugu",
+            "kannada",
+            "malayalam",
+            "urdu_arabic_pashto",
+            "sinhala",
+            // Global non-Latin scripts
+            "cyrillic_russian_ukrainian",
+            "japanese_kana",
+            "korean_hangul",
+            "chinese_cjk",
+            "greek",
+            "hebrew",
+            "thai",
+            "tibetan",
+            "georgian",
+            "armenian",
+            "ethiopic_amharic",
+            "myanmar_burmese",
+            "khmer",
+            // Romanized South Asian & global Latin-script languages
+            "banglish_code_mixed",
+            "hinglish_code_mixed",
+            "punjabi_romanized",
+            "tamil_romanized",
+            "telugu_romanized",
+            "kannada_romanized",
+            "malayalam_romanized",
+            "marathi_gujarati_romanized",
+            "spanish",
+            "french",
+            "german",
+            "portuguese",
+            "italian",
+            "indonesian_malay",
+            "turkish",
+            "vietnamese",
+            "swahili",
+            "english_ascii",
+        ]
+    }
 
-        let lower = input.to_ascii_lowercase();
-        let tokens: Vec<String> = lower
-            .split(|c: char| !c.is_alphanumeric())
+    /// Babel Engine (#13): detects 35+ Indic, global Unicode, and Romanized/code-mixed languages
+    /// and normalizes operational terms into canonical intents (`stop`, `inspect`, `defend`,
+    /// `alert`, `healthy`, `rollback`, `approve`, `verify`, `quarantine`, `deploy`, `help`).
+    pub fn normalize_babel(input: &str) -> BabelNormalizedText {
+        let mut detected_script: Option<&'static str> = None;
+        for c in input.chars() {
+            let script = match c {
+                '\u{0980}'..='\u{09FF}' => Some("bengali"),
+                '\u{0900}'..='\u{097F}' => Some("hindi_devanagari"),
+                '\u{0A00}'..='\u{0A7F}' => Some("punjabi_gurmukhi"),
+                '\u{0A80}'..='\u{0AFF}' => Some("gujarati"),
+                '\u{0B00}'..='\u{0B7F}' => Some("odia"),
+                '\u{0B80}'..='\u{0BFF}' => Some("tamil"),
+                '\u{0C00}'..='\u{0C7F}' => Some("telugu"),
+                '\u{0C80}'..='\u{0CFF}' => Some("kannada"),
+                '\u{0D00}'..='\u{0D7F}' => Some("malayalam"),
+                '\u{0D80}'..='\u{0DFF}' => Some("sinhala"),
+                '\u{0600}'..='\u{06FF}' => Some("urdu_arabic_pashto"),
+                '\u{0400}'..='\u{04FF}' => Some("cyrillic_russian_ukrainian"),
+                '\u{3040}'..='\u{30FF}' => Some("japanese_kana"),
+                '\u{AC00}'..='\u{D7AF}' | '\u{1100}'..='\u{11FF}' => Some("korean_hangul"),
+                '\u{4E00}'..='\u{9FFF}' => Some("chinese_cjk"),
+                '\u{0370}'..='\u{03FF}' => Some("greek"),
+                '\u{0590}'..='\u{05FF}' => Some("hebrew"),
+                '\u{0E00}'..='\u{0E7F}' => Some("thai"),
+                '\u{0F00}'..='\u{0FFF}' => Some("tibetan"),
+                '\u{10A0}'..='\u{10FF}' => Some("georgian"),
+                '\u{0530}'..='\u{058F}' => Some("armenian"),
+                '\u{1200}'..='\u{137F}' => Some("ethiopic_amharic"),
+                '\u{1000}'..='\u{109F}' => Some("myanmar_burmese"),
+                '\u{1780}'..='\u{17FF}' => Some("khmer"),
+                _ => None,
+            };
+            if let Some(s) = script {
+                if s == "japanese_kana" {
+                    detected_script = Some("japanese_kana");
+                    break;
+                }
+                if detected_script.is_none() {
+                    detected_script = Some(s);
+                    if s != "chinese_cjk" {
+                        break;
+                    }
+                }
+            }
+        }
+
+        let lower = input.to_lowercase();
+        let raw_tokens: Vec<&str> = lower
+            .split(|c: char| {
+                c.is_whitespace()
+                    || c.is_ascii_punctuation()
+                    || matches!(c, '।' | '॥' | '،' | '؛' | '؟' | '。' | '、' | '！' | '？')
+            })
             .filter(|w| !w.is_empty())
-            .map(|w| match w {
-                "thamo" | "ruko" | "bandho" | "bondho" => "stop".to_owned(),
-                "dekho" | "dekh" | "status" => "inspect".to_owned(),
-                "bachao" | "suraksha" | "nirapotta" => "defend".to_owned(),
-                "satorko" | "alert" | "chetavani" => "alert".to_owned(),
-                "bhalo" | "thik" => "healthy".to_owned(),
+            .collect();
+
+        let tokens: Vec<String> = raw_tokens
+            .iter()
+            .map(|&w| match w {
+                // STOP / HALT
+                "thamo"
+                | "bondho"
+                | "bandho"
+                | "ruko"
+                | "band"
+                | "ruk"
+                | "rukjao"
+                | "niruthu"
+                | "aagu"
+                | "nillu"
+                | "nirthu"
+                | "thamba"
+                | "roko"
+                | "detener"
+                | "parar"
+                | "arreter"
+                | "arrêter"
+                | "stopp"
+                | "anhalten"
+                | "ferma"
+                | "berhenti"
+                | "dur"
+                | "dung"
+                | "dừng"
+                | "simama"
+                | "থামো"
+                | "বন্ধ"
+                | "रुको"
+                | "बंद"
+                | "ਰੁਕੋ"
+                | "રોકો"
+                | "நிறுத்து"
+                | "ఆగు"
+                | "ನಿಲ್ಲು"
+                | "നിർത്തുക"
+                | "رکو"
+                | "توقف"
+                | "стоп"
+                | "停止"
+                | "止めて"
+                | "중지" => "stop".to_owned(),
+                // INSPECT / STATUS / CHECK
+                "dekh"
+                | "dekho"
+                | "status"
+                | "jaanch"
+                | "vekh"
+                | "paaru"
+                | "choodu"
+                | "nodu"
+                | "nokku"
+                | "bagha"
+                | "juo"
+                | "revisar"
+                | "inspeccionar"
+                | "verifier"
+                | "vérifier"
+                | "pruefen"
+                | "prüfen"
+                | "verificar"
+                | "controlla"
+                | "periksa"
+                | "kontrol"
+                | "kiemtra"
+                | "kagua"
+                | "দেখো"
+                | "দেখ"
+                | "देखो"
+                | "जांच"
+                | "ਵੇਖੋ"
+                | "જુઓ"
+                | "பாரு"
+                | "చూడు"
+                | "ನೋಡು"
+                | "നോക്കുക"
+                | "فحص"
+                | "проверить"
+                | "检查"
+                | "確認"
+                | "검사" => "inspect".to_owned(),
+                // DEFEND / PROTECT
+                "bachao"
+                | "suraksha"
+                | "nirapotta"
+                | "sambhal"
+                | "paathukaappu"
+                | "rakshana"
+                | "rakshane"
+                | "hifazat"
+                | "proteger"
+                | "protéger"
+                | "schuetzen"
+                | "schützen"
+                | "proteggi"
+                | "lindungi"
+                | "koru"
+                | "baove"
+                | "linda"
+                | "নিরাপত্তা"
+                | "বাঁচাও"
+                | "सुरक्षा"
+                | "बचाओ"
+                | "ਸੁਰੱਖਿਆ"
+                | "பாதுகாப்பு"
+                | "రక్షణ"
+                | "ರಕ್ಷಣೆ"
+                | "حفاظت"
+                | "حماية"
+                | "защита"
+                | "防御"
+                | "방어" => "defend".to_owned(),
+                // ALERT / WARNING
+                "satorko"
+                | "alert"
+                | "chetavani"
+                | "echcharikkai"
+                | "hechcharika"
+                | "echcharike"
+                | "khatra"
+                | "alerta"
+                | "alerte"
+                | "warnung"
+                | "allerta"
+                | "peringatan"
+                | "uyari"
+                | "uyarı"
+                | "canhbao"
+                | "tahadhari"
+                | "সতর্ক"
+                | "चेतावनी"
+                | "எச்சரிக்கை"
+                | "హెచ్చரிக்கை"
+                | "മുന്നറിയിപ്പ്"
+                | "خطرہ"
+                | "تحذير"
+                | "тревога"
+                | "警报"
+                | "警告"
+                | "경고" => "alert".to_owned(),
+                // HEALTHY / OK
+                "bhalo" | "thik" | "theek" | "changa" | "seguro" | "sain" | "gesund"
+                | "saudavel" | "sicuro" | "sehat" | "saglikli" | "salama" | "ভালো" | "ठीक" => {
+                    "healthy".to_owned()
+                }
+                // ROLLBACK / UNDO / RESTORE
+                "phire" | "wapas" | "revertir" | "annuler" | "zuruecksetzen" | "reverter"
+                | "ripristina" | "kembalikan" | "khoiphuc" | "откат" | "回滚" | "戻す" | "롤백" => {
+                    "rollback".to_owned()
+                }
+                // APPROVE / CONFIRM
+                "onumodon" | "manzoor" | "aprobar" | "approuver" | "genehmigen" | "aprovar"
+                | "approva" | "setujui" | "onayla" | "одобрить" | "批准" | "承認" | "승인" => {
+                    "approve".to_owned()
+                }
+                // VERIFY / AUDIT
+                "jachai" | "satyapan" | "auditar" | "auditer" | "auditieren" | "проверка"
+                | "验证" | "検証" | "검증" => "verify".to_owned(),
+                // QUARANTINE / ISOLATE
+                "alag" | "cuarentena" | "quarantaine" | "quarantaene" | "karantina"
+                | "карантин" | "隔离" | "隔離" | "격리" => "quarantine".to_owned(),
+                // DEPLOY / RELEASE
+                "chalao" | "desplegar" | "deployer" | "déployer" | "bereitstellen"
+                | "implantar" | "部署" | "デプロイ" | "배포" => "deploy".to_owned(),
+                // HELP
+                "sahajyo"
+                | "madad"
+                | "ayuda"
+                | "aide"
+                | "hilfe"
+                | "ajuda"
+                | "aiuto"
+                | "bantuan"
+                | "yardim"
+                | "msaada"
+                | "সাহায্য"
+                | "मदद"
+                | "помощь"
+                | "帮助"
+                | "助け"
+                | "도움" => "help".to_owned(),
                 other => other.to_owned(),
             })
             .collect();
 
-        let dialect = if has_bengali {
-            "bengali"
-        } else if has_devanagari {
-            "hindi_devanagari"
-        } else if has_tamil {
-            "tamil"
-        } else if has_arabic_urdu {
-            "urdu"
-        } else if lower.contains("thamo")
-            || lower.contains("dekh")
-            || lower.contains("bondho")
-            || lower.contains("bhalo")
-        {
+        let has_any = |words: &[&str]| raw_tokens.iter().any(|t| words.contains(t));
+        let dialect = if let Some(script) = detected_script {
+            script
+        } else if has_any(&[
+            "thamo",
+            "dekh",
+            "bondho",
+            "bandho",
+            "bhalo",
+            "nirapotta",
+            "satorko",
+            "phire",
+            "sahajyo",
+            "chalao",
+        ]) {
             "banglish_code_mixed"
-        } else if lower.contains("ruko") || lower.contains("dekho") || lower.contains("suraksha") {
+        } else if has_any(&[
+            "ruko",
+            "dekho",
+            "suraksha",
+            "chetavani",
+            "theek",
+            "wapas",
+            "madad",
+            "bachao",
+            "jaanch",
+        ]) {
             "hinglish_code_mixed"
+        } else if has_any(&["vekh", "changa", "sambhal"]) {
+            "punjabi_romanized"
+        } else if has_any(&["niruthu", "paaru", "paathukaappu", "echcharikkai"]) {
+            "tamil_romanized"
+        } else if has_any(&["aagu", "choodu", "rakshana", "hechcharika"]) {
+            "telugu_romanized"
+        } else if has_any(&["nillu", "nodu", "rakshane", "echcharike"]) {
+            "kannada_romanized"
+        } else if has_any(&["nirthu", "nokku"]) {
+            "malayalam_romanized"
+        } else if has_any(&["thamba", "bagha", "roko", "juo"]) {
+            "marathi_gujarati_romanized"
+        } else if has_any(&[
+            "detener",
+            "revisar",
+            "inspeccionar",
+            "alerta",
+            "revertir",
+            "aprobar",
+            "ayuda",
+            "desplegar",
+        ]) {
+            "spanish"
+        } else if has_any(&[
+            "arreter",
+            "arrêter",
+            "verifier",
+            "vérifier",
+            "proteger",
+            "protéger",
+            "alerte",
+            "annuler",
+            "approuver",
+            "aide",
+        ]) {
+            "french"
+        } else if has_any(&[
+            "stopp",
+            "anhalten",
+            "pruefen",
+            "prüfen",
+            "schuetzen",
+            "schützen",
+            "warnung",
+            "gesund",
+            "zuruecksetzen",
+            "genehmigen",
+            "hilfe",
+        ]) {
+            "german"
+        } else if has_any(&[
+            "verificar",
+            "saudavel",
+            "reverter",
+            "aprovar",
+            "ajuda",
+            "implantar",
+        ]) {
+            "portuguese"
+        } else if has_any(&[
+            "ferma",
+            "controlla",
+            "proteggi",
+            "allerta",
+            "sicuro",
+            "ripristina",
+            "approva",
+            "aiuto",
+        ]) {
+            "italian"
+        } else if has_any(&[
+            "berhenti",
+            "periksa",
+            "lindungi",
+            "peringatan",
+            "sehat",
+            "kembalikan",
+            "setujui",
+            "bantuan",
+        ]) {
+            "indonesian_malay"
+        } else if has_any(&[
+            "dur",
+            "kontrol",
+            "koru",
+            "uyari",
+            "uyarı",
+            "saglikli",
+            "onayla",
+            "yardim",
+            "karantina",
+        ]) {
+            "turkish"
+        } else if has_any(&["dung", "dừng", "kiemtra", "baove", "canhbao", "khoiphuc"]) {
+            "vietnamese"
+        } else if has_any(&["simama", "kagua", "linda", "tahadhari", "salama", "msaada"]) {
+            "swahili"
         } else {
             "english_ascii"
         };

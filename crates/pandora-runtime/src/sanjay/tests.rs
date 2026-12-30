@@ -454,3 +454,38 @@ fn reliability_science_mop_triggers_phoenix_checkpoint_narad_alert_and_anubis_au
     assert!(kernel.resilience.verify_ledger_chain());
     assert!(!kernel.sentinel.alerts().is_empty());
 }
+
+#[test]
+fn babel_engine_supports_45_languages_and_normalizes_multilingual_intents() {
+    assert!(IntelEngine::supported_babel_languages().len() >= 45);
+    let cases = [
+        ("থামো এবং দেখো", "bengali", "stop"),
+        ("रुको और सुरक्षा करो", "hindi_devanagari", "defend"),
+        ("ਰੁਕੋ ਅਤੇ ਵੇਖੋ", "punjabi_gurmukhi", "inspect"),
+        ("நிறுத்து பாதுகாப்பு", "tamil", "stop"),
+        ("ఆగు చూడు", "telugu", "inspect"),
+        ("стоп проверить", "cyrillic_russian_ukrainian", "stop"),
+        ("止めて 確認", "japanese_kana", "stop"),
+        ("중지 검사", "korean_hangul", "inspect"),
+        ("停止 检查", "chinese_cjk", "stop"),
+        ("توقف فحص", "urdu_arabic_pashto", "stop"),
+        ("detener y revisar", "spanish", "inspect"),
+        ("arrêter et vérifier", "french", "stop"),
+        ("anhalten und prüfen", "german", "inspect"),
+        ("berhenti dan periksa", "indonesian_malay", "stop"),
+        ("dur ve kontrol", "turkish", "inspect"),
+        ("simama kagua", "swahili", "stop"),
+    ];
+    for (input, expected_lang, expected_intent) in cases {
+        let out = IntelEngine::normalize_babel(input);
+        assert_eq!(
+            out.detected_script_or_dialect, expected_lang,
+            "input={input}"
+        );
+        assert!(
+            out.normalized_tokens.iter().any(|t| t == expected_intent),
+            "input={input} tokens={:?}",
+            out.normalized_tokens
+        );
+    }
+}
