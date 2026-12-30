@@ -653,6 +653,12 @@ impl EpisodeReliabilityGuard {
             .saturating_sub(self.cumulative_input_tokens)
     }
 
+    /// Returns `true` when >= 85% of the per-episode input token budget has been consumed.
+    pub fn is_budget_critical(&self) -> bool {
+        self.cumulative_input_tokens.saturating_mul(100)
+            >= self.input_token_budget.saturating_mul(85)
+    }
+
     pub fn latest_entropy_bits(&self) -> f64 {
         self.entropy_history.last().copied().unwrap_or(0.0)
     }
@@ -1096,6 +1102,7 @@ mod tests {
         let mut guard = EpisodeReliabilityGuard::default();
         guard.record_step("read_file", "Cargo.toml", 2_500);
         assert_eq!(guard.step_count(), 1);
+        assert!(!guard.is_budget_critical());
         assert_eq!(
             guard.remaining_token_budget(),
             DEFAULT_EPISODE_INPUT_TOKEN_BUDGET - 2_500
