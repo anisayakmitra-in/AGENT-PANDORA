@@ -2155,6 +2155,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     description: "Fetch SANJAY Sentinel alert, canary, dampening, and fast-lane telemetry",
                     inputSchema: { type: "object", properties: {} },
                     execute: async () => (await fetch("/api/sanjay/sentinel")).json()
+                },
+                {
+                    name: "pandora_get_reliability_thresholds",
+                    description: "Fetch calibrated arXiv:2603.29231v1 Reliability Science MOP and circuit-breaker thresholds",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/reliability/thresholds")).json()
                 }
             ];
             for (const t of webMcpTools) {
