@@ -913,6 +913,11 @@ impl AgentRewindCheckpoint {
     pub fn is_clean(&self) -> bool {
         self.verified_turn_count > 0 && self.avoid_constraints.is_empty()
     }
+
+    /// Returns the number of extracted avoidance constraints.
+    pub fn constraint_count(&self) -> usize {
+        self.avoid_constraints.len()
+    }
 }
 
 #[cfg(test)]
@@ -1195,6 +1200,7 @@ mod tests {
         assert_eq!(cp.avoid_constraints, vec!["do not call /v0/broken"]);
         assert!(cp.has_constraints());
         assert!(!cp.is_clean());
+        assert_eq!(cp.constraint_count(), 1);
         let snap = guard.snapshot();
         assert_eq!(snap.step_count, 1);
         assert_eq!(snap.cumulative_input_tokens, 2_500);
