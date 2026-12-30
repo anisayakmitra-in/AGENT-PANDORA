@@ -558,10 +558,10 @@ fn sentinel_fast_lane_len_and_clear_alerts_work() {
     kernel
         .sentinel
         .push_fast_lane(super::sentinel::FastLaneEvent {
-            event_id: "fl-1".into(),
-            priority: 1,
-            payload: "urgent".into(),
             timestamp_micros: 1000,
+            source: SanjayModuleId::HermesIntelligenceNode,
+            priority: 1,
+            payload_summary: "urgent".into(),
         });
     assert_eq!(kernel.sentinel.fast_lane_len(), 1);
     assert!(kernel.sentinel.pop_fast_lane().is_some());
@@ -587,12 +587,7 @@ fn bop_bus_reports_online_epoch_and_peer_count() {
     assert!(bus.is_online());
     assert_eq!(bus.active_epoch(), 1);
     assert_eq!(bus.online_peer_count(), 0);
-    bus.register_peer(super::bus::MeshPeer {
-        peer_id: "peer-1".into(),
-        trust_fingerprint: "fp-1".into(),
-        relay_enabled: true,
-        online: true,
-    });
+    bus.register_peer("peer-1", true);
     assert_eq!(bus.online_peer_count(), 1);
 }
 
