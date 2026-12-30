@@ -49,6 +49,8 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? _reliabilityStatus;
   Map<String, dynamic>? _sanjayStatus;
   Map<String, dynamic>? _panoptikonStatus;
+  Map<String, dynamic>? _sanjayPafm;
+  Map<String, dynamic>? _babelResult;
   String? _dotsFeedback;
   bool _dotsFeedbackIsError = false;
   String? _browserCheckResult;
@@ -555,6 +557,30 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? get reliabilityStatus => _reliabilityStatus;
   Map<String, dynamic>? get sanjayStatus => _sanjayStatus;
   Map<String, dynamic>? get panoptikonStatus => _panoptikonStatus;
+  Map<String, dynamic>? get sanjayPafm => _sanjayPafm;
+  Map<String, dynamic>? get babelResult => _babelResult;
+
+  Future<void> checkSanjayPafm({int impaired = 12}) async {
+    try {
+      _sanjayPafm = await repository.loadSanjayPafm(impaired: impaired);
+      notifyListeners();
+    } catch (e) {
+      _error = 'PAFM probe failed: $e';
+      notifyListeners();
+    }
+  }
+
+  Future<void> normalizeBabelText(String text) async {
+    final clean = text.trim();
+    if (clean.isEmpty) return;
+    try {
+      _babelResult = await repository.normalizeBabel(clean);
+      notifyListeners();
+    } catch (e) {
+      _error = 'Babel normalize failed: $e';
+      notifyListeners();
+    }
+  }
 
   Future<void> refreshDefenseAndReliability() async {
     try {

@@ -1319,6 +1319,13 @@ class _FactoryTabState extends State<_FactoryTab> {
                       ),
                     ),
                     OutlinedButton.icon(
+                      key: const ValueKey('probe_pafm_btn'),
+                      onPressed: () => viewModel.checkSanjayPafm(impaired: 12),
+                      icon: const Icon(Icons.crisis_alert_outlined, size: 18),
+                      label: const Text('PAFM'),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
                       key: const ValueKey('refresh_defense_reliability_btn'),
                       onPressed: viewModel.refreshDefenseAndReliability,
                       icon: const Icon(Icons.shield_outlined, size: 18),
@@ -1328,11 +1335,20 @@ class _FactoryTabState extends State<_FactoryTab> {
                 ),
                 const SizedBox(height: 8),
                 if (viewModel.reliabilityStatus == null &&
-                    viewModel.sanjayStatus == null)
+                    viewModel.sanjayStatus == null &&
+                    viewModel.sanjayPafm == null)
                   const Text(
                     'Tap Sync to fetch MOP entropy thresholds, SANJAY 28, and PANOPTIKON 31 status.',
                   )
                 else ...[
+                  if (viewModel.sanjayPafm != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        'PAFM: ${viewModel.sanjayPafm!['active'] == true ? 'ACTIVE (T3 SUSPENDED)' : 'STANDBY'} '
+                        '(${viewModel.sanjayPafm!['impaired_count'] ?? 0}/${viewModel.sanjayPafm!['total_modules'] ?? 28})',
+                      ),
+                    ),
                   if (viewModel.reliabilityStatus != null)
                     Text(
                       'Reliability (${viewModel.reliabilityStatus!['framework'] ?? 'arXiv:2603.29231v1'}): '

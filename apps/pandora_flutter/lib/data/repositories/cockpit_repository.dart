@@ -146,4 +146,10 @@ class CockpitRepository {
 
   Future<Map<String, dynamic>> loadPanoptikonStatus() =>
       service.fetchPanoptikonStatus();
+
+  Future<Map<String, dynamic>> loadSanjayPafm({int impaired = 0}) =>
+      service.fetchSanjayPafm(impaired: impaired);
+
+  Future<Map<String, dynamic>> normalizeBabel(String text) =>
+      service.normalizeBabel(text);
 }

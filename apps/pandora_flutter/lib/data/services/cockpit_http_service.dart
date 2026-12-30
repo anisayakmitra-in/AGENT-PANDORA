@@ -493,5 +493,27 @@ class CockpitHttpService {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> fetchSanjayPafm({int impaired = 0}) async {
+    final uri = _loopbackUri('/api/sanjay/pafm?impaired=$impaired');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) {
+      throw Exception('PAFM HTTP ${response.statusCode}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> normalizeBabel(String text) async {
+    final uri = _loopbackUri('/api/sanjay/babel');
+    final response = await _postWithRetry(
+      uri,
+      body: jsonEncode({'text': text.trim()}),
+      timeout: const Duration(seconds: 6),
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Babel HTTP ${response.statusCode}: ${response.body}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   void dispose() => _client.close();
 }
