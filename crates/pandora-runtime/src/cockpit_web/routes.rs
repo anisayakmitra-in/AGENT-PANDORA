@@ -766,6 +766,21 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("GET", "/api/sanjay/bus") => {
+            let kernel = crate::sanjay::SanjayKernel::default();
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({
+                    "online": kernel.bus.is_online(),
+                    "active_epoch": kernel.bus.active_epoch(),
+                    "online_peers": kernel.bus.online_peer_count(),
+                    "offline_queue_len": kernel.bus.offline_queue_len(),
+                }),
+                local_port,
+            )?;
+        }
         ("GET", "/api/sanjay/pafm") => {
             use crate::sanjay::{ALL_SANJAY_MODULES, ModuleHealth, SanjayModuleId};
             let query = raw_path.split_once('?').map(|(_, q)| q).unwrap_or("");
@@ -1206,6 +1221,12 @@ pub(super) fn handle_connection(
                         "description": "Fetch SANJAY Rudra's Wraith governance tiers, PAFM state, and dead-reckoning status",
                         "method": "GET",
                         "endpoint": "/api/sanjay/governance"
+                    },
+                    {
+                        "name": "pandora_get_sanjay_bus",
+                        "description": "Fetch SANJAY B.O.P. zero-trust bus connectivity, epoch, and Indra's Net queue status",
+                        "method": "GET",
+                        "endpoint": "/api/sanjay/bus"
                     }
                 ]
             });
