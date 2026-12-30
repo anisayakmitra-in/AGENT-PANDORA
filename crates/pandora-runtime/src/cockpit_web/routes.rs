@@ -781,6 +781,22 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("GET", "/api/sanjay/command") => {
+            let kernel = crate::sanjay::SanjayKernel::default();
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({
+                    "plan_count": kernel.command.plan_count(),
+                    "order_count": kernel.command.order_count(),
+                    "pending_apollo_writes": kernel.command.pending_write_count(),
+                    "unacknowledged_orders": kernel.command.unacknowledged_order_count(),
+                    "chanakya_stop_active": kernel.command.is_chanakya_stop_active(),
+                }),
+                local_port,
+            )?;
+        }
         ("GET", "/api/sanjay/pafm") => {
             use crate::sanjay::{ALL_SANJAY_MODULES, ModuleHealth, SanjayModuleId};
             let query = raw_path.split_once('?').map(|(_, q)| q).unwrap_or("");
@@ -1270,6 +1286,12 @@ pub(super) fn handle_connection(
                         "description": "Test whether a .panoptikonignore rule suppresses a finding code or is blocked by the safety floor",
                         "method": "POST",
                         "endpoint": "/api/panoptikon/ignore-check"
+                    },
+                    {
+                        "name": "pandora_get_sanjay_command",
+                        "description": "Fetch SANJAY Command Hub plan, order, Apollo write, and CHANAKYA STOP counts",
+                        "method": "GET",
+                        "endpoint": "/api/sanjay/command"
                     }
                 ]
             });
