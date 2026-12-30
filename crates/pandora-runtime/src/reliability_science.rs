@@ -522,6 +522,11 @@ impl EpisodeReliabilitySummary {
     pub fn is_budget_critical(&self, budget: u64) -> bool {
         self.budget_utilization_pct(budget) >= 85.0
     }
+
+    /// Returns `true` when no MOP context resets were triggered.
+    pub const fn is_clean(&self) -> bool {
+        self.resets_triggered == 0
+    }
 }
 
 /// Live per-episode reliability guard combining MOP sliding-window entropy,
@@ -1196,6 +1201,7 @@ mod tests {
         assert!((snap.budget_utilization_pct(10_000) - 25.0).abs() < 1e-9);
         assert!(!snap.is_budget_critical(10_000));
         assert!(snap.is_budget_critical(2_500));
+        assert!(snap.is_clean());
         let b = BucketReliability {
             bucket: DurationBucket::Long,
             episodes: 2,
