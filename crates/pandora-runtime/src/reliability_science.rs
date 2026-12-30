@@ -727,6 +727,16 @@ impl SettlingDetector {
             .collect();
         distinct.len() <= 2
     }
+
+    /// Clears recorded state hashes after a rewind or context reset.
+    pub fn reset(&mut self) {
+        self.recent_state_hashes.clear();
+    }
+
+    /// Returns the number of state hashes currently in the sliding window.
+    pub fn observed_count(&self) -> usize {
+        self.recent_state_hashes.len()
+    }
 }
 
 /// Conversation turn tagged with verification status for `arXiv:2605.08563` Retry Decontamination.
@@ -952,6 +962,9 @@ mod tests {
         assert!(!settler.observe_state_hash("h2"));
         assert!(!settler.observe_state_hash("h1"));
         assert!(settler.observe_state_hash("h2")); // 2-cycle over 4 steps -> settled!
+        assert_eq!(settler.observed_count(), 4);
+        settler.reset();
+        assert_eq!(settler.observed_count(), 0);
 
         // 3. Retry context decontamination (arXiv:2605.08563)
         let turns = vec![
