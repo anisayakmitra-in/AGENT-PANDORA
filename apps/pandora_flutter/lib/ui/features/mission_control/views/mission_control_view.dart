@@ -1350,6 +1350,13 @@ class _FactoryTabState extends State<_FactoryTab> {
                       ),
                     ),
                     OutlinedButton.icon(
+                      key: const ValueKey('probe_bus_gov_btn'),
+                      onPressed: viewModel.refreshSanjayBusAndGovernance,
+                      icon: const Icon(Icons.hub_outlined, size: 18),
+                      label: const Text('Bus'),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
                       key: const ValueKey('probe_babel_btn'),
                       onPressed: () =>
                           viewModel.normalizeBabelText('Thamo status dekh'),
@@ -1381,6 +1388,15 @@ class _FactoryTabState extends State<_FactoryTab> {
                     'Tap Sync to fetch MOP entropy thresholds, SANJAY 28, and PANOPTIKON 31 status.',
                   )
                 else ...[
+                  if (viewModel.sanjayBus != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        'B.O.P. Bus: ${viewModel.sanjayBus!['online'] == true ? 'ONLINE' : 'OFFLINE'} • '
+                        'epoch ${viewModel.sanjayBus!['active_epoch'] ?? 1} • '
+                        'peers ${viewModel.sanjayBus!['online_peers'] ?? 0}',
+                      ),
+                    ),
                   if (viewModel.babelResult != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
