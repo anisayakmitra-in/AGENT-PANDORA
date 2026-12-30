@@ -1380,6 +1380,13 @@ class _FactoryTabState extends State<_FactoryTab> {
                       ),
                     ),
                     OutlinedButton.icon(
+                      key: const ValueKey('probe_sentinel_btn'),
+                      onPressed: viewModel.refreshSanjaySentinel,
+                      icon: const Icon(Icons.radar_outlined, size: 18),
+                      label: const Text('Sentinel'),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
                       key: const ValueKey('probe_cmd_res_btn'),
                       onPressed: viewModel.refreshSanjayCommandAndResilience,
                       icon: const Icon(Icons.memory_outlined, size: 18),
@@ -1448,6 +1455,14 @@ class _FactoryTabState extends State<_FactoryTab> {
                       child: Text(
                         'Anubis Ledger: ${viewModel.sanjayResilience!['ledger_len'] ?? 0} entries '
                         '(${viewModel.sanjayResilience!['chain_valid'] == true ? 'VALID' : 'BROKEN'})',
+                      ),
+                    ),
+                  if (viewModel.sanjaySentinel != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        'Sentinel: ${viewModel.sanjaySentinel!['alert_count'] ?? 0} alerts • '
+                        '${viewModel.sanjaySentinel!['canary_count'] ?? 0} canaries',
                       ),
                     ),
                   if (viewModel.babelResult != null)
