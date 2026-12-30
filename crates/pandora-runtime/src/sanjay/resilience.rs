@@ -234,6 +234,10 @@ impl ResilienceEngine {
         self.ledger.is_empty()
     }
 
+    pub fn notification_count(&self) -> usize {
+        self.notifications.len()
+    }
+
     pub fn snapshot_count(&self) -> usize {
         self.snapshots.len()
     }
