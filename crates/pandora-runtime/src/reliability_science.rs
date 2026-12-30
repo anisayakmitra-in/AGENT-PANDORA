@@ -501,6 +501,11 @@ impl EpisodeReliabilitySummary {
         }
         ((self.cumulative_input_tokens as f64 / budget as f64) * 100.0).clamp(0.0, 100.0)
     }
+
+    /// Returns `true` when >= 85% of `budget` has been consumed.
+    pub fn is_budget_critical(&self, budget: u64) -> bool {
+        self.budget_utilization_pct(budget) >= 85.0
+    }
 }
 
 /// Live per-episode reliability guard combining MOP sliding-window entropy,
@@ -1171,6 +1176,8 @@ mod tests {
         assert_eq!(snap.step_count, 1);
         assert_eq!(snap.cumulative_input_tokens, 2_500);
         assert!((snap.budget_utilization_pct(10_000) - 25.0).abs() < 1e-9);
+        assert!(!snap.is_budget_critical(10_000));
+        assert!(snap.is_budget_critical(2_500));
         let b = BucketReliability {
             bucket: DurationBucket::Long,
             episodes: 2,
