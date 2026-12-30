@@ -589,6 +589,37 @@ impl EpisodeReliabilityGuard {
     pub const fn resets_triggered(&self) -> u32 {
         self.resets_triggered
     }
+
+    pub const fn step_count(&self) -> usize {
+        self.step_count
+    }
+
+    pub const fn remaining_token_budget(&self) -> u64 {
+        self.input_token_budget
+            .saturating_sub(self.cumulative_input_tokens)
+    }
+
+    pub fn latest_entropy_bits(&self) -> f64 {
+        self.entropy_history.last().copied().unwrap_or(0.0)
+    }
+
+    /// Constructs an `AgentRewindCheckpoint` (`arXiv:2608.14380`) by decontaminating
+    /// failed retry turns (`arXiv:2605.08563`) and binding the current step + Merkle root.
+    pub fn build_rewind_checkpoint(
+        &self,
+        checkpoint_id: impl Into<String>,
+        workspace_merkle_root: impl Into<String>,
+        turns: &[TurnRecord],
+    ) -> AgentRewindCheckpoint {
+        let (clean, constraints) = decontaminate_retry_history(turns);
+        AgentRewindCheckpoint {
+            checkpoint_id: checkpoint_id.into(),
+            step: self.step_count,
+            workspace_merkle_root: workspace_merkle_root.into(),
+            verified_turn_count: clean.len(),
+            avoid_constraints: constraints,
+        }
+    }
 }
 
 /// Unbiased Chen et al. `reliability@k` estimator over `n` independent rollouts where `c`
@@ -960,5 +991,19 @@ mod tests {
                 .iter()
                 .any(|f| f.code == "ECHO_UNFAITHFUL_WORK_REPORT")
         );
+
+        // 6. EpisodeReliabilityGuard telemetry helpers & build_rewind_checkpoint
+        let mut guard = EpisodeReliabilityGuard::default();
+        guard.record_step("read_file", "Cargo.toml", 2_500);
+        assert_eq!(guard.step_count(), 1);
+        assert_eq!(
+            guard.remaining_token_budget(),
+            DEFAULT_EPISODE_INPUT_TOKEN_BUDGET - 2_500
+        );
+        assert!((guard.latest_entropy_bits() - 0.0).abs() < 1e-9);
+        let cp = guard.build_rewind_checkpoint("ckpt-1", "merkle-abc", &turns);
+        assert_eq!(cp.step, 1);
+        assert_eq!(cp.verified_turn_count, 1);
+        assert_eq!(cp.avoid_constraints, vec!["do not call /v0/broken"]);
     }
 }
