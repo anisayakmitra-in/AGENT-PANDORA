@@ -1273,6 +1273,14 @@ class _FactoryTabState extends State<_FactoryTab> {
                       ),
                     ),
                     OutlinedButton.icon(
+                      key: const ValueKey('probe_moloch_btn'),
+                      onPressed: () =>
+                          viewModel.runMolochPreflight('force-push'),
+                      icon: const Icon(Icons.gavel_outlined, size: 18),
+                      label: const Text('MOLOCH'),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
                       key: const ValueKey('refresh_gorgon_btn'),
                       onPressed: viewModel.refreshGorgonTrend,
                       icon: const Icon(Icons.trending_up_outlined, size: 18),
@@ -1288,6 +1296,13 @@ class _FactoryTabState extends State<_FactoryTab> {
                   ],
                 ),
                 const SizedBox(height: 8),
+                if (viewModel.molochPreflight != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      'MOLOCH Gate: ${viewModel.molochPreflight!['blocked'] == true ? 'BLOCKED' : 'ALLOWED'}',
+                    ),
+                  ),
                 if (viewModel.gorgonTrend != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
