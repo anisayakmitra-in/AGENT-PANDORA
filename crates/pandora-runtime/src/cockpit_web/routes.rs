@@ -833,6 +833,22 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("GET", "/api/sanjay/sentinel") => {
+            let kernel = crate::sanjay::SanjayKernel::default();
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({
+                    "alert_count": kernel.sentinel.alert_count(),
+                    "critical_alert_count": kernel.sentinel.critical_alert_count(),
+                    "dampened_count": kernel.sentinel.dampened_count(),
+                    "canary_count": kernel.sentinel.canary_count(),
+                    "fast_lane_len": kernel.sentinel.fast_lane_len(),
+                }),
+                local_port,
+            )?;
+        }
         ("GET", "/api/sanjay/pafm") => {
             use crate::sanjay::{ALL_SANJAY_MODULES, ModuleHealth, SanjayModuleId};
             let query = raw_path.split_once('?').map(|(_, q)| q).unwrap_or("");
@@ -1417,6 +1433,12 @@ pub(super) fn handle_connection(
                         "description": "Fetch total count of consolidated SANJAY defensive modules",
                         "method": "GET",
                         "endpoint": "/api/sanjay/modules/count"
+                    },
+                    {
+                        "name": "pandora_get_sanjay_sentinel",
+                        "description": "Fetch SANJAY Sentinel alert, canary, dampening, and fast-lane telemetry",
+                        "method": "GET",
+                        "endpoint": "/api/sanjay/sentinel"
                     }
                 ]
             });
