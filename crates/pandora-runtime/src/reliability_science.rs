@@ -151,6 +151,11 @@ impl EpisodeRecord {
     pub const fn has_infra_error(&self) -> bool {
         self.infrastructure_error
     }
+
+    /// Returns `true` if this episode was blocked by security scanning.
+    pub const fn is_security_blocked(&self) -> bool {
+        self.security_blocked
+    }
 }
 
 /// Capability-tier bifurcation derived from VAF + long-horizon pass@1 (Section 6.2).
@@ -1200,5 +1205,6 @@ mod tests {
         assert_eq!(eps[0].step_count(), 0);
         assert!(!eps[0].is_long_horizon());
         assert!(!eps[0].has_infra_error());
+        assert!(!eps[0].is_security_blocked());
     }
 }
