@@ -2119,6 +2119,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     description: "Fetch SANJAY Anubis Ledger integrity, snapshot count, and Phoenix Core notification telemetry",
                     inputSchema: { type: "object", properties: {} },
                     execute: async () => (await fetch("/api/sanjay/resilience")).json()
+                },
+                {
+                    name: "pandora_get_panoptikon_summary",
+                    description: "Fetch baseline PANOPTIKON 31-module score and severity summary",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/panoptikon/summary")).json()
                 }
             ];
             for (const t of webMcpTools) {
