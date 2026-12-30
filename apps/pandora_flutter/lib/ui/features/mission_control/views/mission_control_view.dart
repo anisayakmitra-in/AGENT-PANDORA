@@ -1431,6 +1431,14 @@ class _FactoryTabState extends State<_FactoryTab> {
                   ],
                 ),
                 const SizedBox(height: 8),
+                if (viewModel.txReadiness != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      'Rollback readiness (${viewModel.txReadiness!['tx_id'] ?? ''}): '
+                      '${viewModel.txReadiness!['ready'] == true ? 'CLEAN' : 'DIVERGED'}',
+                    ),
+                  ),
                 if (viewModel.patchTransactions.isEmpty)
                   const Text(
                     'No saved history yet.',
@@ -1447,7 +1455,14 @@ class _FactoryTabState extends State<_FactoryTab> {
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          if (tx['status'] == 'applied')
+                          if (tx['status'] == 'applied') ...[
+                            OutlinedButton(
+                              onPressed: () => viewModel.checkPatchTxReadiness(
+                                (tx['tx_id'] ?? '').toString(),
+                              ),
+                              child: const Text('Check'),
+                            ),
+                            const SizedBox(width: 6),
                             OutlinedButton(
                               onPressed: () => viewModel
                                   .rollbackPatchTransaction(
@@ -1455,6 +1470,7 @@ class _FactoryTabState extends State<_FactoryTab> {
                                   ),
                               child: const Text('Undo'),
                             ),
+                          ],
                         ],
                       ),
                     ),
