@@ -282,12 +282,4 @@ impl GovernanceEngine {
             devils_advocate_acknowledged,
         )
     }
-
-    pub const fn is_pafm_active(&self) -> bool {
-        self.pafm_active
-    }
-
-    pub const fn is_dead_reckoning_locked(&self) -> bool {
-        self.dead_reckoning_lockdown
-    }
 }
