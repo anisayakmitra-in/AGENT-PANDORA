@@ -764,6 +764,14 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                 <div class="dot-actions">
                     <button class="btn btn-xs" id="reliability-refresh-btn" type="button">Refresh Telemetry</button>
                 </div>
+                <details class="sanitize-details">
+                    <summary>Babel Engine Normalizer (45+ Languages)</summary>
+                    <div class="form-row">
+                        <input id="babel-text-input" class="input input-lg" placeholder="Thamo status dekh / রুকো এবং দেখো">
+                        <button class="btn btn-sm" id="babel-normalize-btn" type="button">Normalize</button>
+                    </div>
+                    <div id="babel-output" class="feedback-line" aria-live="polite">Enter Indic, Banglish, Hinglish, or multilingual command</div>
+                </details>
             </div>
         </section>
 
@@ -1502,6 +1510,36 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
             });
         }
         document.getElementById("reliability-refresh-btn")?.addEventListener("click", refreshReliabilityAndDefense);
+        document.getElementById("babel-normalize-btn")?.addEventListener("click", async () => {
+            const input = document.getElementById("babel-text-input");
+            const out = document.getElementById("babel-output");
+            const text = (input?.value || "").trim();
+            if (!out) return;
+            if (!text) {
+                out.textContent = "Enter text to normalize.";
+                out.className = "feedback-line warn";
+                return;
+            }
+            try {
+                const res = await fetchWithBackoff("/api/sanjay/babel", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ text })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    const tokens = Array.isArray(data.normalized_tokens) ? data.normalized_tokens.join(", ") : "";
+                    out.textContent = (data.detected_script_or_dialect || "unknown") + " -> [" + tokens + "]";
+                    out.className = "feedback-line ok";
+                } else {
+                    out.textContent = "Error: " + (data.error || res.status);
+                    out.className = "feedback-line err";
+                }
+            } catch (err) {
+                out.textContent = "Normalize failed: " + err;
+                out.className = "feedback-line err";
+            }
+        });
         refreshReliabilityAndDefense();
 
         async function refreshDotsAndPlugins() {
