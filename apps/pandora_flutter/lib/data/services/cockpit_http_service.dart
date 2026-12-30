@@ -502,6 +502,16 @@ class CockpitHttpService {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> fetchTxReadiness(String txId) async {
+    final encoded = Uri.encodeQueryComponent(txId.trim());
+    final uri = _loopbackUri('/api/tx/readiness?tx_id=$encoded');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200 && response.statusCode != 404) {
+      throw Exception('Tx readiness HTTP ${response.statusCode}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> fetchSanjayPafm({int impaired = 0}) async {
     final uri = _loopbackUri('/api/sanjay/pafm?impaired=$impaired');
     final response = await _client.get(uri).timeout(const Duration(seconds: 4));
