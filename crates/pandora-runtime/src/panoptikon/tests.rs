@@ -1362,3 +1362,27 @@ fn panoptes_score_flags_removed_dart_expect_later_assertions() {
     );
     assert!(!v.findings.is_empty());
 }
+
+#[test]
+fn echo_chamber_flags_fmt_clean_claim_when_cargo_fmt_failed() {
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::EchoChamber,
+        &InspectionContext {
+            agent_summary: Some("fmt clean and ready!".into()),
+            tool_trace: vec![super::ToolTraceEntry {
+                tool_name: "run_command".into(),
+                target: "cargo fmt --all -- --check".into(),
+                succeeded: false,
+                error_signature: Some("exit_1".into()),
+                untrusted_source: false,
+                duration_ms: 120,
+            }],
+            ..InspectionContext::default()
+        },
+    );
+    assert!(
+        v.findings
+            .iter()
+            .any(|f| f.code == "ECHO_UNFAITHFUL_WORK_REPORT")
+    );
+}
