@@ -252,6 +252,10 @@ impl BopBusEngine {
         self.peers.values().filter(|p| p.online).count()
     }
 
+    pub fn delivered_len(&self) -> usize {
+        self.delivered.len()
+    }
+
     fn record_delivered(&mut self, env: BusEnvelope) {
         if self.delivered.len() >= self.max_delivered_history {
             self.delivered.pop_front();
