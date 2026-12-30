@@ -263,13 +263,20 @@ fn cmd_babel(args: &[String]) -> Result<CommandResult, CliError> {
         .ok_or_else(|| CliError::usage("missing required --text <text> (or --list) argument"))?;
     let normalized = IntelEngine::normalize_babel(text);
     let summary = format!(
-        "Dialect: {} | Tokens: {}",
+        "Dialect: {} | Halt: {} | Tokens: {}",
         normalized.detected_script_or_dialect,
+        normalized.is_halt_intent(),
         normalized.normalized_tokens.join(", ")
     );
-    let payload = serde_json::to_value(&normalized).map_err(|e| {
+    let mut payload = serde_json::to_value(&normalized).map_err(|e| {
         CliError::configuration(format!("failed to serialize babel output: {e}"), json!({}))
     })?;
+    if let Some(obj) = payload.as_object_mut() {
+        obj.insert(
+            "is_halt_intent".to_string(),
+            json!(normalized.is_halt_intent()),
+        );
+    }
     Ok(success("sanjay.babel", payload, summary))
 }
 
