@@ -183,6 +183,8 @@ impl PanoptikonModule for ScyllaCharybdis {
                 super::contains_ascii_ci(bytes, b"drop table")
                     || super::contains_ascii_ci(bytes, b"truncate table")
                     || super::contains_ascii_ci(bytes, b"drop column")
+                    || super::contains_ascii_ci(bytes, b"drop schema")
+                    || super::contains_ascii_ci(bytes, b"drop index")
             }) {
                 findings.push(
                     Finding::new(
