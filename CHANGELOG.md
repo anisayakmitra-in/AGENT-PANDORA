@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Reliability Science, Cockpit Web/WebMCP, SANJAY & PANOPTIKON Hardening
+- **Cockpit Web & WebMCP (`crates/pandora-runtime/src/cockpit_web/`)**: Exposed `/api/reliability`, `/api/reliability/evaluate`, `/api/sanjay/status`, `/api/sanjay/babel`, `/api/sanjay/babel/languages`, `/api/sanjay/pafm`, `/api/sanjay/settling`, `/api/sanjay/decontaminate`, `/api/sanjay/governance`, `/api/sanjay/bus`, `/api/panoptikon/status`, `/api/panoptikon/pins`, `/api/panoptikon/gorgon`, `/api/panoptikon/moloch-check`, `/api/panoptikon/ignore-check`, and `/api/tx/readiness`, plus WebMCP tool registrations and live dashboard matrix panels.
+- **Reliability Science & SANJAY (`crates/pandora-runtime/src/reliability_science.rs`, `sanjay/`, `pandora-cli`)**: Added `EpisodeReliabilityGuard::snapshot()`, `build_rewind_checkpoint()`, `SettlingDetector::reset()`, `ParagonEngine` bounded TTL cache + `cache_hit_rate()`, `SanjayKernel` settling/rewind/governance bridges, and `pandora sanjay settling` / `decontaminate` CLI subcommands.
+- **PANOPTIKON & PatchTx (`crates/pandora-runtime/src/panoptikon/`, `patch_tx.rs`, `pandora-cli`)**: Added `PatchTxEngine::verify_rollback_readiness()` + `pandora tx readiness`, `GorgonTrendSummary`, `PanoptikonReport::blocking_findings()` / `finding_counts_by_severity()`, `MOLOCH` space/underscore normalization, `LetheProtocol` EC/PGP key detection, `BasiliskWatch` DOM XSS sinks, `ScyllaCharybdis` `TRUNCATE TABLE`/`DROP COLUMN`, and `ECHO_UNFAITHFUL_WORK_REPORT` non-suppressible floor.
+- **Flutter Companion Parity (`apps/pandora_flutter/`)**: Wired Reliability, SANJAY 28, PANOPTIKON 31, PAFM Cascade, Babel Normalizer, Gorgon Trend, B.O.P. Bus, Governance, MOLOCH preflight, and `PatchTx` rollback readiness into `CockpitHttpService`, `CockpitRepository`, `MissionControlViewModel`, and `MissionControlView`.
+
 ## v4.4.4
 
 ### PANOPTIKON 31-Module Suite, Spatial 3D Studio UI, Security Hardening & Flutter Parity
