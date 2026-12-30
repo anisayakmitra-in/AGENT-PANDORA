@@ -173,6 +173,18 @@ pub struct BucketReliability {
     pub median_mop_step: Option<usize>,
 }
 
+impl BucketReliability {
+    /// Returns `true` if any episode in this bucket experienced a MOP meltdown.
+    pub fn has_meltdowns(&self) -> bool {
+        self.meltdown_rate > 0.0
+    }
+
+    /// Difference between partial-progress GDS and strict binary pass@1.
+    pub fn pass_rate_gap(&self) -> f64 {
+        self.mean_gds - self.pass_at_1
+    }
+}
+
 /// Full Reliability Science Report for a model across duration buckets and domains.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ReliabilityReport {
@@ -1092,6 +1104,18 @@ mod tests {
         assert_eq!(snap.step_count, 1);
         assert_eq!(snap.cumulative_input_tokens, 2_500);
         assert!((snap.budget_utilization_pct(10_000) - 25.0).abs() < 1e-9);
+        let b = BucketReliability {
+            bucket: DurationBucket::Long,
+            episodes: 2,
+            pass_at_1: 0.5,
+            pass_k: 0.5,
+            mean_gds: 0.75,
+            gds_pass_gap: 0.25,
+            meltdown_rate: 0.5,
+            median_mop_step: Some(6),
+        };
+        assert!(b.has_meltdowns());
+        assert!((b.pass_rate_gap() - 0.25).abs() < 1e-9);
         assert_eq!(eps[0].step_count(), 0);
         assert!(!eps[0].is_long_horizon());
     }
