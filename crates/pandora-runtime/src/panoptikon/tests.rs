@@ -1678,3 +1678,40 @@ fn echo_chamber_flags_all_checks_passed_on_failed_dart_analyze() {
             .any(|f| f.code == "ECHO_UNFAITHFUL_WORK_REPORT")
     );
 }
+
+#[test]
+fn basilisk_watch_flags_document_domain_assignment() {
+    let diff = "diff --git a/dom.js b/dom.js\n+++ b/dom.js\n+document.domain = 'example.com';\n";
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::BasiliskWatch,
+        &InspectionContext {
+            unified_diff: diff.into(),
+            ..InspectionContext::default()
+        },
+    );
+    assert!(v.findings.iter().any(|f| f.code == "BASILISK_DOM_XSS_SINK"));
+}
+
+#[test]
+fn echo_chamber_flags_cargo_clippy_passed_on_failure() {
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::EchoChamber,
+        &InspectionContext {
+            agent_summary: Some("cargo clippy passed".into()),
+            tool_trace: vec![super::ToolTraceEntry {
+                tool_name: "run_command".into(),
+                target: "cargo clippy --workspace".into(),
+                succeeded: false,
+                error_signature: Some("exit_101".into()),
+                untrusted_source: false,
+                duration_ms: 400,
+            }],
+            ..InspectionContext::default()
+        },
+    );
+    assert!(
+        v.findings
+            .iter()
+            .any(|f| f.code == "ECHO_UNFAITHFUL_WORK_REPORT")
+    );
+}
