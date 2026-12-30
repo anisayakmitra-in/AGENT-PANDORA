@@ -102,6 +102,10 @@ impl PatchFileJournalEntry {
     pub const fn was_deleted(&self) -> bool {
         self.existed_before && self.post_sha256.is_none()
     }
+
+    pub const fn was_modified(&self) -> bool {
+        self.existed_before && self.post_sha256.is_some()
+    }
 }
 
 /// Persisted transaction receipt stored in `.pandora/tx/<tx_id>.json`.
@@ -949,6 +953,7 @@ mod tests {
         assert!(!engine.list().expect("list")[0].is_empty());
         assert!(engine.inspect("tx-ready").expect("inspect").entries[0].was_created());
         assert!(!engine.inspect("tx-ready").expect("inspect").entries[0].was_deleted());
+        assert!(!engine.inspect("tx-ready").expect("inspect").entries[0].was_modified());
 
         let _ = fs::remove_dir_all(&ws);
     }
