@@ -136,6 +136,16 @@ impl EpisodeRecord {
     pub fn passed_securely(&self) -> bool {
         self.passed() && !self.security_blocked
     }
+
+    /// Number of tool steps recorded in this episode.
+    pub fn step_count(&self) -> usize {
+        self.tool_sequence.len()
+    }
+
+    /// Returns `true` for `Long` and `VeryLong` duration buckets.
+    pub const fn is_long_horizon(&self) -> bool {
+        self.bucket.is_long_horizon()
+    }
 }
 
 /// Capability-tier bifurcation derived from VAF + long-horizon pass@1 (Section 6.2).
@@ -1042,5 +1052,7 @@ mod tests {
         let snap = guard.snapshot();
         assert_eq!(snap.step_count, 1);
         assert_eq!(snap.cumulative_input_tokens, 2_500);
+        assert_eq!(eps[0].step_count(), 0);
+        assert!(!eps[0].is_long_horizon());
     }
 }
