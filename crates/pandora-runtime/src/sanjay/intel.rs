@@ -103,6 +103,10 @@ impl BabelNormalizedText {
         intents.iter().any(|i| self.has_intent(i))
     }
 
+    pub fn contains_all_intents(&self, intents: &[&str]) -> bool {
+        !intents.is_empty() && intents.iter().all(|i| self.has_intent(i))
+    }
+
     pub fn detected_language(&self) -> &str {
         &self.detected_script_or_dialect
     }
