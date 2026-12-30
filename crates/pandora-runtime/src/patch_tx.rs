@@ -223,6 +223,38 @@ impl PatchTxEngine {
         Ok(receipt)
     }
 
+    /// Verifies whether all files touched by `tx_id` still match their recorded post-images,
+    /// returning a list of `rel_path`s that diverged on disk since the transaction was applied.
+    pub fn verify_rollback_readiness(&self, tx_id: &str) -> Result<Vec<String>, String> {
+        let receipt = self.inspect(tx_id)?;
+        if receipt.status == "rolled_back" {
+            return Err(format!("transaction '{tx_id}' is already rolled back"));
+        }
+        let canonical_root =
+            fs::canonicalize(&self.root).map_err(|e| format!("workspace root invalid: {e}"))?;
+        let mut conflicts = Vec::new();
+        for entry in &receipt.entries {
+            let target = resolve_tx_target(&canonical_root, &entry.rel_path)?;
+            match (&entry.post_sha256, target.exists()) {
+                (Some(expected_sha), true) => {
+                    let bytes = fs::read(&target).map_err(|e| {
+                        format!(
+                            "failed to read '{}' for readiness check: {e}",
+                            entry.rel_path
+                        )
+                    })?;
+                    if sha256_hex(&bytes) != *expected_sha {
+                        conflicts.push(entry.rel_path.clone());
+                    }
+                }
+                (Some(_), false) => conflicts.push(entry.rel_path.clone()),
+                (None, true) => conflicts.push(entry.rel_path.clone()),
+                (None, false) => {}
+            }
+        }
+        Ok(conflicts)
+    }
+
     /// List all persisted patch transactions, newest first.
     pub fn list(&self) -> Result<Vec<PatchTxSummary>, String> {
         let tx_dir = self.tx_dir();
@@ -792,6 +824,34 @@ mod tests {
             ],
         };
         assert!(engine.apply(&dup_tx).is_err());
+
+        let _ = fs::remove_dir_all(&ws);
+    }
+
+    #[test]
+    fn verify_rollback_readiness_detects_post_tx_divergence() {
+        let ws = temp_workspace("readiness");
+        let engine = PatchTxEngine::new(&ws);
+        let tx = PatchTransaction {
+            tx_id: "tx-ready".to_string(),
+            description: "Create file".to_string(),
+            ops: vec![PatchOp::Create {
+                rel_path: "note.txt".to_string(),
+                content: "v1".to_string(),
+            }],
+        };
+        engine.apply(&tx).expect("apply ok");
+        assert!(
+            engine
+                .verify_rollback_readiness("tx-ready")
+                .expect("readiness ok")
+                .is_empty()
+        );
+        fs::write(ws.join("note.txt"), "v2-external-edit").expect("external edit");
+        let conflicts = engine
+            .verify_rollback_readiness("tx-ready")
+            .expect("readiness check");
+        assert_eq!(conflicts, vec!["note.txt"]);
 
         let _ = fs::remove_dir_all(&ws);
     }
