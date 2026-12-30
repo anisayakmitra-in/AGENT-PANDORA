@@ -652,6 +652,22 @@ impl SanjayKernel {
         );
     }
 
+    /// Bridges a 31-module `PanoptikonReport` into Rudra's Wraith T1/T2/T3 governance gate.
+    pub fn governance_tier_for_report(
+        &self,
+        report: &crate::panoptikon::PanoptikonReport,
+        action_summary: &str,
+        dual_key: Option<&governance::DualKeyAuthorization>,
+        devils_advocate_acknowledged: bool,
+    ) -> governance::GateDecision {
+        self.governance.evaluate_panoptikon_report(
+            report,
+            action_summary,
+            dual_key,
+            devils_advocate_acknowledged,
+        )
+    }
+
     /// Evaluates current module health and updates PARAGON PAFM fallback state automatically.
     pub fn evaluate_pafm(&mut self, now_unix: u64) -> paragon::PafmStatus {
         let health_map = self.bus.health_snapshot();
