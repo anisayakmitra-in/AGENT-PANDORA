@@ -751,6 +751,16 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("GET", "/api/sanjay/babel/supported-count") => {
+            let count = crate::sanjay::intel::IntelEngine::supported_babel_languages().len();
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({ "count": count }),
+                local_port,
+            )?;
+        }
         ("GET", "/api/sanjay/governance") => {
             let kernel = crate::sanjay::SanjayKernel::default();
             write_json_response(
@@ -1339,6 +1349,12 @@ pub(super) fn handle_connection(
                         "description": "Fetch baseline PANOPTIKON 31-module score and severity summary",
                         "method": "GET",
                         "endpoint": "/api/panoptikon/summary"
+                    },
+                    {
+                        "name": "pandora_get_babel_language_count",
+                        "description": "Fetch count of languages and code-mixed dialects supported by SANJAY Babel Engine",
+                        "method": "GET",
+                        "endpoint": "/api/sanjay/babel/supported-count"
                     }
                 ]
             });
