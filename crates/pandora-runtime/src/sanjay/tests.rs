@@ -595,3 +595,13 @@ fn bop_bus_reports_online_epoch_and_peer_count() {
     });
     assert_eq!(bus.online_peer_count(), 1);
 }
+
+#[test]
+fn sanjay_kernel_governance_tier_for_report_bridges_panoptikon() {
+    let kernel = SanjayKernel::default();
+    let clean_report = crate::panoptikon::PanoptikonKernel::new()
+        .evaluate_all(&crate::panoptikon::InspectionContext::default());
+    let decision = kernel.governance_tier_for_report(&clean_report, "status check", None, false);
+    assert!(decision.allowed);
+    assert_eq!(decision.tier, AutonomyTier::T1Autonomous);
+}
