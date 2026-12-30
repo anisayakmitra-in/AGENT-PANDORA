@@ -2131,6 +2131,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     description: "Fetch count of languages and code-mixed dialects supported by SANJAY Babel Engine",
                     inputSchema: { type: "object", properties: {} },
                     execute: async () => (await fetch("/api/sanjay/babel/supported-count")).json()
+                },
+                {
+                    name: "pandora_get_panoptikon_layers",
+                    description: "Fetch canonical 8 PANOPTIKON architectural layer slugs and labels",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/panoptikon/layers")).json()
                 }
             ];
             for (const t of webMcpTools) {
