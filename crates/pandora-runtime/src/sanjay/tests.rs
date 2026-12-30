@@ -569,3 +569,14 @@ fn sentinel_fast_lane_len_and_clear_alerts_work() {
     kernel.sentinel.clear_alerts();
     assert!(kernel.sentinel.alerts().is_empty());
 }
+
+#[test]
+fn governance_engine_tracks_pafm_and_dead_reckoning_lockdown() {
+    let mut gov = super::governance::GovernanceEngine::default();
+    assert!(!gov.is_pafm_active());
+    assert!(!gov.is_dead_reckoning_lockdown());
+    gov.set_pafm_active(true);
+    gov.engage_dead_reckoning_lockdown();
+    assert!(gov.is_pafm_active());
+    assert!(gov.is_dead_reckoning_lockdown());
+}
