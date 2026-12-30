@@ -2068,6 +2068,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     description: "Fetch SANJAY Rudra's Wraith governance tiers, PAFM state, and dead-reckoning status",
                     inputSchema: { type: "object", properties: {} },
                     execute: async () => (await fetch("/api/sanjay/governance")).json()
+                },
+                {
+                    name: "pandora_get_sanjay_bus",
+                    description: "Fetch SANJAY B.O.P. zero-trust bus connectivity, epoch, and Indra's Net queue status",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/sanjay/bus")).json()
                 }
             ];
             for (const t of webMcpTools) {
