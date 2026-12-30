@@ -703,6 +703,11 @@ impl EpisodeReliabilityGuard {
         self.resets_triggered > 0
     }
 
+    /// Percentage of `input_token_budget` remaining in `[0.0, 100.0]`.
+    pub fn remaining_budget_pct(&self) -> f64 {
+        (100.0 - self.budget_utilization_pct()).clamp(0.0, 100.0)
+    }
+
     /// Constructs an `AgentRewindCheckpoint` (`arXiv:2608.14380`) by decontaminating
     /// failed retry turns (`arXiv:2605.08563`) and binding the current step + Merkle root.
     pub fn build_rewind_checkpoint(
@@ -1138,6 +1143,7 @@ mod tests {
         assert!(guard.budget_utilization_pct() > 0.0);
         assert!(!guard.is_entropy_elevated());
         assert!(!guard.has_resets());
+        assert!(guard.remaining_budget_pct() > 90.0);
         assert_eq!(
             guard.remaining_token_budget(),
             DEFAULT_EPISODE_INPUT_TOKEN_BUDGET - 2_500
