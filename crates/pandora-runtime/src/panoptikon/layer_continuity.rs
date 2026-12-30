@@ -19,6 +19,8 @@ impl PanoptikonModule for LetheProtocol {
             ("BEGIN PRIVATE KEY", "PEM private key block"),
             ("BEGIN RSA PRIVATE KEY", "RSA private key block"),
             ("BEGIN OPENSSH PRIVATE KEY", "OpenSSH private key block"),
+            ("BEGIN EC PRIVATE KEY", "EC private key block"),
+            ("BEGIN PGP PRIVATE KEY BLOCK", "PGP private key block"),
         ];
         let mut findings = Vec::new();
         for file in ctx.parsed_diff_ref() {
