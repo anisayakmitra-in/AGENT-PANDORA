@@ -551,3 +551,21 @@ fn sanjay_kernel_reset_reliability_and_settling_clears_state() {
     assert!(kernel.resilience.verify_ledger_chain());
     assert!(kernel.resilience.latest_ledger_hash().is_some());
 }
+
+#[test]
+fn sentinel_fast_lane_len_and_clear_alerts_work() {
+    let mut kernel = SanjayKernel::default();
+    kernel
+        .sentinel
+        .push_fast_lane(super::sentinel::FastLaneEvent {
+            event_id: "fl-1".into(),
+            priority: 1,
+            payload: "urgent".into(),
+            timestamp_micros: 1000,
+        });
+    assert_eq!(kernel.sentinel.fast_lane_len(), 1);
+    assert!(kernel.sentinel.pop_fast_lane().is_some());
+    assert_eq!(kernel.sentinel.fast_lane_len(), 0);
+    kernel.sentinel.clear_alerts();
+    assert!(kernel.sentinel.alerts().is_empty());
+}
