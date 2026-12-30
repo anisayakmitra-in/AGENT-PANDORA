@@ -47,11 +47,6 @@ impl MemorySubsystem {
         crate::neuromorphic_vfs::NeuromorphicVfs::default()
     }
 
-    /// Access the Hyperbolic & Lorentzian Embedding Geometry engine (Theorems 311–313).
-    pub fn hyperbolic_memory(&self) -> crate::hyperbolic_memory::HyperbolicMemoryEngine {
-        crate::hyperbolic_memory::HyperbolicMemoryEngine::default()
-    }
-
     /// Returns high-level operational status of the Memory Subsystem.
     pub fn status(&self) -> MemorySubsystemStatus {
         let sample_receipt = self.certified_scrub("system_bootstrap_sample", 3);

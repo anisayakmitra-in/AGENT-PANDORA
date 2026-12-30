@@ -35,7 +35,7 @@ Supported lines:
 
 ## Studio & Flutter Companion Integration
 
-- **Pandora Studio (`apps/pandora-desktop/`)**:
+- **Pandora Studio** (local workbench):
   - **Review Tab**: Live `PANOPTES` radial gauge, clickable 8-layer health matrix, and 1-click **Copy MD** / **SVG** export.
   - **Settings → Controls**: 31-module policy toggles, `HADES LEDGER` verification, `GORGON ARRAY` score trend sparkline, `MNEMOSYNE` Pin Manager, and `.panoptikonignore` editor.
   - **Tasks Tab**: `PatchTx` checkpoint timeline with unified diff viewer & rollback, plus Cross-Harness Handoff replay.
