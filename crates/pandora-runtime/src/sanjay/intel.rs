@@ -102,6 +102,10 @@ impl BabelNormalizedText {
     pub fn contains_any_intent(&self, intents: &[&str]) -> bool {
         intents.iter().any(|i| self.has_intent(i))
     }
+
+    pub fn detected_language(&self) -> &str {
+        &self.detected_script_or_dialect
+    }
 }
 
 /// Software-only geospatial & state-estimation metadata adapters (#04 Heimdall, #05 Eye of Odin,
