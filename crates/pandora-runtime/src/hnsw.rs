@@ -412,6 +412,7 @@ pub struct CandidateItem {
 /// Hybrid visited tracker using a compact bitset for graphs up to 8192 nodes
 /// (zero SipHash overhead) and a pre-sized HashSet for larger graphs.
 enum VisitedSet {
+    InlineBitset([u64; 16]),
     Bitset(Vec<u64>),
     Hash(HashSet<usize>),
 }
@@ -419,7 +420,9 @@ enum VisitedSet {
 impl VisitedSet {
     #[inline]
     fn new(node_count: usize, ef: usize) -> Self {
-        if node_count <= 8192 {
+        if node_count <= 1024 {
+            Self::InlineBitset([0u64; 16])
+        } else if node_count <= 8192 {
             let words = node_count.div_ceil(64);
             Self::Bitset(vec![0u64; words])
         } else {
@@ -430,6 +433,16 @@ impl VisitedSet {
     #[inline]
     fn insert(&mut self, id: usize) -> bool {
         match self {
+            Self::InlineBitset(words) => {
+                let word = id >> 6;
+                let mask = 1u64 << (id & 63);
+                if (words[word] & mask) != 0 {
+                    false
+                } else {
+                    words[word] |= mask;
+                    true
+                }
+            }
             Self::Bitset(words) => {
                 let word = id >> 6;
                 let mask = 1u64 << (id & 63);
@@ -945,7 +958,7 @@ impl HnswIndex {
                             });
                         }
                     }
-                    cand_items_buf.sort_by(|a, b| {
+                    cand_items_buf.sort_unstable_by(|a, b| {
                         a.distance
                             .partial_cmp(&b.distance)
                             .unwrap_or(Ordering::Equal)

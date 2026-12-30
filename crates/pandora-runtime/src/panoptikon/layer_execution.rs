@@ -116,7 +116,7 @@ impl PanoptikonModule for CerberusGate {
 
     fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
         let mut findings = Vec::new();
-        for path in ctx.all_touched_files() {
+        for path in ctx.all_touched_files_ref() {
             let lower = path.to_ascii_lowercase();
             if lower.contains(".ssh/")
                 || lower.ends_with(".env")
@@ -130,7 +130,7 @@ impl PanoptikonModule for CerberusGate {
                         FindingSeverity::Critical,
                         format!("Restricted credential/secret path touched: '{}'", path),
                     )
-                    .with_location(path)
+                    .with_location(path.clone())
                     .with_recommendation(
                         "Never stage or edit credential/key files via agent patches.",
                     ),
@@ -142,7 +142,7 @@ impl PanoptikonModule for CerberusGate {
                         FindingSeverity::High,
                         format!("CI workflow modified: '{}'", path),
                     )
-                    .with_location(path)
+                    .with_location(path.clone())
                     .with_recommendation("Require explicit security review for CI pipeline edits."),
                 );
             }
@@ -161,11 +161,14 @@ impl PanoptikonModule for CharonBridge {
 
     fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
         let mut findings = Vec::new();
-        for file in ctx.parsed_diff() {
+        for file in ctx.parsed_diff_ref() {
             for line in &file.added_lines {
-                let lower = line.to_ascii_lowercase();
-                if (lower.contains("curl ") || lower.contains("wget "))
-                    && (lower.contains("| sh") || lower.contains("| bash"))
+                let bytes = line.as_bytes();
+                if bytes.contains(&b'|')
+                    && (super::contains_ascii_ci(bytes, b"curl ")
+                        || super::contains_ascii_ci(bytes, b"wget "))
+                    && (super::contains_ascii_ci(bytes, b"| sh")
+                        || super::contains_ascii_ci(bytes, b"| bash"))
                 {
                     findings.push(
                         Finding::new(
@@ -179,7 +182,10 @@ impl PanoptikonModule for CharonBridge {
                         ),
                     );
                 }
-                if lower.contains("169.254.169.254") || lower.contains("metadata.google.internal") {
+                if bytes.contains(&b'.')
+                    && (line.contains("169.254.169.254")
+                        || super::contains_ascii_ci(bytes, b"metadata.google.internal"))
+                {
                     findings.push(
                         Finding::new(
                             "CHARON_CLOUD_METADATA_SSRF",

@@ -270,13 +270,7 @@ impl OperationRequest {
         let mut hasher = Sha256::new();
         hasher.update(self.canonical_json().as_bytes());
         let digest = hasher.finalize();
-        let value = format!(
-            "pandora-request-v2:sha256:{}",
-            digest
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect::<String>()
-        );
+        let value = crate::encode_prefixed_hex_lower("pandora-request-v2:sha256:", &digest);
         Ok(RequestDigest::new(value)?)
     }
 
@@ -602,14 +596,11 @@ fn digest_bytes(prefix: &'static str, bytes: &[u8]) -> Result<RequestDigest, Req
     let mut hasher = Sha256::new();
     hasher.update(bytes);
     let digest = hasher.finalize();
-    RequestDigest::new(format!(
-        "{prefix}:sha256:{}",
-        digest
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>()
-    ))
-    .map_err(RequestError::from)
+    let mut out = String::with_capacity(prefix.len() + 8 + digest.len() * 2);
+    out.push_str(prefix);
+    out.push_str(":sha256:");
+    out.push_str(&crate::encode_hex_lower(&digest));
+    RequestDigest::new(out).map_err(RequestError::from)
 }
 
 #[cfg(test)]

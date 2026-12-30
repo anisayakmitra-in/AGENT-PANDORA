@@ -834,7 +834,7 @@ impl LatsMemoKey {
             } else {
                 0.0
             };
-            q[i] = (c * 15.0 + 0.5).floor().clamp(0.0, 15.0) as u8;
+            q[i] = (c * 15.0 + 0.5) as u8;
         }
         Self {
             tool_name: tool_name.into(),
@@ -877,24 +877,35 @@ struct MemoSlot {
 const MEMO_EMPTY: u32 = u32::MAX;
 
 #[inline]
+fn mix_bytes_word(mut h: u64, bytes: &[u8]) -> u64 {
+    const K: u64 = 0x517c_c1b7_2722_0a95;
+    let mut chunks = bytes.chunks_exact(8);
+    for chunk in chunks.by_ref() {
+        let word = u64::from_le_bytes([
+            chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7],
+        ]);
+        h = (h.rotate_left(5) ^ word).wrapping_mul(K);
+    }
+    let rem = chunks.remainder();
+    if !rem.is_empty() {
+        let mut tail = 0u64;
+        for (i, &b) in rem.iter().enumerate() {
+            tail |= (b as u64) << (i * 8);
+        }
+        h = (h.rotate_left(5) ^ tail).wrapping_mul(K);
+    }
+    (h ^ (bytes.len() as u64)).wrapping_mul(K)
+}
+
+#[inline]
 fn hash_memo_key(key: &LatsMemoKey) -> u64 {
+    const K: u64 = 0x517c_c1b7_2722_0a95;
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for &b in key.tool_name.as_bytes() {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    h ^= 0xff;
-    h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    for &b in &key.quantized_features {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    h ^= 0xfe;
-    h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    for &b in key.pnn_digest.as_bytes() {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    }
+    h = mix_bytes_word(h, key.tool_name.as_bytes());
+    let q = key.quantized_features;
+    let q_word = u64::from_le_bytes([q[0], q[1], q[2], q[3], q[4], q[5], q[6], 0xff]);
+    h = (h.rotate_left(5) ^ q_word).wrapping_mul(K);
+    h = mix_bytes_word(h, key.pnn_digest.as_bytes());
     h ^= h >> 33;
     h = h.wrapping_mul(0xff51_afd7_ed55_8ccd);
     h ^= h >> 33;

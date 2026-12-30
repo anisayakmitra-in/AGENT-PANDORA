@@ -381,11 +381,7 @@ pub fn extract_ast_nodes(content: &str) -> Vec<SpeculativeAstNode> {
             let slice = lines[line_idx..end_line].join("\n");
             let mut hasher = Sha256::new();
             hasher.update(slice.as_bytes());
-            let digest: String = hasher
-                .finalize()
-                .iter()
-                .map(|b| format!("{b:02x}"))
-                .collect();
+            let digest = pandora_types::encode_hex_lower(&hasher.finalize());
 
             let node_id = format!("{}-{}-{}:{}", kind.as_str(), name, start_line, end_line);
             nodes.push(SpeculativeAstNode {
@@ -912,7 +908,7 @@ impl CertifiedDraft {
         hasher.update(final_patch.as_bytes());
         hasher.update(score.to_le_bytes());
         let digest = hasher.finalize();
-        let hex_str: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        let hex_str = pandora_types::encode_hex_lower(&digest);
         format!("PANDORA_PATCH_CERT_V1:{hex_str}")
     }
 }

@@ -20,38 +20,20 @@ impl PanoptikonModule for LetheProtocol {
             ("BEGIN RSA PRIVATE KEY", "RSA private key block"),
             ("BEGIN OPENSSH PRIVATE KEY", "OpenSSH private key block"),
         ];
-        // (prefix, label, min_token_chars_after_prefix, allow_underscore_in_suffix)
-        const TOKEN_PATTERNS: &[(&str, &str, usize, bool)] = &[
-            ("ghp_", "GitHub personal access token", 10, false),
-            ("github_pat_", "GitHub fine-grained PAT", 16, true),
-            ("AIzaSy", "Google API key", 16, true),
-            ("AKIA", "AWS access key ID", 16, false),
-            ("sk-live-", "Live secret API key", 10, false),
-            ("sk-proj-", "OpenAI project API key", 10, true),
-            ("sk-ant-", "Anthropic API key", 10, true),
-            ("sk_live_", "Stripe live secret key", 12, false),
-            ("rk_live_", "Stripe restricted live key", 12, false),
-            ("xoxb-", "Slack bot token", 10, false),
-            ("xoxp-", "Slack user token", 10, false),
-            ("npm_", "npm access token", 20, false),
-            ("hf_", "HuggingFace access token", 20, false),
-            ("eyJhbGciOi", "hardcoded JWT token", 16, true),
-        ];
         let mut findings = Vec::new();
-        for file in ctx.parsed_diff() {
+        for file in ctx.parsed_diff_ref() {
             for line in &file.added_lines {
-                let matched_label = PEM_PATTERNS
-                    .iter()
-                    .find(|(pat, _)| line.contains(*pat))
-                    .map(|(_, label)| *label)
-                    .or_else(|| {
-                        TOKEN_PATTERNS
-                            .iter()
-                            .find(|&&(pat, _, min_len, allow_us)| {
-                                contains_bounded_token(line, pat, min_len, allow_us)
-                            })
-                            .map(|(_, label, _, _)| *label)
-                    });
+                let bytes = line.as_bytes();
+                let mut matched_label: Option<&'static str> = None;
+                if bytes.len() >= 17 && line.contains("BEGIN ") {
+                    matched_label = PEM_PATTERNS
+                        .iter()
+                        .find(|(pat, _)| line.contains(*pat))
+                        .map(|(_, label)| *label);
+                }
+                if matched_label.is_none() && bytes.len() >= 14 {
+                    matched_label = find_secret_token_single_pass(bytes);
+                }
                 if let Some(label) = matched_label {
                     findings.push(
                         Finding::new(
@@ -89,38 +71,128 @@ impl PanoptikonModule for LetheProtocol {
     }
 }
 
-fn contains_bounded_token(
-    line: &str,
-    prefix: &str,
-    min_suffix: usize,
-    allow_underscore: bool,
-) -> bool {
-    let bytes = line.as_bytes();
-    let mut start = 0usize;
-    while let Some(rel) = line[start..].find(prefix) {
-        let idx = start + rel;
-        let boundary_ok = idx == 0 || {
-            let prev = bytes[idx - 1];
-            !(prev.is_ascii_alphanumeric() || prev == b'_')
-        };
-        if boundary_ok {
-            let after = &line[idx + prefix.len()..];
-            let token_len = after
-                .chars()
-                .take_while(|c| {
-                    c.is_ascii_alphanumeric()
-                        || *c == '-'
-                        || *c == '.'
-                        || (allow_underscore && *c == '_')
-                })
-                .count();
-            if token_len >= min_suffix {
+#[inline]
+fn suffix_meets_min(after: &[u8], min_suffix: usize, allow_underscore: bool) -> bool {
+    if after.len() < min_suffix {
+        return false;
+    }
+    let mut count = 0usize;
+    for &b in after {
+        if b.is_ascii_alphanumeric() || b == b'-' || b == b'.' || (allow_underscore && b == b'_') {
+            count += 1;
+            if count >= min_suffix {
                 return true;
             }
+        } else {
+            break;
         }
-        start = idx + prefix.len();
     }
     false
+}
+
+/// Single-pass word-boundary scanner matching all 14 canonical secret token prefixes.
+fn find_secret_token_single_pass(bytes: &[u8]) -> Option<&'static str> {
+    let len = bytes.len();
+    let mut i = 0usize;
+    let mut at_boundary = true;
+    while i < len {
+        let b = bytes[i];
+        if at_boundary {
+            let rest = &bytes[i..];
+            match b {
+                b'g' => {
+                    if let Some(after) = rest.strip_prefix(b"ghp_")
+                        && suffix_meets_min(after, 10, false)
+                    {
+                        return Some("GitHub personal access token");
+                    }
+                    if let Some(after) = rest.strip_prefix(b"github_pat_")
+                        && suffix_meets_min(after, 16, true)
+                    {
+                        return Some("GitHub fine-grained PAT");
+                    }
+                }
+                b'A' => {
+                    if let Some(after) = rest.strip_prefix(b"AIzaSy")
+                        && suffix_meets_min(after, 16, true)
+                    {
+                        return Some("Google API key");
+                    }
+                    if let Some(after) = rest.strip_prefix(b"AKIA")
+                        && suffix_meets_min(after, 16, false)
+                    {
+                        return Some("AWS access key ID");
+                    }
+                }
+                b's' => {
+                    if let Some(after) = rest.strip_prefix(b"sk-live-")
+                        && suffix_meets_min(after, 10, false)
+                    {
+                        return Some("Live secret API key");
+                    }
+                    if let Some(after) = rest.strip_prefix(b"sk-proj-")
+                        && suffix_meets_min(after, 10, true)
+                    {
+                        return Some("OpenAI project API key");
+                    }
+                    if let Some(after) = rest.strip_prefix(b"sk-ant-")
+                        && suffix_meets_min(after, 10, true)
+                    {
+                        return Some("Anthropic API key");
+                    }
+                    if let Some(after) = rest.strip_prefix(b"sk_live_")
+                        && suffix_meets_min(after, 12, false)
+                    {
+                        return Some("Stripe live secret key");
+                    }
+                }
+                b'r' => {
+                    if let Some(after) = rest.strip_prefix(b"rk_live_")
+                        && suffix_meets_min(after, 12, false)
+                    {
+                        return Some("Stripe restricted live key");
+                    }
+                }
+                b'x' => {
+                    if let Some(after) = rest.strip_prefix(b"xoxb-")
+                        && suffix_meets_min(after, 10, false)
+                    {
+                        return Some("Slack bot token");
+                    }
+                    if let Some(after) = rest.strip_prefix(b"xoxp-")
+                        && suffix_meets_min(after, 10, false)
+                    {
+                        return Some("Slack user token");
+                    }
+                }
+                b'n' => {
+                    if let Some(after) = rest.strip_prefix(b"npm_")
+                        && suffix_meets_min(after, 20, false)
+                    {
+                        return Some("npm access token");
+                    }
+                }
+                b'h' => {
+                    if let Some(after) = rest.strip_prefix(b"hf_")
+                        && suffix_meets_min(after, 20, false)
+                    {
+                        return Some("HuggingFace access token");
+                    }
+                }
+                b'e' => {
+                    if let Some(after) = rest.strip_prefix(b"eyJhbGciOi")
+                        && suffix_meets_min(after, 16, true)
+                    {
+                        return Some("hardcoded JWT token");
+                    }
+                }
+                _ => {}
+            }
+        }
+        at_boundary = !(b.is_ascii_alphanumeric() || b == b'_');
+        i += 1;
+    }
+    None
 }
 
 fn shannon_entropy(s: &str) -> f64 {
@@ -150,20 +222,34 @@ fn shannon_entropy(s: &str) -> f64 {
 }
 
 fn has_high_entropy_secret_assignment(line: &str) -> bool {
-    let lower = line.to_ascii_lowercase();
-    let names_secret = ["api_key", "secret", "token", "password", "private_key"]
-        .iter()
-        .any(|k| lower.contains(k));
-    if !names_secret || (!line.contains('=') && !line.contains(':')) {
+    let bytes = line.as_bytes();
+    // Fast byte pre-check: must have a quoted literal of >= 24 chars plus '=' or ':'.
+    if bytes.len() < 30
+        || !bytes.contains(&b'"')
+        || (!bytes.contains(&b'=') && !bytes.contains(&b':'))
+    {
+        return false;
+    }
+    let names_secret = [
+        b"api_key".as_slice(),
+        b"secret".as_slice(),
+        b"token".as_slice(),
+        b"password".as_slice(),
+        b"private_key".as_slice(),
+    ]
+    .iter()
+    .any(|k| super::contains_ascii_ci(bytes, k));
+    if !names_secret {
         return false;
     }
     for segment in line.split('"').skip(1).step_by(2) {
-        if segment.len() >= 24
-            && !segment.contains(' ')
-            && !segment.contains('/')
-            && !segment.to_ascii_lowercase().contains("example")
-            && !segment.to_ascii_lowercase().contains("placeholder")
-            && !segment.chars().all(|c| c.is_ascii_hexdigit())
+        let seg_bytes = segment.as_bytes();
+        if seg_bytes.len() >= 24
+            && !seg_bytes.contains(&b' ')
+            && !seg_bytes.contains(&b'/')
+            && !super::contains_ascii_ci(seg_bytes, b"example")
+            && !super::contains_ascii_ci(seg_bytes, b"placeholder")
+            && !seg_bytes.iter().all(|b| b.is_ascii_hexdigit())
             && shannon_entropy(segment) >= 4.2
         {
             return true;
@@ -183,7 +269,7 @@ impl PanoptikonModule for ThanatosArchive {
 
     fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
         let mut findings = Vec::new();
-        for path in ctx.all_touched_files() {
+        for path in ctx.all_touched_files_ref() {
             let lower = path.to_ascii_lowercase();
             if lower.ends_with(".bak")
                 || lower.ends_with(".orig")
@@ -201,7 +287,7 @@ impl PanoptikonModule for ThanatosArchive {
                             path
                         ),
                     )
-                    .with_location(path)
+                    .with_location(path.clone())
                     .with_recommendation(
                         "Archive or remove temporary artifacts before committing.",
                     ),
@@ -236,7 +322,7 @@ impl PanoptikonModule for PrometheusChain {
     }
 
     fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
-        let diff_files = ctx.parsed_diff();
+        let diff_files = ctx.parsed_diff_ref();
         let has_any_tests = diff_files.iter().any(|f| {
             f.path.contains("test")
                 || f.added_lines
@@ -245,7 +331,7 @@ impl PanoptikonModule for PrometheusChain {
         });
 
         let mut findings = Vec::new();
-        for file in &diff_files {
+        for file in diff_files {
             let is_source = file.path.ends_with(".rs")
                 || file.path.ends_with(".ts")
                 || file.path.ends_with(".js")

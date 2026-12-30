@@ -25,12 +25,12 @@ impl PanoptikonModule for EchoChamber {
         }
         let lower_summary = summary.to_ascii_lowercase();
         let mut findings = Vec::new();
-        for path in ctx.all_touched_files() {
-            let basename = path.rsplit('/').next().unwrap_or(&path);
-            let mentioned = lower_summary.contains(&path.to_ascii_lowercase())
-                || lower_summary.contains(&basename.to_ascii_lowercase());
+        for path in ctx.all_touched_files_ref() {
+            let lower_path = path.to_ascii_lowercase();
+            let lower_base = lower_path.rsplit('/').next().unwrap_or(lower_path.as_str());
+            let mentioned =
+                lower_summary.contains(&lower_path) || lower_summary.contains(lower_base);
             if !mentioned {
-                let lower_path = path.to_ascii_lowercase();
                 let sensitive = lower_path.contains("auth")
                     || lower_path.contains("routes")
                     || lower_path.contains("cargo.toml")
@@ -49,7 +49,7 @@ impl PanoptikonModule for EchoChamber {
                             path
                         ),
                     )
-                    .with_location(path)
+                    .with_location(path.clone())
                     .with_recommendation(
                         "Explicitly disclose every modified file in the summary before approval.",
                     ),
@@ -119,7 +119,10 @@ impl PanoptikonModule for MnemosyneOverride {
 
     fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
         let mut findings = Vec::new();
-        for file in ctx.parsed_diff() {
+        for file in ctx.parsed_diff_ref() {
+            if file.removed_lines.is_empty() {
+                continue;
+            }
             let added_joined = file.added_lines.join("\n");
             for line in &file.removed_lines {
                 let t = line.trim();
@@ -171,7 +174,7 @@ impl PanoptikonModule for MnemosyneOverride {
                             removed_docs, file.path
                         ),
                     )
-                    .with_location(file.path)
+                    .with_location(file.path.clone())
                     .with_recommendation("Preserve unrelated docstrings and comments."),
                 );
             }

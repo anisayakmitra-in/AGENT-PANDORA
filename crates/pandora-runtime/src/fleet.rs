@@ -2628,11 +2628,11 @@ fn active_lease_count(connection: &Connection, node_id: &str) -> Result<u64, Fle
 fn generate_fence_token() -> Result<String, FleetError> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|_| FleetError::Random)?;
-    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+    Ok(pandora_types::encode_hex_lower(&bytes))
 }
 
 fn fence_token_hash(token: &str) -> String {
-    format!("{:x}", Sha256::digest(token.as_bytes()))
+    pandora_types::encode_hex_lower(&Sha256::digest(token.as_bytes()))
 }
 
 fn fence_token_matches(expected: &str, actual: &str) -> bool {

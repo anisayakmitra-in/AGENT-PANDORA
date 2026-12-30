@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 /// Functional layer grouping for the 31 PANOPTIKON modules.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize)]
@@ -531,7 +532,7 @@ impl ReceiptRecord {
         h.update(prev_hash.as_bytes());
         h.update(b"|");
         h.update(payload.as_bytes());
-        h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+        pandora_types::encode_hex_lower(&h.finalize())
     }
 }
 
@@ -543,6 +544,58 @@ pub struct DiffFile {
     pub is_deleted_file: bool,
     pub added_lines: Vec<String>,
     pub removed_lines: Vec<String>,
+}
+
+/// Lazy, thread-safe cache of parsed diff structures for a single `InspectionContext`.
+///
+/// Cloning returns a fresh empty cache so mutating a cloned context never observes stale data.
+#[doc(hidden)]
+#[derive(Debug, Default)]
+pub struct InspectionCache {
+    parsed_diff: OnceLock<Vec<DiffFile>>,
+    touched_files: OnceLock<Vec<String>>,
+}
+
+impl Clone for InspectionCache {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+/// Zero-allocation ASCII case-insensitive substring check.
+/// `needle_lower` must already be lowercase ASCII bytes.
+#[inline]
+pub(crate) fn contains_ascii_ci(haystack: &[u8], needle_lower: &[u8]) -> bool {
+    let nlen = needle_lower.len();
+    if nlen == 0 {
+        return true;
+    }
+    if haystack.len() < nlen {
+        return false;
+    }
+    let first = needle_lower[0];
+    let first_upper = first.to_ascii_uppercase();
+    let end = haystack.len() - nlen;
+    let mut i = 0;
+    while i <= end {
+        let b = haystack[i];
+        if b == first || b == first_upper {
+            let mut matched = true;
+            let mut j = 1;
+            while j < nlen {
+                if haystack[i + j].to_ascii_lowercase() != needle_lower[j] {
+                    matched = false;
+                    break;
+                }
+                j += 1;
+            }
+            if matched {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
 }
 
 /// Unified, read-only snapshot fed into every PANOPTIKON module by `ArgosCollector`.
@@ -575,54 +628,74 @@ pub struct InspectionContext {
     pub upstream_blocks: Vec<String>,
     #[serde(default)]
     pub ignore_rules: PanoptikonIgnore,
+    #[doc(hidden)]
+    #[serde(skip)]
+    pub _cache: InspectionCache,
 }
 
 impl InspectionContext {
-    /// Parses `self.unified_diff` into per-file added/removed line collections.
-    pub fn parsed_diff(&self) -> Vec<DiffFile> {
+    fn parse_unified_diff_uncached(&self) -> Vec<DiffFile> {
         let mut files: Vec<DiffFile> = Vec::new();
         let mut current: Option<DiffFile> = None;
 
         for raw in self.unified_diff.lines() {
-            if let Some(rest) = raw.strip_prefix("diff --git ") {
-                if let Some(f) = current.take() {
-                    files.push(f);
+            let bytes = raw.as_bytes();
+            let first = match bytes.first() {
+                Some(&b) => b,
+                None => continue,
+            };
+            match first {
+                b'+' => {
+                    if let Some(rest) = raw.strip_prefix("+++ b/") {
+                        if current.is_none() {
+                            current = Some(DiffFile {
+                                path: rest.trim().to_owned(),
+                                is_new_file: false,
+                                is_deleted_file: false,
+                                added_lines: Vec::new(),
+                                removed_lines: Vec::new(),
+                            });
+                        }
+                    } else if !raw.starts_with("+++")
+                        && let Some(ref mut f) = current
+                    {
+                        f.added_lines.push(raw[1..].to_owned());
+                    }
                 }
-                let path = rest.split(" b/").nth(1).unwrap_or(rest).trim().to_owned();
-                current = Some(DiffFile {
-                    path,
-                    is_new_file: false,
-                    is_deleted_file: false,
-                    added_lines: Vec::new(),
-                    removed_lines: Vec::new(),
-                });
-            } else if raw.starts_with("new file mode ") {
-                if let Some(ref mut f) = current {
-                    f.is_new_file = true;
+                b'-' => {
+                    if !raw.starts_with("---")
+                        && let Some(ref mut f) = current
+                    {
+                        f.removed_lines.push(raw[1..].to_owned());
+                    }
                 }
-            } else if raw.starts_with("deleted file mode ") {
-                if let Some(ref mut f) = current {
-                    f.is_deleted_file = true;
+                b'd' => {
+                    if let Some(rest) = raw.strip_prefix("diff --git ") {
+                        if let Some(f) = current.take() {
+                            files.push(f);
+                        }
+                        let path = rest.split(" b/").nth(1).unwrap_or(rest).trim().to_owned();
+                        current = Some(DiffFile {
+                            path,
+                            is_new_file: false,
+                            is_deleted_file: false,
+                            added_lines: Vec::new(),
+                            removed_lines: Vec::new(),
+                        });
+                    } else if raw.starts_with("deleted file mode ")
+                        && let Some(ref mut f) = current
+                    {
+                        f.is_deleted_file = true;
+                    }
                 }
-            } else if let Some(rest) = raw.strip_prefix("+++ b/") {
-                if current.is_none() {
-                    current = Some(DiffFile {
-                        path: rest.trim().to_owned(),
-                        is_new_file: false,
-                        is_deleted_file: false,
-                        added_lines: Vec::new(),
-                        removed_lines: Vec::new(),
-                    });
+                b'n' => {
+                    if raw.starts_with("new file mode ")
+                        && let Some(ref mut f) = current
+                    {
+                        f.is_new_file = true;
+                    }
                 }
-            } else if raw.starts_with('+') && !raw.starts_with("+++") {
-                if let Some(ref mut f) = current {
-                    f.added_lines.push(raw[1..].to_owned());
-                }
-            } else if raw.starts_with('-')
-                && !raw.starts_with("---")
-                && let Some(ref mut f) = current
-            {
-                f.removed_lines.push(raw[1..].to_owned());
+                _ => {}
             }
         }
         if let Some(f) = current {
@@ -631,20 +704,42 @@ impl InspectionContext {
         files
     }
 
+    /// Borrowed, lazily cached view of `self.unified_diff` parsed into per-file diffs.
+    #[inline]
+    pub fn parsed_diff_ref(&self) -> &[DiffFile] {
+        self._cache
+            .parsed_diff
+            .get_or_init(|| self.parse_unified_diff_uncached())
+    }
+
+    /// Parses `self.unified_diff` into per-file added/removed line collections.
+    pub fn parsed_diff(&self) -> Vec<DiffFile> {
+        self.parsed_diff_ref().to_vec()
+    }
+
+    /// Borrowed, lazily cached deduplicated set of all touched file paths.
+    #[inline]
+    pub fn all_touched_files_ref(&self) -> &[String] {
+        self._cache.touched_files.get_or_init(|| {
+            let mut set = BTreeSet::new();
+            for p in &self.modified_files {
+                let trimmed = p.trim();
+                if !trimmed.is_empty() {
+                    set.insert(trimmed.to_owned());
+                }
+            }
+            for f in self.parsed_diff_ref() {
+                if !f.path.trim().is_empty() {
+                    set.insert(f.path.clone());
+                }
+            }
+            set.into_iter().collect()
+        })
+    }
+
     /// Deduplicated set of all touched file paths from both `modified_files` and `unified_diff`.
     pub fn all_touched_files(&self) -> Vec<String> {
-        let mut set = BTreeSet::new();
-        for p in &self.modified_files {
-            if !p.trim().is_empty() {
-                set.insert(p.trim().to_owned());
-            }
-        }
-        for f in self.parsed_diff() {
-            if !f.path.trim().is_empty() {
-                set.insert(f.path);
-            }
-        }
-        set.into_iter().collect()
+        self.all_touched_files_ref().to_vec()
     }
 }
 

@@ -19,7 +19,7 @@ impl PanoptikonModule for MedeaCalculus {
 
     fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
         let mut edited_crates: BTreeSet<String> = BTreeSet::new();
-        for path in ctx.all_touched_files() {
+        for path in ctx.all_touched_files_ref() {
             if let Some(rest) = path.strip_prefix("crates/")
                 && let Some(name) = rest.split('/').next()
                 && !name.is_empty()
@@ -147,7 +147,7 @@ impl PanoptikonModule for LeviathanProtocol {
 
     fn evaluate(&self, ctx: &InspectionContext) -> ModuleVerdict {
         let mut findings = Vec::new();
-        let touched = ctx.all_touched_files().len();
+        let touched = ctx.all_touched_files_ref().len();
         if touched >= 5 && !ctx.checkpoint_ready {
             findings.push(
                 Finding::new(
