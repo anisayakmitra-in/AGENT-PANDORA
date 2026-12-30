@@ -222,6 +222,10 @@ impl ResilienceEngine {
         &self.notifications
     }
 
+    pub fn has_notifications(&self) -> bool {
+        !self.notifications.is_empty()
+    }
+
     pub fn snapshot_count(&self) -> usize {
         self.snapshots.len()
     }
