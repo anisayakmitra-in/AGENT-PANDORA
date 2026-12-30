@@ -641,3 +641,12 @@ fn babel_normalized_text_contains_any_intent_matches_list() {
     assert!(norm.contains_any_intent(&["deploy", "inspect", "defend"]));
     assert!(!norm.contains_any_intent(&["deploy", "rollback"]));
 }
+
+#[test]
+fn paragon_total_cache_lookups_counts_hits_and_misses() {
+    let mut paragon = super::paragon::ParagonEngine::default();
+    assert_eq!(paragon.total_cache_lookups(), 0);
+    let _ = paragon.cached_tool_call("a", 10, || "1".into());
+    let _ = paragon.cached_tool_call("a", 11, || "2".into());
+    assert_eq!(paragon.total_cache_lookups(), 2);
+}
