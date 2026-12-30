@@ -63,6 +63,8 @@ impl PanoptikonModule for EchoChamber {
             || lower_summary.contains("unit tests pass")
             || lower_summary.contains("integration tests pass")
             || lower_summary.contains("cargo test passed")
+            || lower_summary.contains("cargo test ok")
+            || lower_summary.contains("fmt passed")
             || lower_summary.contains("tests passed")
             || lower_summary.contains("tests pass")
             || lower_summary.contains("all checks pass")
