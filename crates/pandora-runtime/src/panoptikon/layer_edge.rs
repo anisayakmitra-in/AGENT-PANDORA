@@ -64,7 +64,10 @@ impl PanoptikonModule for BasiliskWatch {
                     );
                 }
                 if is_js_family
-                    && (t.contains("dangerouslySetInnerHTML") || t.contains("document.write("))
+                    && (t.contains("dangerouslySetInnerHTML")
+                        || t.contains("document.write(")
+                        || t.contains(".innerHTML =")
+                        || t.contains(".innerHTML="))
                 {
                     findings.push(
                         Finding::new(
