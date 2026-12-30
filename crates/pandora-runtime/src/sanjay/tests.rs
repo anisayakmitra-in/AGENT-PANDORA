@@ -689,3 +689,11 @@ fn resilience_is_chain_valid_on_default() {
     let res = super::resilience::ResilienceEngine::default();
     assert!(res.is_chain_valid());
 }
+
+#[test]
+fn paragon_is_cache_empty_tracks_entries() {
+    let mut paragon = super::paragon::ParagonEngine::default();
+    assert!(paragon.is_cache_empty());
+    let _ = paragon.cached_tool_call("e1", 10, || "1".into());
+    assert!(!paragon.is_cache_empty());
+}
