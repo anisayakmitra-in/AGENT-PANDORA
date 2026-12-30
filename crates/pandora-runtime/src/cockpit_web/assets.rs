@@ -2056,6 +2056,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     description: "Check whether a PatchTx transaction has any post-transaction file divergence before rollback",
                     inputSchema: { type: "object", required: ["tx_id"], properties: { tx_id: { type: "string" } } },
                     execute: async (args) => (await fetch("/api/tx/readiness?tx_id=" + encodeURIComponent((args && args.tx_id) || ""))).json()
+                },
+                {
+                    name: "pandora_get_panoptikon_pins",
+                    description: "List MNEMOSYNE OVERRIDE pinned invariant files and verify SHA-256 drift",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/panoptikon/pins")).json()
                 }
             ];
             for (const t of webMcpTools) {
