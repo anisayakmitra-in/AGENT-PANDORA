@@ -2113,6 +2113,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     description: "Fetch SANJAY Command Hub plan, order, Apollo write, and CHANAKYA STOP counts",
                     inputSchema: { type: "object", properties: {} },
                     execute: async () => (await fetch("/api/sanjay/command")).json()
+                },
+                {
+                    name: "pandora_get_sanjay_resilience",
+                    description: "Fetch SANJAY Anubis Ledger integrity, snapshot count, and Phoenix Core notification telemetry",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/sanjay/resilience")).json()
                 }
             ];
             for (const t of webMcpTools) {
