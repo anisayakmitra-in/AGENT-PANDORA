@@ -1422,3 +1422,20 @@ fn shepherd_detects_normalized_write_set_collision() {
             .any(|f| f.code == "SHEPHERD_WRITE_SET_COLLISION")
     );
 }
+
+#[test]
+fn medea_calculus_flags_agent_net_core_reverse_dependents() {
+    let diff = "diff --git a/crates/agent-net-core/src/lib.rs b/crates/agent-net-core/src/lib.rs\n+++ b/crates/agent-net-core/src/lib.rs\n+// change\n";
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::MedeaCalculus,
+        &InspectionContext {
+            unified_diff: diff.into(),
+            ..InspectionContext::default()
+        },
+    );
+    assert!(
+        v.findings
+            .iter()
+            .any(|f| f.message.contains("pandora-runtime"))
+    );
+}
