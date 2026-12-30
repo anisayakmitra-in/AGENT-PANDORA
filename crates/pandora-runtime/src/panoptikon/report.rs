@@ -371,4 +371,14 @@ impl PanoptikonReport {
     pub const fn is_clean(&self) -> bool {
         self.warned == 0 && self.blocked == 0
     }
+
+    /// Returns the number of `Critical` findings across all module verdicts.
+    pub fn critical_count(&self) -> usize {
+        self.finding_counts_by_severity().3
+    }
+
+    /// Returns the number of `High` findings across all module verdicts.
+    pub fn high_count(&self) -> usize {
+        self.finding_counts_by_severity().2
+    }
 }
