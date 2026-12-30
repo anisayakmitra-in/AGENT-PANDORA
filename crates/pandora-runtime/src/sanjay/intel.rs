@@ -77,6 +77,21 @@ pub struct BabelNormalizedText {
     pub normalized_tokens: Vec<String>,
 }
 
+impl BabelNormalizedText {
+    /// Returns `true` if `normalized_tokens` contains the canonical `intent` (case-insensitive).
+    pub fn has_intent(&self, intent: &str) -> bool {
+        let target = intent.trim().to_ascii_lowercase();
+        self.normalized_tokens
+            .iter()
+            .any(|t| t.eq_ignore_ascii_case(&target))
+    }
+
+    /// Returns `true` if the normalized command expresses a `stop` or `quarantine` halt intent.
+    pub fn is_halt_intent(&self) -> bool {
+        self.has_intent("stop") || self.has_intent("quarantine")
+    }
+}
+
 /// Software-only geospatial & state-estimation metadata adapters (#04 Heimdall, #05 Eye of Odin,
 /// #06 ORION, #07 Ptah) — zero hardware dependencies.
 #[derive(Clone, Debug, Serialize, Deserialize)]
