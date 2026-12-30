@@ -928,6 +928,44 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("GET", "/api/panoptikon/gorgon") => {
+            use crate::panoptikon::{GorgonTrendSummary, PanoptikonStore};
+            let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+            let payload = match PanoptikonStore::open(&cwd) {
+                Ok(store) => {
+                    let trend = store
+                        .gorgon_trend_summary(20)
+                        .unwrap_or(GorgonTrendSummary {
+                            sample_count: 0,
+                            latest_score: 0,
+                            avg_score: 0,
+                            min_score: 0,
+                            max_score: 0,
+                            score_delta: 0,
+                            avg_duration_ms: 0,
+                        });
+                    let recent = store.recent_metrics(20).unwrap_or_default();
+                    json!({
+                        "trend": trend,
+                        "recent": recent,
+                    })
+                }
+                Err(e) => json!({
+                    "error": e,
+                    "trend": GorgonTrendSummary {
+                        sample_count: 0,
+                        latest_score: 0,
+                        avg_score: 0,
+                        min_score: 0,
+                        max_score: 0,
+                        score_delta: 0,
+                        avg_duration_ms: 0,
+                    },
+                    "recent": [],
+                }),
+            };
+            write_json_response(&mut stream, 200, "OK", &payload, local_port)?;
+        }
         ("POST", "/api/panoptikon/moloch-check") => match serde_json::from_slice::<Value>(&body) {
             Ok(req_val) => {
                 use crate::panoptikon::{
