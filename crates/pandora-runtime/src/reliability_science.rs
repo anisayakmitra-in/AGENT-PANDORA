@@ -191,6 +191,18 @@ pub struct ReliabilityReport {
     pub scaffold_recommendation: String,
 }
 
+impl ReliabilityReport {
+    /// Returns `true` if the model exhibits the frontier VAF capability tier (`VAF >= 2.37`).
+    pub const fn is_frontier_tier(&self) -> bool {
+        matches!(self.vaf_tier, VafCapabilityTier::FrontierCluster)
+    }
+
+    /// Returns `true` when the linear regression slope across duration buckets is negative.
+    pub fn has_decay(&self) -> bool {
+        self.reliability_decay_slope < 0.0
+    }
+}
+
 /// Computes Shannon entropy in bits (`log2`) over a window of tool names (Definition 6).
 pub fn window_entropy_bits(tools: &[&str]) -> f64 {
     let w = tools.len();
@@ -827,6 +839,9 @@ mod tests {
             },
         ];
         assert!((compute_gds(&subtasks) - 0.60).abs() < 1e-9);
+        let rep = evaluate_reliability_report("m", &[]);
+        assert!(!rep.is_frontier_tier());
+        assert!(!rep.has_decay());
     }
 
     #[test]
