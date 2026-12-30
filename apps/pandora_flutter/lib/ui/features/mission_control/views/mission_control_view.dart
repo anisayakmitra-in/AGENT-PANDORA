@@ -1273,6 +1273,13 @@ class _FactoryTabState extends State<_FactoryTab> {
                       ),
                     ),
                     OutlinedButton.icon(
+                      key: const ValueKey('refresh_gorgon_btn'),
+                      onPressed: viewModel.refreshGorgonTrend,
+                      icon: const Icon(Icons.trending_up_outlined, size: 18),
+                      label: const Text('Gorgon'),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
                       key: const ValueKey('refresh_panoptikon_btn'),
                       onPressed: viewModel.refreshPanoptikon,
                       icon: const Icon(Icons.verified_user_outlined, size: 18),
@@ -1281,6 +1288,15 @@ class _FactoryTabState extends State<_FactoryTab> {
                   ],
                 ),
                 const SizedBox(height: 8),
+                if (viewModel.gorgonTrend != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      'Gorgon Trend: ${(viewModel.gorgonTrend!['trend'] as Map?)?['sample_count'] ?? 0} scans'
+                      ' • avg ${(viewModel.gorgonTrend!['trend'] as Map?)?['avg_score'] ?? 0}/1000'
+                      ' • delta ${(viewModel.gorgonTrend!['trend'] as Map?)?['score_delta'] ?? 0}',
+                    ),
+                  ),
                 if (viewModel.panoptikonScan == null)
                   const Text('Tap Scan to evaluate all 31 integrity modules.')
                 else ...[
