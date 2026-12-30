@@ -2125,6 +2125,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     description: "Fetch baseline PANOPTIKON 31-module score and severity summary",
                     inputSchema: { type: "object", properties: {} },
                     execute: async () => (await fetch("/api/panoptikon/summary")).json()
+                },
+                {
+                    name: "pandora_get_babel_language_count",
+                    description: "Fetch count of languages and code-mixed dialects supported by SANJAY Babel Engine",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/sanjay/babel/supported-count")).json()
                 }
             ];
             for (const t of webMcpTools) {
