@@ -61,6 +61,16 @@ pub struct PatchTransaction {
     pub ops: Vec<PatchOp>,
 }
 
+impl PatchTransaction {
+    pub fn op_count(&self) -> usize {
+        self.ops.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.ops.is_empty()
+    }
+}
+
 /// Journal entry storing pre-image metadata required for exact rollback.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PatchFileJournalEntry {
