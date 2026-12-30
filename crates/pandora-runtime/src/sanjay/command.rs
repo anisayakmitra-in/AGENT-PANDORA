@@ -395,4 +395,8 @@ impl CommandEngine {
     pub fn order_count(&self) -> usize {
         self.orders.len()
     }
+
+    pub fn has_pending_writes(&self) -> bool {
+        self.pending_write_count() > 0
+    }
 }
