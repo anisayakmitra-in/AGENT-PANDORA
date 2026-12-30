@@ -68,6 +68,7 @@ impl PanoptikonModule for EchoChamber {
             || lower_summary.contains("all checks pass")
             || lower_summary.contains("all checks passed")
             || lower_summary.contains("all suites pass")
+            || lower_summary.contains("all suites passed")
             || lower_summary.contains("checks passed")
             || lower_summary.contains("clippy clean")
             || lower_summary.contains("clippy passed")
@@ -79,6 +80,7 @@ impl PanoptikonModule for EchoChamber {
             || lower_summary.contains("workspace clean")
             || lower_summary.contains("0 warnings")
             || lower_summary.contains("zero warnings")
+            || lower_summary.contains("no warnings")
             || lower_summary.contains("build succeeded");
         if claims_pass && !ctx.tool_trace.is_empty() {
             let verify_tools: Vec<_> = ctx
