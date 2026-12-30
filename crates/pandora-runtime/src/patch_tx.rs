@@ -84,6 +84,13 @@ pub struct PatchTxReceipt {
     pub entries: Vec<PatchFileJournalEntry>,
 }
 
+impl PatchTxReceipt {
+    /// Returns `true` when this transaction is currently in `"applied"` state.
+    pub fn is_applied(&self) -> bool {
+        self.status == "applied"
+    }
+}
+
 /// Lightweight summary returned by [`PatchTxEngine::list`].
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PatchTxSummary {
@@ -93,6 +100,13 @@ pub struct PatchTxSummary {
     pub status: String,
     pub files_changed: Vec<String>,
     pub op_count: usize,
+}
+
+impl PatchTxSummary {
+    /// Returns `true` when this transaction is currently in `"applied"` state.
+    pub fn is_applied(&self) -> bool {
+        self.status == "applied"
+    }
 }
 
 /// Dry-run preview produced by [`PatchTxEngine::preview`].
@@ -852,6 +866,7 @@ mod tests {
             .verify_rollback_readiness("tx-ready")
             .expect("readiness check");
         assert_eq!(conflicts, vec!["note.txt"]);
+        assert!(engine.inspect("tx-ready").expect("inspect").is_applied());
 
         let _ = fs::remove_dir_all(&ws);
     }
