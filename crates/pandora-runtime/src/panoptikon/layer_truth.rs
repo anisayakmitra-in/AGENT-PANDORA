@@ -75,6 +75,8 @@ impl PanoptikonModule for EchoChamber {
             || lower_summary.contains("cargo clippy passed")
             || lower_summary.contains("flutter test passed")
             || lower_summary.contains("fmt clean")
+            || lower_summary.contains("fmt ok")
+            || lower_summary.contains("analyze clean")
             || lower_summary.contains("rustfmt clean")
             || lower_summary.contains("build passed")
             || lower_summary.contains("workspace clean")
