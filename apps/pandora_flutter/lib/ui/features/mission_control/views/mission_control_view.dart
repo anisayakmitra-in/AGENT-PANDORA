@@ -1365,6 +1365,13 @@ class _FactoryTabState extends State<_FactoryTab> {
                       ),
                     ),
                     OutlinedButton.icon(
+                      key: const ValueKey('probe_cmd_res_btn'),
+                      onPressed: viewModel.refreshSanjayCommandAndResilience,
+                      icon: const Icon(Icons.memory_outlined, size: 18),
+                      label: const Text('Hub'),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
                       key: const ValueKey('probe_bus_gov_btn'),
                       onPressed: viewModel.refreshSanjayBusAndGovernance,
                       icon: const Icon(Icons.hub_outlined, size: 18),
@@ -1418,6 +1425,14 @@ class _FactoryTabState extends State<_FactoryTab> {
                       child: Text(
                         'Governance: T2 ${viewModel.sanjayGovernance!['t2_default_timeout_secs'] ?? 120}s • '
                         'Dead-Reckoning ${viewModel.sanjayGovernance!['dead_reckoning_lockdown'] == true ? 'LOCKED' : 'CLEAR'}',
+                      ),
+                    ),
+                  if (viewModel.sanjayResilience != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        'Anubis Ledger: ${viewModel.sanjayResilience!['ledger_len'] ?? 0} entries '
+                        '(${viewModel.sanjayResilience!['chain_valid'] == true ? 'VALID' : 'BROKEN'})',
                       ),
                     ),
                   if (viewModel.babelResult != null)
