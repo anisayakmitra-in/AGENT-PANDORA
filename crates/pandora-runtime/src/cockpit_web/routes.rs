@@ -1042,6 +1042,29 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("GET", "/api/panoptikon/layers") => {
+            use crate::panoptikon::PanoptikonLayer;
+            let layers: Vec<Value> = [
+                PanoptikonLayer::VerificationCalibration,
+                PanoptikonLayer::TruthSpecIntegrity,
+                PanoptikonLayer::DriftLoopHygiene,
+                PanoptikonLayer::ExecutionGuardrails,
+                PanoptikonLayer::SecretsContinuity,
+                PanoptikonLayer::ImpactEnforcement,
+                PanoptikonLayer::EdgeTaintResilience,
+                PanoptikonLayer::ApexCrown,
+            ]
+            .iter()
+            .map(|l| json!({ "slug": l.slug(), "label": l.label() }))
+            .collect();
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({ "layers": layers }),
+                local_port,
+            )?;
+        }
         ("POST", "/api/panoptikon/ignore-check") => match serde_json::from_slice::<Value>(&body) {
             Ok(req_val) => {
                 use crate::panoptikon::PanoptikonIgnore;
@@ -1355,6 +1378,12 @@ pub(super) fn handle_connection(
                         "description": "Fetch count of languages and code-mixed dialects supported by SANJAY Babel Engine",
                         "method": "GET",
                         "endpoint": "/api/sanjay/babel/supported-count"
+                    },
+                    {
+                        "name": "pandora_get_panoptikon_layers",
+                        "description": "Fetch canonical 8 PANOPTIKON architectural layer slugs and labels",
+                        "method": "GET",
+                        "endpoint": "/api/panoptikon/layers"
                     }
                 ]
             });
