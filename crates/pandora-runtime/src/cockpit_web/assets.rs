@@ -1963,6 +1963,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify(args || {})
                     })).json()
+                },
+                {
+                    name: "pandora_get_sanjay_pafm",
+                    description: "Evaluate SANJAY PARAGON PAFM cascade fallback and deterministic recovery queue",
+                    inputSchema: { type: "object", properties: { impaired: { type: "integer" } } },
+                    execute: async (args) => (await fetch("/api/sanjay/pafm?impaired=" + encodeURIComponent(String((args && args.impaired) ?? 0)))).json()
                 }
             ];
             for (const t of webMcpTools) {

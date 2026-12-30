@@ -903,6 +903,12 @@ pub(super) fn handle_connection(
                         "description": "Normalize Indic, Banglish, Hinglish, and 45+ language commands into canonical intents via SANJAY Babel Engine",
                         "method": "POST",
                         "endpoint": "/api/sanjay/babel"
+                    },
+                    {
+                        "name": "pandora_get_sanjay_pafm",
+                        "description": "Evaluate SANJAY PARAGON PAFM cascade fallback and deterministic recovery queue",
+                        "method": "GET",
+                        "endpoint": "/api/sanjay/pafm"
                     }
                 ]
             });
