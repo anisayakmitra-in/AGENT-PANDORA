@@ -605,3 +605,12 @@ fn sanjay_kernel_governance_tier_for_report_bridges_panoptikon() {
     assert!(decision.allowed);
     assert_eq!(decision.tier, AutonomyTier::T1Autonomous);
 }
+
+#[test]
+fn paragon_cache_hit_rate_tracks_hits_and_misses() {
+    let mut paragon = super::paragon::ParagonEngine::default();
+    assert!((paragon.cache_hit_rate() - 0.0).abs() < 1e-9);
+    let _ = paragon.cached_tool_call("k1", 100, || "v1".into());
+    let _ = paragon.cached_tool_call("k1", 105, || "v2".into());
+    assert!((paragon.cache_hit_rate() - 0.5).abs() < 1e-9);
+}
