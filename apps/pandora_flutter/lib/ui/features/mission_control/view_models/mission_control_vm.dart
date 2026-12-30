@@ -53,6 +53,7 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? _babelResult;
   Map<String, dynamic>? _gorgonTrend;
   Map<String, dynamic>? _txReadiness;
+  Map<String, dynamic>? _molochPreflight;
   String? _dotsFeedback;
   bool _dotsFeedbackIsError = false;
   String? _browserCheckResult;
@@ -563,6 +564,25 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? get babelResult => _babelResult;
   Map<String, dynamic>? get gorgonTrend => _gorgonTrend;
   Map<String, dynamic>? get txReadiness => _txReadiness;
+  Map<String, dynamic>? get molochPreflight => _molochPreflight;
+
+  Future<void> runMolochPreflight(
+    String proposedAction, {
+    bool operatorConfirmed = false,
+    bool checkpointReady = false,
+  }) async {
+    try {
+      _molochPreflight = await repository.checkMolochPreflight(
+        proposedAction,
+        operatorConfirmed: operatorConfirmed,
+        checkpointReady: checkpointReady,
+      );
+      notifyListeners();
+    } catch (e) {
+      _error = 'MOLOCH preflight failed: $e';
+      notifyListeners();
+    }
+  }
 
   Future<void> checkPatchTxReadiness(String txId) async {
     try {
