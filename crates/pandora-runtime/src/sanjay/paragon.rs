@@ -65,6 +65,10 @@ impl ParagonEngine {
         self.last_status.as_ref()
     }
 
+    pub const fn has_last_status(&self) -> bool {
+        self.last_status.is_some()
+    }
+
     /// Evaluates B.O.P. module health snapshot and engages/releases PAFM at the 40% threshold.
     /// Produces a deterministic recovery queue ordered by PAFM priority:
     /// `Anubis Ledger (1) -> NARAD (2) -> Aegis (3) -> CHANAKYA (4) -> ZACH (5) -> rest`.
