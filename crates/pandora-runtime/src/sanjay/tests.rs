@@ -697,3 +697,11 @@ fn paragon_is_cache_empty_tracks_entries() {
     let _ = paragon.cached_tool_call("e1", 10, || "1".into());
     assert!(!paragon.is_cache_empty());
 }
+
+#[test]
+fn bop_bus_delivered_len_and_sentinel_alert_count_start_at_zero() {
+    let bus = super::bus::BopBusEngine::new("seed-del");
+    assert_eq!(bus.delivered_len(), 0);
+    let sentinel = super::sentinel::SentinelEngine::default();
+    assert_eq!(sentinel.alert_count(), 0);
+}
