@@ -650,3 +650,14 @@ fn paragon_total_cache_lookups_counts_hits_and_misses() {
     let _ = paragon.cached_tool_call("a", 11, || "2".into());
     assert_eq!(paragon.total_cache_lookups(), 2);
 }
+
+#[test]
+fn resilience_has_notifications_reflects_rollback_notice() {
+    let mut res = super::resilience::ResilienceEngine::default();
+    assert!(!res.has_notifications());
+    let mut comps = BTreeMap::new();
+    comps.insert("k".into(), "v".into());
+    res.capture_snapshot("s1", comps, 10);
+    let _ = res.rollback_to_snapshot("s1", "test", 11);
+    assert!(res.has_notifications());
+}
