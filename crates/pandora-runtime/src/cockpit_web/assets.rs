@@ -2149,6 +2149,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     description: "Fetch total count of consolidated SANJAY defensive modules",
                     inputSchema: { type: "object", properties: {} },
                     execute: async () => (await fetch("/api/sanjay/modules/count")).json()
+                },
+                {
+                    name: "pandora_get_sanjay_sentinel",
+                    description: "Fetch SANJAY Sentinel alert, canary, dampening, and fast-lane telemetry",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/sanjay/sentinel")).json()
                 }
             ];
             for (const t of webMcpTools) {
