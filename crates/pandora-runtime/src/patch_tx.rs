@@ -56,6 +56,10 @@ impl PatchOp {
         matches!(self, Self::Create { .. })
     }
 
+    pub const fn is_modify(&self) -> bool {
+        matches!(self, Self::Modify { .. })
+    }
+
     pub const fn is_delete(&self) -> bool {
         matches!(self, Self::Delete { .. })
     }
