@@ -1336,3 +1336,16 @@ fn basilisk_watch_flags_dom_xss_sink_in_tsx() {
     );
     assert!(v.findings.iter().any(|f| f.code == "BASILISK_DOM_XSS_SINK"));
 }
+
+#[test]
+fn panoptikon_store_pinned_count_tracks_pins() {
+    let tmp = std::env::temp_dir().join(format!("pandora-pin-cnt-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).expect("create tmp");
+    std::fs::write(tmp.join("a.txt"), "1").expect("write");
+    let store = PanoptikonStore::open(&tmp).expect("open");
+    assert_eq!(store.pinned_count().expect("count 0"), 0);
+    store.pin_file(&tmp, "a.txt").expect("pin");
+    assert_eq!(store.pinned_count().expect("count 1"), 1);
+    let _ = std::fs::remove_dir_all(&tmp);
+}
