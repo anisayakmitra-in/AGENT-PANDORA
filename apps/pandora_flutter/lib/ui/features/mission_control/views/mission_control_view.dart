@@ -1281,6 +1281,13 @@ class _FactoryTabState extends State<_FactoryTab> {
                     ),
                     const SizedBox(width: 8),
                     OutlinedButton.icon(
+                      key: const ValueKey('refresh_pins_status_btn'),
+                      onPressed: viewModel.refreshPanoptikonPinsStatus,
+                      icon: const Icon(Icons.push_pin_outlined, size: 18),
+                      label: const Text('Pins'),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
                       key: const ValueKey('refresh_gorgon_btn'),
                       onPressed: viewModel.refreshGorgonTrend,
                       icon: const Icon(Icons.trending_up_outlined, size: 18),
@@ -1296,6 +1303,14 @@ class _FactoryTabState extends State<_FactoryTab> {
                   ],
                 ),
                 const SizedBox(height: 8),
+                if (viewModel.panoptikonPinsStatus != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      'Pinned Files: ${viewModel.panoptikonPinsStatus!['count'] ?? 0} '
+                      '(${((viewModel.panoptikonPinsStatus!['drifts'] as List?) ?? const []).length} drifts)',
+                    ),
+                  ),
                 if (viewModel.molochPreflight != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
