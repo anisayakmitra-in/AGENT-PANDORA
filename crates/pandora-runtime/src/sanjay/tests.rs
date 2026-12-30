@@ -531,3 +531,11 @@ fn sanjay_kernel_observes_settling_and_builds_decontaminated_rewind() {
     assert_eq!(cp.avoid_constraints, vec!["avoid bad call"]);
     assert!(kernel.resilience.verify_ledger_chain());
 }
+
+#[test]
+fn babel_normalized_text_intent_helpers_detect_halt() {
+    let norm = IntelEngine::normalize_babel("Thamo ebong check koro");
+    assert!(norm.has_intent("stop"));
+    assert!(norm.is_halt_intent());
+    assert!(!norm.has_intent("deploy"));
+}
