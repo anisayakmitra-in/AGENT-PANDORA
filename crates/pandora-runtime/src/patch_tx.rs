@@ -51,6 +51,14 @@ impl PatchOp {
             Self::Delete { .. } => "delete",
         }
     }
+
+    pub const fn is_create(&self) -> bool {
+        matches!(self, Self::Create { .. })
+    }
+
+    pub const fn is_delete(&self) -> bool {
+        matches!(self, Self::Delete { .. })
+    }
 }
 
 /// A batch of file edits applied atomically as one rollbackable unit.
