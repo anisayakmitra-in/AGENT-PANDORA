@@ -737,3 +737,9 @@ fn babel_normalized_text_contains_all_intents_checks_conjunction() {
     assert!(norm.contains_all_intents(&["stop", "inspect"]));
     assert!(!norm.contains_all_intents(&["stop", "deploy"]));
 }
+
+#[test]
+fn resilience_notification_count_starts_at_zero() {
+    let res = super::resilience::ResilienceEngine::default();
+    assert_eq!(res.notification_count(), 0);
+}
