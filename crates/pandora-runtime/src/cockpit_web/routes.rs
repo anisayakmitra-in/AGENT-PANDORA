@@ -761,6 +761,16 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("GET", "/api/sanjay/modules/count") => {
+            let count = crate::sanjay::ALL_SANJAY_MODULES.len();
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({ "count": count }),
+                local_port,
+            )?;
+        }
         ("GET", "/api/sanjay/governance") => {
             let kernel = crate::sanjay::SanjayKernel::default();
             write_json_response(
@@ -1401,6 +1411,12 @@ pub(super) fn handle_connection(
                         "description": "Fetch all 31 PANOPTIKON module slugs",
                         "method": "GET",
                         "endpoint": "/api/panoptikon/modules"
+                    },
+                    {
+                        "name": "pandora_get_sanjay_module_count",
+                        "description": "Fetch total count of consolidated SANJAY defensive modules",
+                        "method": "GET",
+                        "endpoint": "/api/sanjay/modules/count"
                     }
                 ]
             });
