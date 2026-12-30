@@ -74,8 +74,37 @@ pub fn execute(args: &[String]) -> Result<CommandResult, CliError> {
                 ),
             ))
         }
+        "readiness" => {
+            let tx_id = rest
+                .first()
+                .ok_or_else(|| CliError::usage("usage: pandora tx readiness <tx-id> [dir]"))?;
+            let root = parse_root_arg(&rest[1..]);
+            let engine = PatchTxEngine::new(&root);
+            let conflicts = engine
+                .verify_rollback_readiness(tx_id)
+                .map_err(|e| CliError::execution(e, json!({ "tx_id": tx_id })))?;
+            let ready = conflicts.is_empty();
+            let text = if ready {
+                format!("Transaction {tx_id} is clean and ready for rollback.")
+            } else {
+                format!(
+                    "Transaction {tx_id} has {} post-tx divergence(s): {}",
+                    conflicts.len(),
+                    conflicts.join(", ")
+                )
+            };
+            Ok(success(
+                "tx.readiness",
+                json!({
+                    "tx_id": tx_id,
+                    "ready": ready,
+                    "conflicts": conflicts,
+                }),
+                text,
+            ))
+        }
         _ => Err(CliError::usage(
-            "usage: pandora tx <list|inspect <tx-id>|rollback <tx-id>> [dir]",
+            "usage: pandora tx <list|inspect <tx-id>|readiness <tx-id>|rollback <tx-id>> [dir]",
         )),
     }
 }
