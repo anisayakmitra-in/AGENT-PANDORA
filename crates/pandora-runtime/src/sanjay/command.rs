@@ -387,4 +387,12 @@ impl CommandEngine {
             &expires_b,
         ])
     }
+
+    pub fn plan_count(&self) -> usize {
+        self.plans.len()
+    }
+
+    pub fn order_count(&self) -> usize {
+        self.orders.len()
+    }
 }
