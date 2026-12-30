@@ -797,6 +797,22 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("GET", "/api/sanjay/resilience") => {
+            let kernel = crate::sanjay::SanjayKernel::default();
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({
+                    "ledger_len": kernel.resilience.ledger_len(),
+                    "chain_valid": kernel.resilience.verify_ledger_chain(),
+                    "snapshot_count": kernel.resilience.snapshot_count(),
+                    "latest_ledger_hash": kernel.resilience.latest_ledger_hash(),
+                    "notification_count": kernel.resilience.recovery_notifications().len(),
+                }),
+                local_port,
+            )?;
+        }
         ("GET", "/api/sanjay/pafm") => {
             use crate::sanjay::{ALL_SANJAY_MODULES, ModuleHealth, SanjayModuleId};
             let query = raw_path.split_once('?').map(|(_, q)| q).unwrap_or("");
@@ -1292,6 +1308,12 @@ pub(super) fn handle_connection(
                         "description": "Fetch SANJAY Command Hub plan, order, Apollo write, and CHANAKYA STOP counts",
                         "method": "GET",
                         "endpoint": "/api/sanjay/command"
+                    },
+                    {
+                        "name": "pandora_get_sanjay_resilience",
+                        "description": "Fetch SANJAY Anubis Ledger integrity, snapshot count, and Phoenix Core notification telemetry",
+                        "method": "GET",
+                        "endpoint": "/api/sanjay/resilience"
                     }
                 ]
             });
