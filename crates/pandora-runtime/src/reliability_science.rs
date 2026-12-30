@@ -792,6 +792,13 @@ pub struct TurnRecord {
     pub failure_constraint: Option<String>,
 }
 
+impl TurnRecord {
+    /// Returns `true` when this turn is not marked as a failed attempt.
+    pub const fn is_verified(&self) -> bool {
+        !self.failed_attempt
+    }
+}
+
 /// `arXiv:2605.08563` — Strips failed attempt turns before retry so bad tool calls/endpoints
 /// do not contaminate subsequent attempts, retaining only verified turns + concise constraints.
 pub fn decontaminate_retry_history(turns: &[TurnRecord]) -> (Vec<TurnRecord>, Vec<String>) {
@@ -1116,6 +1123,8 @@ mod tests {
         };
         assert!(b.has_meltdowns());
         assert!((b.pass_rate_gap() - 0.25).abs() < 1e-9);
+        assert!(turns[0].is_verified());
+        assert!(!turns[1].is_verified());
         assert_eq!(eps[0].step_count(), 0);
         assert!(!eps[0].is_long_horizon());
     }
