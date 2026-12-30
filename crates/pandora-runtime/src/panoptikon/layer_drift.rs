@@ -178,16 +178,20 @@ impl PanoptikonModule for ScyllaCharybdis {
             );
         }
         for file in ctx.parsed_diff_ref() {
-            if file
-                .added_lines
-                .iter()
-                .any(|l| super::contains_ascii_ci(l.as_bytes(), b"drop table"))
-            {
+            if file.added_lines.iter().any(|l| {
+                let bytes = l.as_bytes();
+                super::contains_ascii_ci(bytes, b"drop table")
+                    || super::contains_ascii_ci(bytes, b"truncate table")
+                    || super::contains_ascii_ci(bytes, b"drop column")
+            }) {
                 findings.push(
                     Finding::new(
                         "SCYLLA_DESTRUCTIVE_SCHEMA_CHANGE",
                         FindingSeverity::High,
-                        format!("Destructive DROP TABLE detected in '{}'", file.path),
+                        format!(
+                            "Destructive schema change (DROP/TRUNCATE) detected in '{}'",
+                            file.path
+                        ),
                     )
                     .with_location(file.path.clone())
                     .with_recommendation(
