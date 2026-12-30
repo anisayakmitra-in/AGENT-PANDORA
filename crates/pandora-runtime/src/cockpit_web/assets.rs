@@ -2062,6 +2062,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     description: "List MNEMOSYNE OVERRIDE pinned invariant files and verify SHA-256 drift",
                     inputSchema: { type: "object", properties: {} },
                     execute: async () => (await fetch("/api/panoptikon/pins")).json()
+                },
+                {
+                    name: "pandora_get_sanjay_governance",
+                    description: "Fetch SANJAY Rudra's Wraith governance tiers, PAFM state, and dead-reckoning status",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/sanjay/governance")).json()
                 }
             ];
             for (const t of webMcpTools) {
