@@ -751,6 +751,39 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("GET", "/api/sanjay/pafm") => {
+            use crate::sanjay::{ALL_SANJAY_MODULES, ModuleHealth, SanjayModuleId};
+            let query = raw_path.split_once('?').map(|(_, q)| q).unwrap_or("");
+            let impaired_count = query
+                .split('&')
+                .filter_map(|p| p.split_once('='))
+                .find(|(k, _)| *k == "impaired")
+                .and_then(|(_, v)| v.parse::<usize>().ok())
+                .unwrap_or(0)
+                .min(ALL_SANJAY_MODULES.len());
+            let mut health: BTreeMap<SanjayModuleId, ModuleHealth> = BTreeMap::new();
+            for (idx, m) in ALL_SANJAY_MODULES.iter().enumerate() {
+                health.insert(
+                    m.id,
+                    if idx < impaired_count {
+                        ModuleHealth::Impaired
+                    } else {
+                        ModuleHealth::Nominal
+                    },
+                );
+            }
+            let mut kernel = crate::sanjay::SanjayKernel::default();
+            let status = kernel
+                .paragon
+                .evaluate_cascade(&health, current_epoch_ms() / 1000);
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &serde_json::json!(status),
+                local_port,
+            )?;
+        }
         ("POST", "/api/sanjay/babel") => match serde_json::from_slice::<Value>(&body) {
             Ok(req_val) => {
                 let text = req_val

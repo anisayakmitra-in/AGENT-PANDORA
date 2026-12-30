@@ -12,6 +12,9 @@ use std::collections::BTreeMap;
 /// Cascade failure threshold (40% impaired modules triggers PAFM).
 pub const PAFM_CASCADE_THRESHOLD: f32 = 0.40;
 
+/// Maximum entries retained in PARAGON's TTL tool-result cache to bound memory on long-horizon runs.
+pub const MAX_PARAGON_TOOL_CACHE_ENTRIES: usize = 256;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PafmStatus {
     pub active: bool,
@@ -122,6 +125,12 @@ impl ParagonEngine {
         }
         self.cache_misses += 1;
         let value = compute();
+        if self.tool_cache.len() >= MAX_PARAGON_TOOL_CACHE_ENTRIES {
+            self.prune_expired_cache(now_unix);
+            if self.tool_cache.len() >= MAX_PARAGON_TOOL_CACHE_ENTRIES {
+                let _ = self.tool_cache.pop_first();
+            }
+        }
         self.tool_cache.insert(
             cache_key.to_owned(),
             CachedToolResult {
@@ -130,6 +139,18 @@ impl ParagonEngine {
             },
         );
         value
+    }
+
+    /// Removes expired entries from PARAGON's TTL tool cache and returns the number evicted.
+    pub fn prune_expired_cache(&mut self, now_unix: u64) -> usize {
+        let before = self.tool_cache.len();
+        self.tool_cache
+            .retain(|_, entry| now_unix <= entry.expires_at_unix);
+        before.saturating_sub(self.tool_cache.len())
+    }
+
+    pub fn cache_len(&self) -> usize {
+        self.tool_cache.len()
     }
 
     pub const fn cache_stats(&self) -> (u64, u64) {
