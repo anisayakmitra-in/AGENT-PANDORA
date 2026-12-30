@@ -687,6 +687,12 @@ impl EpisodeReliabilityGuard {
         }
     }
 
+    /// Percentage of `input_token_budget` consumed so far.
+    pub fn budget_utilization_pct(&self) -> f64 {
+        self.snapshot()
+            .budget_utilization_pct(self.input_token_budget)
+    }
+
     /// Constructs an `AgentRewindCheckpoint` (`arXiv:2608.14380`) by decontaminating
     /// failed retry turns (`arXiv:2605.08563`) and binding the current step + Merkle root.
     pub fn build_rewind_checkpoint(
@@ -1119,6 +1125,7 @@ mod tests {
         assert!(!guard.is_loop_risk());
         guard.record_step("read_file", "Cargo.toml", 100);
         assert!(guard.is_loop_risk());
+        assert!(guard.budget_utilization_pct() > 0.0);
         assert_eq!(
             guard.remaining_token_budget(),
             DEFAULT_EPISODE_INPUT_TOKEN_BUDGET - 2_500
