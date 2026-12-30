@@ -2050,6 +2050,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     description: "Fetch PANOPTIKON GORGON ARRAY historical scan trend summary and recent metrics",
                     inputSchema: { type: "object", properties: {} },
                     execute: async () => (await fetch("/api/panoptikon/gorgon")).json()
+                },
+                {
+                    name: "pandora_tx_readiness",
+                    description: "Check whether a PatchTx transaction has any post-transaction file divergence before rollback",
+                    inputSchema: { type: "object", required: ["tx_id"], properties: { tx_id: { type: "string" } } },
+                    execute: async (args) => (await fetch("/api/tx/readiness?tx_id=" + encodeURIComponent((args && args.tx_id) || ""))).json()
                 }
             ];
             for (const t of webMcpTools) {
