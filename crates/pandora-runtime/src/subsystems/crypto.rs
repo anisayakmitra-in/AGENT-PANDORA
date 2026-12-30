@@ -72,6 +72,11 @@ impl CryptoSubsystem {
         crate::differential_privacy::DifferentialPrivacyEngine::default()
     }
 
+    /// Access the Goldilocks Poseidon algebraic sponge engine for commitment hashing.
+    pub fn poseidon_sponge(&self) -> crate::pq_attestation::PoseidonSpongeEngine {
+        crate::pq_attestation::PoseidonSpongeEngine::new()
+    }
+
     /// Returns high-level operational status of the Crypto Subsystem.
     pub fn status(&self) -> CryptoSubsystemStatus {
         let mpc_rep = self.mpc.audit(133742, 3, 5);

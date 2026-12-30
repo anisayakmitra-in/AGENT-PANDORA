@@ -320,6 +320,24 @@ impl SessionStore {
         })
     }
 
+    /// Runs `PRAGMA quick_check` to detect SQLite database or WAL corruption early.
+    pub fn verify_integrity(&self) -> Result<(), SessionError> {
+        let connection = self.lock()?;
+        let status: String = connection.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
+        if status.eq_ignore_ascii_case("ok") {
+            Ok(())
+        } else {
+            Err(SessionError::CorruptRecord)
+        }
+    }
+
+    /// Flushes and truncates the SQLite WAL journal before backups or graceful shutdown.
+    pub fn checkpoint_wal(&self) -> Result<(), SessionError> {
+        let connection = self.lock()?;
+        connection.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+        Ok(())
+    }
+
     pub fn load_scoped_session(
         &self,
         session_id: &SessionId,

@@ -14,7 +14,7 @@ Every tool invocation, filesystem edit, process execution, WebAssembly Gene call
 User / TUI / CLI  ──►  ExecutionController  ──►  Shadow Council  ──►  Parliament  ──►  ReferenceMonitor  ──►  EffectExecutor  ──►  Cryptographic Receipt
 ```
 
-> **Status**: The active release identity is `4.4.4` (Codename: **THANATOS**). Releases follow strict semantic versioning, Ed25519 device trust, and verifiable execution receipts. See [PANOPTIKON](docs/PANOPTIKON.md) for the 31-module defense suite and [CLI Reference](docs/CLI_COMMANDS_REFERENCE.md) for commands.
+> **Status**: The active release identity is `4.4.5` (Codename: **THANATOS**). Releases follow strict semantic versioning, Ed25519 device trust, and verifiable execution receipts. See [PANOPTIKON](docs/PANOPTIKON.md) for the 31-module defense suite and [CLI Reference](docs/CLI_COMMANDS_REFERENCE.md) for commands.
 
 ---
 
@@ -250,7 +250,7 @@ flowchart TD
 curl -fsSL https://raw.githubusercontent.com/anisayakmitra-in/AGENT-PANDORA/main/scripts/install.sh | sh && "$HOME/.local/bin/pandora"
 
 # Or pin to an exact version
-curl -fsSL https://raw.githubusercontent.com/anisayakmitra-in/AGENT-PANDORA/main/scripts/install.sh | PANDORA_VERSION=v4.4.4 sh
+curl -fsSL https://raw.githubusercontent.com/anisayakmitra-in/AGENT-PANDORA/main/scripts/install.sh | PANDORA_VERSION=v4.4.5 sh
 ```
 
 **Windows PowerShell:**

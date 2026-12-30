@@ -1,17 +1,18 @@
 $ErrorActionPreference = "Stop"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
 
 function Fail([string]$Message) {
     throw "pandora installer: $Message"
 }
 
-$defaultVersion = "v4.4.4"
+$defaultVersion = "v4.4.5"
 $version = if ([string]::IsNullOrWhiteSpace($env:PANDORA_VERSION)) {
     $defaultVersion
 } else {
     $env:PANDORA_VERSION
 }
 if ($version -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$') {
-    Fail "PANDORA_VERSION must be a SemVer tag such as v3.0.10"
+    Fail "PANDORA_VERSION must be a SemVer tag such as v4.4.5"
 }
 
 $base = $env:PANDORA_RELEASE_BASE_URL
@@ -67,9 +68,22 @@ try {
         $cosignCmd = "cosign"
         if (-not (Get-Command cosign -ErrorAction SilentlyContinue)) {
             $cosignPath = Join-Path $temporary "cosign.exe"
+            $cosignChecksumsPath = Join-Path $temporary "cosign_checksums.txt"
             try {
                 Write-Output "Fetching cosign to verify release signature..."
+                Invoke-WebRequest -Uri "https://github.com/sigstore/cosign/releases/download/v2.4.1/cosign_checksums.txt" -OutFile $cosignChecksumsPath
                 Invoke-WebRequest -Uri "https://github.com/sigstore/cosign/releases/download/v2.4.1/cosign-windows-amd64.exe" -OutFile $cosignPath
+                $cosignLine = Get-Content -LiteralPath $cosignChecksumsPath | Where-Object {
+                    $parts = $_ -split '\s+', 2
+                    $parts.Count -eq 2 -and $parts[1].TrimStart('*') -eq "cosign-windows-amd64.exe"
+                } | Select-Object -First 1
+                if ($null -eq $cosignLine) { Fail "cosign checksum is missing" }
+                $cosignExpected = ($cosignLine -split '\s+')[0]
+                if ($cosignExpected -notmatch '^[0-9A-Fa-f]{64}$') { Fail "cosign checksum is malformed" }
+                $cosignActual = (Get-FileHash -LiteralPath $cosignPath -Algorithm SHA256).Hash
+                if ($cosignActual.ToLowerInvariant() -ne $cosignExpected.ToLowerInvariant()) {
+                    Fail "downloaded cosign binary failed SHA-256 verification"
+                }
                 $cosignCmd = $cosignPath
             } catch {
                 Fail "cosign is required to verify this release; install it from https://github.com/sigstore/cosign/releases, or set PANDORA_REQUIRE_SIGNATURE=0 to accept an unverified manifest"

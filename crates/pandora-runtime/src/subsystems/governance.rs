@@ -62,6 +62,11 @@ impl GovernanceSubsystem {
         crate::tripartite_governance::BicameralSynthesisEnclave::new(1)
     }
 
+    /// Access the Human-in-the-Loop / Human-on-the-Loop review gate engine.
+    pub fn human_review(&self) -> crate::human_review::HumanReviewEngine {
+        crate::human_review::HumanReviewEngine::default()
+    }
+
     /// Conducts a complete bicameral quadratic vote and issues a constitutional permit if ratified.
     pub fn vote_and_ratify(
         &self,

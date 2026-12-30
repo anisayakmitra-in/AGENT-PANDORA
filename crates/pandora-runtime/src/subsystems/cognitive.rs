@@ -78,6 +78,14 @@ impl CognitiveSubsystem {
         crate::conformal_risk::ConformalRiskEngine::default()
     }
 
+    /// Validate a candidate code draft against constitutional AST invariants (no unsafe, no conflict markers, balanced delimiters).
+    pub fn validate_draft_syntax(
+        &self,
+        content: &str,
+    ) -> Result<(), crate::speculative_drafting::SpeculativeError> {
+        crate::speculative_drafting::SpeculativeDraftingEngine::validate_syntax_ast(content)
+    }
+
     /// Returns high-level operational status of the Cognitive Subsystem.
     pub fn status(&mut self) -> CognitiveSubsystemStatus {
         let draft = vec![0.8, 0.7, 0.6, 0.9];

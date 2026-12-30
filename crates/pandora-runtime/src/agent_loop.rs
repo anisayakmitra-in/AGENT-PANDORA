@@ -1105,6 +1105,9 @@ impl AgentLoop {
         let mut convergence = ConvergenceTracker::new();
         let mut files_modified = false;
         let mut verified_after_modification = false;
+        let mut reliability_guard = crate::reliability_science::EpisodeReliabilityGuard::default();
+        let mut settling_detector = crate::reliability_science::SettlingDetector::new(8);
+        let mut live_tool_trace: Vec<crate::panoptikon::ToolTraceEntry> = Vec::new();
 
         if let Some(approval) = approval.as_ref() {
             for call in pending_tool_calls {
@@ -1426,6 +1429,7 @@ impl AgentLoop {
                             );
                             pan_ctx.initial_goal = Some(task.to_owned());
                             pan_ctx.agent_summary = Some(response.text().to_owned());
+                            pan_ctx.tool_trace = live_tool_trace.clone();
                             let pan_report =
                                 crate::panoptikon::PanoptikonKernel::new().evaluate_all(&pan_ctx);
                             if pan_report.blocked > 0 {
@@ -1833,10 +1837,58 @@ impl AgentLoop {
                             call.name(),
                             &result,
                         );
+                        let args_fp = call.arguments().to_string();
+                        live_tool_trace.push(crate::panoptikon::ToolTraceEntry {
+                            tool_name: call.name().to_owned(),
+                            target: args_fp.chars().take(160).collect(),
+                            succeeded: !failed,
+                            error_signature: failed
+                                .then(|| result.lines().next().unwrap_or("tool_failed").to_owned()),
+                            untrusted_source: false,
+                            duration_ms: 0,
+                        });
+                        let step_tokens = u64::from(response.usage().prompt_tokens());
+                        let intervention =
+                            reliability_guard.record_step(call.name(), &args_fp, step_tokens);
+                        let settled = settling_detector.observe_state_hash(format!(
+                            "{}:{}:{}",
+                            call.name(),
+                            failed,
+                            result.len()
+                        ));
+                        let mut final_result = result;
+                        match intervention {
+                            crate::reliability_science::ReliabilityIntervention::Continue
+                            | crate::reliability_science::ReliabilityIntervention::EntropyWarning {
+                                ..
+                            } => {}
+                            crate::reliability_science::ReliabilityIntervention::ContextResetRecommended {
+                                reason,
+                                ..
+                            } => {
+                                reliability_guard.apply_context_reset();
+                                final_result.push_str(&format!(
+                                    "\n\n[RELIABILITY GUARD - MOP CONTEXT RESET]: {reason}. Discard stale failed attempts and switch strategy."
+                                ));
+                            }
+                            crate::reliability_science::ReliabilityIntervention::CircuitBreakerTripped {
+                                reason,
+                                ..
+                            } => {
+                                final_result.push_str(&format!(
+                                    "\n\n[RELIABILITY GUARD - CIRCUIT BREAKER]: {reason}. Stop repeating this call; inspect root cause or conclude with current evidence."
+                                ));
+                            }
+                        }
+                        if settled && failed {
+                            final_result.push_str(
+                                "\n\n[RELIABILITY GUARD - SETTLING DETECTOR]: Workspace state is oscillating/fixed on a failing outcome. Change approach before retrying.",
+                            );
+                        }
                         messages.push(untrusted_tool_result(
                             call.id(),
                             Some(call.name()),
-                            &result,
+                            &final_result,
                         )?);
                         let active_digest = active_tropical_driver
                             .as_ref()

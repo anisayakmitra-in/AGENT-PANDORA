@@ -1,6 +1,6 @@
 [package]
 name = "pandora-desktop"
-version = "4.4.4"
+version = "4.4.5"
 description = "AGENT-PANDORA native desktop mission-control & IDE app"
 authors = ["AGENT-PANDORA"]
 edition = "2024"
