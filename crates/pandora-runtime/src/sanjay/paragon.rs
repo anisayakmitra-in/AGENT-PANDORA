@@ -165,4 +165,9 @@ impl ParagonEngine {
         }
         self.cache_hits as f64 / total as f64
     }
+
+    /// Returns total cache lookups (`hits + misses`).
+    pub const fn total_cache_lookups(&self) -> u64 {
+        self.cache_hits.saturating_add(self.cache_misses)
+    }
 }
