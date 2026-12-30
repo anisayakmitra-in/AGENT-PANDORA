@@ -131,6 +131,10 @@ impl PatchTxSummary {
     pub fn file_count(&self) -> usize {
         self.files_changed.len()
     }
+
+    pub fn is_empty(&self) -> bool {
+        self.files_changed.is_empty()
+    }
 }
 
 /// Dry-run preview produced by [`PatchTxEngine::preview`].
@@ -900,6 +904,7 @@ mod tests {
         assert_eq!(engine.inspect("tx-ready").expect("inspect").file_count(), 1);
         assert!(engine.inspect("tx-ready").expect("inspect").has_diff());
         assert!(!engine.inspect("tx-ready").expect("inspect").is_empty());
+        assert!(!engine.list().expect("list")[0].is_empty());
 
         let _ = fs::remove_dir_all(&ws);
     }
