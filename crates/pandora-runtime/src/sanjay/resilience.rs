@@ -226,6 +226,10 @@ impl ResilienceEngine {
         !self.notifications.is_empty()
     }
 
+    pub fn is_chain_valid(&self) -> bool {
+        self.verify_ledger_chain()
+    }
+
     pub fn snapshot_count(&self) -> usize {
         self.snapshots.len()
     }
