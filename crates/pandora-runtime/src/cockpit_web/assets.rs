@@ -1915,6 +1915,16 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     description: "Fetch 31-module PANOPTIKON defense & quality suite breakdown",
                     inputSchema: { type: "object", properties: {} },
                     execute: async () => (await fetch("/api/panoptikon/status")).json()
+                },
+                {
+                    name: "pandora_babel_normalize",
+                    description: "Normalize Indic, Banglish, Hinglish, and 45+ language commands into canonical intents via SANJAY Babel Engine",
+                    inputSchema: { type: "object", required: ["text"], properties: { text: { type: "string" } } },
+                    execute: async (args) => (await fetch("/api/sanjay/babel", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(args || {})
+                    })).json()
                 }
             ];
             for (const t of webMcpTools) {

@@ -738,6 +738,55 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("GET", "/api/sanjay/babel/languages") => {
+            let langs = crate::sanjay::intel::IntelEngine::supported_babel_languages();
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({
+                    "count": langs.len(),
+                    "languages": langs,
+                }),
+                local_port,
+            )?;
+        }
+        ("POST", "/api/sanjay/babel") => match serde_json::from_slice::<Value>(&body) {
+            Ok(req_val) => {
+                let text = req_val
+                    .get("text")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim();
+                if text.is_empty() {
+                    write_json_response(
+                        &mut stream,
+                        400,
+                        "Bad Request",
+                        &json!({"error": "missing_text"}),
+                        local_port,
+                    )?;
+                } else {
+                    let normalized = crate::sanjay::intel::IntelEngine::normalize_babel(text);
+                    write_json_response(
+                        &mut stream,
+                        200,
+                        "OK",
+                        &serde_json::json!(normalized),
+                        local_port,
+                    )?;
+                }
+            }
+            Err(_) => {
+                write_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid_babel_payload"}),
+                    local_port,
+                )?;
+            }
+        },
         ("GET", "/api/panoptikon/status") => {
             use crate::panoptikon::ModuleId;
             let mut layer_counts: BTreeMap<&'static str, usize> = BTreeMap::new();
@@ -815,6 +864,12 @@ pub(super) fn handle_connection(
                         "description": "Fetch 31-module PANOPTIKON defense & quality suite breakdown",
                         "method": "GET",
                         "endpoint": "/api/panoptikon/status"
+                    },
+                    {
+                        "name": "pandora_babel_normalize",
+                        "description": "Normalize Indic, Banglish, Hinglish, and 45+ language commands into canonical intents via SANJAY Babel Engine",
+                        "method": "POST",
+                        "endpoint": "/api/sanjay/babel"
                     }
                 ]
             });
