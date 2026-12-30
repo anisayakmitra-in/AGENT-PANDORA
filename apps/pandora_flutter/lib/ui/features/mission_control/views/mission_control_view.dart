@@ -1314,6 +1314,61 @@ class _FactoryTabState extends State<_FactoryTab> {
                   children: [
                     const Expanded(
                       child: Text(
+                        'Reliability & SANJAY Defense Matrix',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('refresh_defense_reliability_btn'),
+                      onPressed: viewModel.refreshDefenseAndReliability,
+                      icon: const Icon(Icons.shield_outlined, size: 18),
+                      label: const Text('Sync'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (viewModel.reliabilityStatus == null &&
+                    viewModel.sanjayStatus == null)
+                  const Text(
+                    'Tap Sync to fetch MOP entropy thresholds, SANJAY 28, and PANOPTIKON 31 status.',
+                  )
+                else ...[
+                  if (viewModel.reliabilityStatus != null)
+                    Text(
+                      'Reliability (${viewModel.reliabilityStatus!['framework'] ?? 'arXiv:2603.29231v1'}): '
+                      'sec@1=${((viewModel.reliabilityStatus!['security_adjusted_reliability_at_1'] as num?) ?? 1.0).toStringAsFixed(2)} • '
+                      'MOP H*=${(viewModel.reliabilityStatus!['thresholds'] as Map?)?['mop_theta_h_bits'] ?? 1.711} bits',
+                    ),
+                  if (viewModel.sanjayStatus != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'SANJAY Layer: ${viewModel.sanjayStatus!['total_modules'] ?? 28} / 28 active',
+                      ),
+                    ),
+                  if (viewModel.panoptikonStatus != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'PANOPTIKON Suite: ${viewModel.panoptikonStatus!['total_modules'] ?? 31} / 31 active',
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
                         'History & Undo',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
