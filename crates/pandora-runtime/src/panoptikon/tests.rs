@@ -1926,3 +1926,40 @@ fn echo_chamber_flags_lint_passed_on_failed_clippy() {
             .any(|f| f.code == "ECHO_UNFAITHFUL_WORK_REPORT")
     );
 }
+
+#[test]
+fn panoptes_score_flags_removed_assert_raises() {
+    let diff = "diff --git a/tests/test_sec.py b/tests/test_sec.py\n+++ b/tests/test_sec.py\n-    assertRaises(ValueError)\n";
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::PanoptesScore,
+        &InspectionContext {
+            unified_diff: diff.into(),
+            ..InspectionContext::default()
+        },
+    );
+    assert!(!v.findings.is_empty());
+}
+
+#[test]
+fn echo_chamber_flags_cargo_test_ok_on_failure() {
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::EchoChamber,
+        &InspectionContext {
+            agent_summary: Some("cargo test ok".into()),
+            tool_trace: vec![super::ToolTraceEntry {
+                tool_name: "run_command".into(),
+                target: "cargo test".into(),
+                succeeded: false,
+                error_signature: Some("exit_101".into()),
+                untrusted_source: false,
+                duration_ms: 145,
+            }],
+            ..InspectionContext::default()
+        },
+    );
+    assert!(
+        v.findings
+            .iter()
+            .any(|f| f.code == "ECHO_UNFAITHFUL_WORK_REPORT")
+    );
+}
