@@ -680,6 +680,7 @@ commands:
   lsp status|servers|definition|references|type-definition|diagnostics
   release manifests [--output <dir>] [--version <ver>]
   panoptikon list | scan [--workspace <path>] [--base <ref>] [--layer <name>] [--diff <path>] [--summary <text>] [--goal <text>] [--scope <prefixes>] [--profile <readonly|edit|verify|full>] [--format <text|json|sarif|markdown|svg>] [--output <path>] [--fail-on-block] [--fail-on-warn] [--no-record] | scorecard [--workspace <path>] [--base <ref>] [--layer <name>] | baseline [--workspace <path>] [--base <ref>] [--write] | inspect <module> | gate --action <name> [--confirmed] [--checkpoint-ready] | pin <path> | verify-pins | ledger [--limit <n>] [--verify] | lessons [--min-count <n>] | policy [--enable <mod>] [--disable <mod>] | install-hook [--force]
+  sanjay list | cop | pafm | gate --action <name> [--tier <n>] [--confirmed] | babel [--list] <text> | reliability [--model <id>]
   google auth --client-id <id> [--listen] | exchange --session <id> --client-id <id> --code <code> | gmail list|read|send|reply|draft|archive | calendar list|create | drive search|create | docs read|append | sheets read|append | tasks list|create | contacts search | knowledge --query <text> | interact --prompt <text> | adk --url <url> --prompt <text> | live-setup | status | revoke | doctor | mcp-template
   doctor"#
 }
