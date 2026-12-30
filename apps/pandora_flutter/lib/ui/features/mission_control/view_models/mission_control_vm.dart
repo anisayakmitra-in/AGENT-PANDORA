@@ -59,6 +59,7 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? _panoptikonPinsStatus;
   Map<String, dynamic>? _sanjayCommand;
   Map<String, dynamic>? _sanjayResilience;
+  Map<String, dynamic>? _panoptikonSummary;
   String? _dotsFeedback;
   bool _dotsFeedbackIsError = false;
   String? _browserCheckResult;
@@ -575,6 +576,17 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? get panoptikonPinsStatus => _panoptikonPinsStatus;
   Map<String, dynamic>? get sanjayCommand => _sanjayCommand;
   Map<String, dynamic>? get sanjayResilience => _sanjayResilience;
+  Map<String, dynamic>? get panoptikonSummary => _panoptikonSummary;
+
+  Future<void> refreshPanoptikonSummary() async {
+    try {
+      _panoptikonSummary = await repository.loadPanoptikonSummary();
+      notifyListeners();
+    } catch (e) {
+      _error = 'Panoptikon summary refresh failed: $e';
+      notifyListeners();
+    }
+  }
 
   Future<void> refreshSanjayCommandAndResilience() async {
     try {
