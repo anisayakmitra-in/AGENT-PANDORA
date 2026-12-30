@@ -614,3 +614,13 @@ fn paragon_cache_hit_rate_tracks_hits_and_misses() {
     let _ = paragon.cached_tool_call("k1", 105, || "v2".into());
     assert!((paragon.cache_hit_rate() - 0.5).abs() < 1e-9);
 }
+
+#[test]
+fn babel_normalized_text_reports_token_count_and_empty() {
+    let empty = IntelEngine::normalize_babel("   ");
+    assert!(empty.is_empty());
+    assert_eq!(empty.token_count(), 0);
+    let non_empty = IntelEngine::normalize_babel("thamo dekh");
+    assert!(!non_empty.is_empty());
+    assert_eq!(non_empty.token_count(), 2);
+}
