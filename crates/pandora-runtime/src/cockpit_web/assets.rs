@@ -761,6 +761,8 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     <div class="metric-row"><span>SANJAY Defensive Layer</span><span id="sanjay-count-val">-- / 28</span></div>
                     <div class="metric-row"><span>PANOPTIKON Suite</span><span id="panoptikon-count-val">-- / 31</span></div>
                     <div class="metric-row"><span>GORGON Scan Trend</span><span id="gorgon-trend-val">--</span></div>
+                    <div class="metric-row"><span>Pinned Invariants</span><span id="panoptikon-pins-val">--</span></div>
+                    <div class="metric-row"><span>B.O.P. Zero-Trust Bus</span><span id="sanjay-bus-val">--</span></div>
                 </div>
                 <div class="dot-actions">
                     <button class="btn btn-xs" id="reliability-refresh-btn" type="button">Refresh Telemetry</button>
@@ -1489,12 +1491,25 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
         async function refreshReliabilityAndDefense() {
             return deduped("reliability-defense", async () => {
                 try {
-                    const [relRes, sanRes, panRes, gorRes] = await Promise.all([
+                    const [relRes, sanRes, panRes, gorRes, pinRes, busRes] = await Promise.all([
                         fetchWithBackoff("/api/reliability"),
                         fetchWithBackoff("/api/sanjay/status"),
                         fetchWithBackoff("/api/panoptikon/status"),
-                        fetchWithBackoff("/api/panoptikon/gorgon")
+                        fetchWithBackoff("/api/panoptikon/gorgon"),
+                        fetchWithBackoff("/api/panoptikon/pins"),
+                        fetchWithBackoff("/api/sanjay/bus")
                     ]);
+                    if (pinRes.ok) {
+                        const pin = await pinRes.json();
+                        const el = document.getElementById("panoptikon-pins-val");
+                        const drifts = Array.isArray(pin.drifts) ? pin.drifts.length : 0;
+                        if (el) el.textContent = (pin.count || 0) + " pinned (" + drifts + " drifts)";
+                    }
+                    if (busRes.ok) {
+                        const bus = await busRes.json();
+                        const el = document.getElementById("sanjay-bus-val");
+                        if (el) el.textContent = (bus.online ? "ONLINE" : "OFFLINE") + " • epoch " + (bus.active_epoch || 1);
+                    }
                     if (gorRes.ok) {
                         const gor = await gorRes.json();
                         const el = document.getElementById("gorgon-trend-val");
