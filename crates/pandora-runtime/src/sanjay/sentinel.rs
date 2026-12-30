@@ -344,4 +344,12 @@ impl SentinelEngine {
     pub fn canary_count(&self) -> usize {
         self.canaries.len()
     }
+
+    pub fn fast_lane_len(&self) -> usize {
+        self.fast_lane.len()
+    }
+
+    pub fn clear_alerts(&mut self) {
+        self.alerts.clear();
+    }
 }
