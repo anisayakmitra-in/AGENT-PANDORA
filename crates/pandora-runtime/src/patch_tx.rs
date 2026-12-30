@@ -146,6 +146,16 @@ pub struct PatchPreview {
     pub unified_diff: String,
 }
 
+impl PatchPreview {
+    pub fn file_count(&self) -> usize {
+        self.files_changed.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.files_changed.is_empty()
+    }
+}
+
 /// Manages validation, atomic application, journaling, and rollback of
 /// workspace patch transactions.
 #[derive(Clone, Debug)]
