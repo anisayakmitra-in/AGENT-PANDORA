@@ -821,6 +821,11 @@ impl SettlingDetector {
     pub fn observed_count(&self) -> usize {
         self.recent_state_hashes.len()
     }
+
+    /// Returns the configured sliding window size.
+    pub const fn window(&self) -> usize {
+        self.window
+    }
 }
 
 /// Conversation turn tagged with verification status for `arXiv:2605.08563` Retry Decontamination.
@@ -1069,6 +1074,7 @@ mod tests {
         assert!(!settler.observe_state_hash("h1"));
         assert!(settler.observe_state_hash("h2")); // 2-cycle over 4 steps -> settled!
         assert_eq!(settler.observed_count(), 4);
+        assert_eq!(settler.window(), 4);
         settler.reset();
         assert_eq!(settler.observed_count(), 0);
 
