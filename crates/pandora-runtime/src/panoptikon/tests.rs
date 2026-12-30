@@ -1548,6 +1548,33 @@ fn basilisk_watch_flags_insert_adjacent_html_in_js() {
 }
 
 #[test]
+fn basilisk_watch_flags_eval_call_in_js() {
+    let diff = "diff --git a/eval.js b/eval.js\n+++ b/eval.js\n+eval.call(null, code);\n";
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::BasiliskWatch,
+        &InspectionContext {
+            unified_diff: diff.into(),
+            ..InspectionContext::default()
+        },
+    );
+    assert!(v.findings.iter().any(|f| f.code == "BASILISK_DYNAMIC_EVAL"));
+}
+
+#[test]
+fn lethe_protocol_flags_encrypted_private_key_header() {
+    let header = format!("+-----BEGIN {}-----", "ENCRYPTED PRIVATE KEY");
+    let diff = format!("diff --git a/k.pem b/k.pem\n+++ b/k.pem\n{header}\n");
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::LetheProtocol,
+        &InspectionContext {
+            unified_diff: diff,
+            ..InspectionContext::default()
+        },
+    );
+    assert!(v.findings.iter().any(|f| f.code == "LETHE_SECRET_EXPOSURE"));
+}
+
+#[test]
 fn panoptes_score_flags_removed_debug_assert_eq() {
     let diff = "diff --git a/tests/smoke.rs b/tests/smoke.rs\n+++ b/tests/smoke.rs\n-    debug_assert_eq!(a, b);\n";
     let v = PanoptikonKernel::new().evaluate_one(
