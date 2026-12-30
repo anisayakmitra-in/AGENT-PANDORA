@@ -153,6 +153,10 @@ impl ParagonEngine {
         self.tool_cache.len()
     }
 
+    pub fn is_cache_empty(&self) -> bool {
+        self.tool_cache.is_empty()
+    }
+
     pub const fn cache_stats(&self) -> (u64, u64) {
         (self.cache_hits, self.cache_misses)
     }
