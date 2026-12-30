@@ -89,6 +89,10 @@ impl PatchTxReceipt {
     pub fn is_applied(&self) -> bool {
         self.status == "applied"
     }
+
+    pub fn file_count(&self) -> usize {
+        self.files_changed.len()
+    }
 }
 
 /// Lightweight summary returned by [`PatchTxEngine::list`].
@@ -106,6 +110,10 @@ impl PatchTxSummary {
     /// Returns `true` when this transaction is currently in `"applied"` state.
     pub fn is_applied(&self) -> bool {
         self.status == "applied"
+    }
+
+    pub fn file_count(&self) -> usize {
+        self.files_changed.len()
     }
 }
 
@@ -867,6 +875,7 @@ mod tests {
             .expect("readiness check");
         assert_eq!(conflicts, vec!["note.txt"]);
         assert!(engine.inspect("tx-ready").expect("inspect").is_applied());
+        assert_eq!(engine.inspect("tx-ready").expect("inspect").file_count(), 1);
 
         let _ = fs::remove_dir_all(&ws);
     }
