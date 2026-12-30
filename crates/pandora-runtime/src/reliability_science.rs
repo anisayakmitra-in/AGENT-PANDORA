@@ -146,6 +146,11 @@ impl EpisodeRecord {
     pub const fn is_long_horizon(&self) -> bool {
         self.bucket.is_long_horizon()
     }
+
+    /// Returns `true` if this episode terminated with an infrastructure error.
+    pub const fn has_infra_error(&self) -> bool {
+        self.infrastructure_error
+    }
 }
 
 /// Capability-tier bifurcation derived from VAF + long-horizon pass@1 (Section 6.2).
@@ -1194,5 +1199,6 @@ mod tests {
         assert!(!turns[1].is_verified());
         assert_eq!(eps[0].step_count(), 0);
         assert!(!eps[0].is_long_horizon());
+        assert!(!eps[0].has_infra_error());
     }
 }
