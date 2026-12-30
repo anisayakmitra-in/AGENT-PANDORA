@@ -539,3 +539,14 @@ fn babel_normalized_text_intent_helpers_detect_halt() {
     assert!(norm.is_halt_intent());
     assert!(!norm.has_intent("deploy"));
 }
+
+#[test]
+fn sanjay_kernel_reset_reliability_and_settling_clears_state() {
+    let mut kernel = SanjayKernel::default();
+    kernel.observe_workspace_settling("s1", 200);
+    kernel.observe_workspace_settling("s2", 201);
+    assert_eq!(kernel.settling.observed_count(), 2);
+    kernel.reset_reliability_and_settling(202);
+    assert_eq!(kernel.settling.observed_count(), 0);
+    assert!(kernel.resilience.verify_ledger_chain());
+}
