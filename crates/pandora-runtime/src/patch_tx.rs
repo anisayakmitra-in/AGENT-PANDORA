@@ -94,6 +94,12 @@ pub struct PatchFileJournalEntry {
     pub pre_image: Option<String>,
 }
 
+impl PatchFileJournalEntry {
+    pub const fn was_created(&self) -> bool {
+        !self.existed_before
+    }
+}
+
 /// Persisted transaction receipt stored in `.pandora/tx/<tx_id>.json`.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PatchTxReceipt {
@@ -937,6 +943,7 @@ mod tests {
         assert!(engine.inspect("tx-ready").expect("inspect").has_diff());
         assert!(!engine.inspect("tx-ready").expect("inspect").is_empty());
         assert!(!engine.list().expect("list")[0].is_empty());
+        assert!(engine.inspect("tx-ready").expect("inspect").entries[0].was_created());
 
         let _ = fs::remove_dir_all(&ws);
     }
