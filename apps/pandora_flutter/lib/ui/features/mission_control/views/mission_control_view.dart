@@ -1380,6 +1380,13 @@ class _FactoryTabState extends State<_FactoryTab> {
                       ),
                     ),
                     OutlinedButton.icon(
+                      key: const ValueKey('probe_paragon_btn'),
+                      onPressed: viewModel.refreshSanjayParagon,
+                      icon: const Icon(Icons.bolt_outlined, size: 18),
+                      label: const Text('Paragon'),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
                       key: const ValueKey('probe_sentinel_btn'),
                       onPressed: viewModel.refreshSanjaySentinel,
                       icon: const Icon(Icons.radar_outlined, size: 18),
@@ -1463,6 +1470,14 @@ class _FactoryTabState extends State<_FactoryTab> {
                       child: Text(
                         'Sentinel: ${viewModel.sanjaySentinel!['alert_count'] ?? 0} alerts • '
                         '${viewModel.sanjaySentinel!['canary_count'] ?? 0} canaries',
+                      ),
+                    ),
+                  if (viewModel.sanjayParagon != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        'Paragon: ${viewModel.sanjayParagon!['pafm_active'] == true ? 'PAFM' : 'NOMINAL'} • '
+                        'cache ${viewModel.sanjayParagon!['cache_len'] ?? 0} (${viewModel.sanjayParagon!['total_cache_lookups'] ?? 0} lookups)',
                       ),
                     ),
                   if (viewModel.babelResult != null)
