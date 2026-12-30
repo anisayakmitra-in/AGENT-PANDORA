@@ -714,3 +714,11 @@ fn paragon_has_last_status_tracks_cascade_evaluation() {
     let _ = paragon.evaluate_cascade(&health, 100);
     assert!(paragon.has_last_status());
 }
+
+#[test]
+fn command_engine_has_unacknowledged_orders_tracks_dispatch() {
+    let mut cmd = super::command::CommandEngine::new("seed-ord");
+    assert!(!cmd.has_unacknowledged_orders());
+    let _ = cmd.dispatch_order("verifier", "english", "check", 100);
+    assert!(cmd.has_unacknowledged_orders());
+}
