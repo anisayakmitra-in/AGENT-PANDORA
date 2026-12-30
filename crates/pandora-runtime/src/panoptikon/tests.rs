@@ -1641,3 +1641,40 @@ fn echo_chamber_flags_build_passed_on_failed_cargo_check() {
             .any(|f| f.code == "ECHO_UNFAITHFUL_WORK_REPORT")
     );
 }
+
+#[test]
+fn basilisk_watch_flags_document_exec_command_in_js() {
+    let diff = "diff --git a/cmd.js b/cmd.js\n+++ b/cmd.js\n+document.execCommand('copy');\n";
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::BasiliskWatch,
+        &InspectionContext {
+            unified_diff: diff.into(),
+            ..InspectionContext::default()
+        },
+    );
+    assert!(v.findings.iter().any(|f| f.code == "BASILISK_DOM_XSS_SINK"));
+}
+
+#[test]
+fn echo_chamber_flags_all_checks_passed_on_failed_dart_analyze() {
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::EchoChamber,
+        &InspectionContext {
+            agent_summary: Some("all checks passed".into()),
+            tool_trace: vec![super::ToolTraceEntry {
+                tool_name: "run_command".into(),
+                target: "dart analyze".into(),
+                succeeded: false,
+                error_signature: Some("exit_1".into()),
+                untrusted_source: false,
+                duration_ms: 350,
+            }],
+            ..InspectionContext::default()
+        },
+    );
+    assert!(
+        v.findings
+            .iter()
+            .any(|f| f.code == "ECHO_UNFAITHFUL_WORK_REPORT")
+    );
+}
