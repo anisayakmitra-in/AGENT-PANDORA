@@ -360,4 +360,15 @@ impl PanoptikonReport {
         }
         out
     }
+
+    /// Looks up an 8-layer summary entry by layer slug (e.g. `"truth"`, `"apex"`).
+    pub fn layer_by_slug(&self, slug: &str) -> Option<&LayerSummary> {
+        let norm = slug.trim().to_ascii_lowercase();
+        self.layers.iter().find(|l| l.layer.slug() == norm)
+    }
+
+    /// Returns `true` iff no modules warned or blocked.
+    pub const fn is_clean(&self) -> bool {
+        self.warned == 0 && self.blocked == 0
+    }
 }
