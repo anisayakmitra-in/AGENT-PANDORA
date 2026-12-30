@@ -115,3 +115,40 @@ fn parse_root_arg(args: &[String]) -> PathBuf {
         PathBuf::from,
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pandora_runtime::patch_tx::{PatchOp, PatchTransaction};
+
+    #[test]
+    fn tx_readiness_reports_clean_then_diverged_after_external_edit() {
+        let tmp = std::env::temp_dir().join(format!("pandora-cli-tx-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).expect("create tmp");
+
+        let engine = PatchTxEngine::new(&tmp);
+        engine
+            .apply(&PatchTransaction {
+                tx_id: "tx-cli-1".to_string(),
+                description: "test".to_string(),
+                ops: vec![PatchOp::Create {
+                    rel_path: "a.txt".to_string(),
+                    content: "hello".to_string(),
+                }],
+            })
+            .expect("apply ok");
+
+        let root_str = tmp.to_string_lossy().to_string();
+        let clean = execute(&["readiness".into(), "tx-cli-1".into(), root_str.clone()])
+            .expect("readiness clean");
+        assert_eq!(clean.data["ready"], json!(true));
+
+        std::fs::write(tmp.join("a.txt"), "mutated").expect("mutate");
+        let dirty =
+            execute(&["readiness".into(), "tx-cli-1".into(), root_str]).expect("readiness dirty");
+        assert_eq!(dirty.data["ready"], json!(false));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}
