@@ -1715,3 +1715,16 @@ fn echo_chamber_flags_cargo_clippy_passed_on_failure() {
             .any(|f| f.code == "ECHO_UNFAITHFUL_WORK_REPORT")
     );
 }
+
+#[test]
+fn panoptes_score_flags_removed_assert_that() {
+    let diff = "diff --git a/test/app_test.dart b/test/app_test.dart\n+++ b/test/app_test.dart\n-    assertThat(x, isTrue);\n";
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::PanoptesScore,
+        &InspectionContext {
+            unified_diff: diff.into(),
+            ..InspectionContext::default()
+        },
+    );
+    assert!(!v.findings.is_empty());
+}
