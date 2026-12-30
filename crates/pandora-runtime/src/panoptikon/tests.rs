@@ -1349,3 +1349,16 @@ fn panoptikon_store_pinned_count_tracks_pins() {
     assert_eq!(store.pinned_count().expect("count 1"), 1);
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn panoptes_score_flags_removed_dart_expect_later_assertions() {
+    let diff = "diff --git a/test/widget_test.dart b/test/widget_test.dart\n--- a/test/widget_test.dart\n+++ b/test/widget_test.dart\n-    expectLater(stream, emitsDone);\n";
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::PanoptesScore,
+        &InspectionContext {
+            unified_diff: diff.into(),
+            ..InspectionContext::default()
+        },
+    );
+    assert!(!v.findings.is_empty());
+}
