@@ -1889,3 +1889,40 @@ fn panoptes_score_flags_removed_assert_true() {
     );
     assert!(!v.findings.is_empty());
 }
+
+#[test]
+fn basilisk_watch_flags_eval_apply_in_js() {
+    let diff = "diff --git a/ev.js b/ev.js\n+++ b/ev.js\n+eval.apply(null, [code]);\n";
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::BasiliskWatch,
+        &InspectionContext {
+            unified_diff: diff.into(),
+            ..InspectionContext::default()
+        },
+    );
+    assert!(v.findings.iter().any(|f| f.code == "BASILISK_DYNAMIC_EVAL"));
+}
+
+#[test]
+fn echo_chamber_flags_lint_passed_on_failed_clippy() {
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::EchoChamber,
+        &InspectionContext {
+            agent_summary: Some("lint passed".into()),
+            tool_trace: vec![super::ToolTraceEntry {
+                tool_name: "run_command".into(),
+                target: "cargo clippy".into(),
+                succeeded: false,
+                error_signature: Some("exit_101".into()),
+                untrusted_source: false,
+                duration_ms: 150,
+            }],
+            ..InspectionContext::default()
+        },
+    );
+    assert!(
+        v.findings
+            .iter()
+            .any(|f| f.code == "ECHO_UNFAITHFUL_WORK_REPORT")
+    );
+}
