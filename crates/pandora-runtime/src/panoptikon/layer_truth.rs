@@ -64,6 +64,7 @@ impl PanoptikonModule for EchoChamber {
             || lower_summary.contains("all checks pass")
             || lower_summary.contains("checks passed")
             || lower_summary.contains("clippy clean")
+            || lower_summary.contains("fmt clean")
             || lower_summary.contains("0 warnings")
             || lower_summary.contains("zero warnings")
             || lower_summary.contains("build succeeded");
@@ -79,7 +80,9 @@ impl PanoptikonModule for EchoChamber {
                         || n.contains("check")
                         || a.contains("cargo test")
                         || a.contains("cargo clippy")
+                        || a.contains("cargo check")
                         || a.contains("cargo fmt")
+                        || a.contains("dart analyze")
                         || a.contains("flutter test")
                         || a.contains("npm test")
                         || a.contains("pytest")
