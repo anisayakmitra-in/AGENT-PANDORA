@@ -22,6 +22,7 @@ fn is_assertion_line(line: &str) -> bool {
         || t.starts_with("expect(")
         || t.starts_with("expectLater(")
         || t.starts_with("assertThat(")
+        || t.starts_with("pytest.raises(")
         || t.starts_with("self.assert")
 }
 
