@@ -698,6 +698,11 @@ impl EpisodeReliabilityGuard {
         self.latest_entropy_bits() > 1.45
     }
 
+    /// Returns `true` if at least one MOP context reset has been triggered.
+    pub const fn has_resets(&self) -> bool {
+        self.resets_triggered > 0
+    }
+
     /// Constructs an `AgentRewindCheckpoint` (`arXiv:2608.14380`) by decontaminating
     /// failed retry turns (`arXiv:2605.08563`) and binding the current step + Merkle root.
     pub fn build_rewind_checkpoint(
@@ -1132,6 +1137,7 @@ mod tests {
         assert!(guard.is_loop_risk());
         assert!(guard.budget_utilization_pct() > 0.0);
         assert!(!guard.is_entropy_elevated());
+        assert!(!guard.has_resets());
         assert_eq!(
             guard.remaining_token_budget(),
             DEFAULT_EPISODE_INPUT_TOKEN_BUDGET - 2_500
