@@ -705,3 +705,12 @@ fn bop_bus_delivered_len_and_sentinel_alert_count_start_at_zero() {
     let sentinel = super::sentinel::SentinelEngine::default();
     assert_eq!(sentinel.alert_count(), 0);
 }
+
+#[test]
+fn paragon_has_last_status_tracks_cascade_evaluation() {
+    let mut paragon = super::paragon::ParagonEngine::default();
+    assert!(!paragon.has_last_status());
+    let health = BTreeMap::new();
+    let _ = paragon.evaluate_cascade(&health, 100);
+    assert!(paragon.has_last_status());
+}
