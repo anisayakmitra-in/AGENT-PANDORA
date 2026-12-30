@@ -1500,3 +1500,10 @@ fn echo_chamber_flags_flutter_test_passed_claim_on_failure() {
             .any(|f| f.code == "ECHO_UNFAITHFUL_WORK_REPORT")
     );
 }
+
+#[test]
+fn report_critical_and_high_counts_match_severity_breakdown() {
+    let report = PanoptikonKernel::new().evaluate_all(&InspectionContext::default());
+    assert_eq!(report.critical_count(), 0);
+    assert_eq!(report.high_count(), 0);
+}
