@@ -928,6 +928,29 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("GET", "/api/panoptikon/pins") => {
+            use crate::panoptikon::PanoptikonStore;
+            let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+            let payload = match PanoptikonStore::open(&cwd) {
+                Ok(store) => {
+                    let pins = store.list_pins().unwrap_or_default();
+                    let drifts = store.verify_pins(&cwd).unwrap_or_default();
+                    let count = store.pinned_count().unwrap_or(pins.len());
+                    json!({
+                        "count": count,
+                        "pins": pins,
+                        "drifts": drifts,
+                    })
+                }
+                Err(e) => json!({
+                    "error": e,
+                    "count": 0,
+                    "pins": [],
+                    "drifts": [],
+                }),
+            };
+            write_json_response(&mut stream, 200, "OK", &payload, local_port)?;
+        }
         ("GET", "/api/panoptikon/gorgon") => {
             use crate::panoptikon::{GorgonTrendSummary, PanoptikonStore};
             let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
@@ -1156,6 +1179,12 @@ pub(super) fn handle_connection(
                         "description": "Check whether a PatchTx transaction has any post-transaction file divergence before rollback",
                         "method": "GET",
                         "endpoint": "/api/tx/readiness"
+                    },
+                    {
+                        "name": "pandora_get_panoptikon_pins",
+                        "description": "List MNEMOSYNE OVERRIDE pinned invariant files and verify SHA-256 drift",
+                        "method": "GET",
+                        "endpoint": "/api/panoptikon/pins"
                     }
                 ]
             });
