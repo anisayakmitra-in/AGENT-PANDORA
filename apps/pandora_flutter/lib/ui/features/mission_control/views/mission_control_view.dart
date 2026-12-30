@@ -1397,6 +1397,14 @@ class _FactoryTabState extends State<_FactoryTab> {
                         'peers ${viewModel.sanjayBus!['online_peers'] ?? 0}',
                       ),
                     ),
+                  if (viewModel.sanjayGovernance != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        'Governance: T2 ${viewModel.sanjayGovernance!['t2_default_timeout_secs'] ?? 120}s • '
+                        'Dead-Reckoning ${viewModel.sanjayGovernance!['dead_reckoning_lockdown'] == true ? 'LOCKED' : 'CLEAR'}',
+                      ),
+                    ),
                   if (viewModel.babelResult != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
