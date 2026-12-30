@@ -760,6 +760,7 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     <div class="metric-row"><span>MOP Entropy Gate</span><span>H* = 1.711 bits</span></div>
                     <div class="metric-row"><span>SANJAY Defensive Layer</span><span id="sanjay-count-val">-- / 28</span></div>
                     <div class="metric-row"><span>PANOPTIKON Suite</span><span id="panoptikon-count-val">-- / 31</span></div>
+                    <div class="metric-row"><span>GORGON Scan Trend</span><span id="gorgon-trend-val">--</span></div>
                 </div>
                 <div class="dot-actions">
                     <button class="btn btn-xs" id="reliability-refresh-btn" type="button">Refresh Telemetry</button>
@@ -1488,11 +1489,18 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
         async function refreshReliabilityAndDefense() {
             return deduped("reliability-defense", async () => {
                 try {
-                    const [relRes, sanRes, panRes] = await Promise.all([
+                    const [relRes, sanRes, panRes, gorRes] = await Promise.all([
                         fetchWithBackoff("/api/reliability"),
                         fetchWithBackoff("/api/sanjay/status"),
-                        fetchWithBackoff("/api/panoptikon/status")
+                        fetchWithBackoff("/api/panoptikon/status"),
+                        fetchWithBackoff("/api/panoptikon/gorgon")
                     ]);
+                    if (gorRes.ok) {
+                        const gor = await gorRes.json();
+                        const el = document.getElementById("gorgon-trend-val");
+                        const tr = gor.trend || {};
+                        if (el) el.textContent = (tr.sample_count || 0) + " scans • avg " + (tr.avg_score || 0);
+                    }
                     if (relRes.ok) {
                         const rel = await relRes.json();
                         const pill = document.getElementById("reliability-pill");
