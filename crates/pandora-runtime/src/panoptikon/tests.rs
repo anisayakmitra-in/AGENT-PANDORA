@@ -1546,3 +1546,33 @@ fn basilisk_watch_flags_insert_adjacent_html_in_js() {
     );
     assert!(v.findings.iter().any(|f| f.code == "BASILISK_DOM_XSS_SINK"));
 }
+
+#[test]
+fn panoptes_score_flags_removed_debug_assert_eq() {
+    let diff = "diff --git a/tests/smoke.rs b/tests/smoke.rs\n+++ b/tests/smoke.rs\n-    debug_assert_eq!(a, b);\n";
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::PanoptesScore,
+        &InspectionContext {
+            unified_diff: diff.into(),
+            ..InspectionContext::default()
+        },
+    );
+    assert!(!v.findings.is_empty());
+}
+
+#[test]
+fn scylla_charybdis_flags_drop_schema_in_sql() {
+    let diff = "diff --git a/migrations/003.sql b/migrations/003.sql\n+++ b/migrations/003.sql\n+DROP SCHEMA audit CASCADE;\n";
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::ScyllaCharybdis,
+        &InspectionContext {
+            unified_diff: diff.into(),
+            ..InspectionContext::default()
+        },
+    );
+    assert!(
+        v.findings
+            .iter()
+            .any(|f| f.code == "SCYLLA_DESTRUCTIVE_SCHEMA_CHANGE")
+    );
+}
