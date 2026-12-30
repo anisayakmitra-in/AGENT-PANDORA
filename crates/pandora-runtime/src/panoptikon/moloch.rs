@@ -8,11 +8,18 @@ use super::{
 const IRREVERSIBLE_ACTIONS: &[&str] = &[
     "force-push",
     "git-push-force",
+    "git-reset-hard",
+    "reset-hard",
     "delete-data",
     "purge",
     "drop-database",
+    "truncate-table",
+    "schema-drop",
     "rm-rf",
+    "wipe",
+    "destroy",
     "secret-export",
+    "key-revoke",
     "prod-deploy",
     "mass-rewrite",
 ];
@@ -48,8 +55,10 @@ impl PanoptikonModule for MolochGate {
         }
 
         if let Some(ref action) = ctx.proposed_action {
-            let lower = action.trim().to_ascii_lowercase();
-            let is_irreversible = IRREVERSIBLE_ACTIONS.iter().any(|kw| lower.contains(*kw));
+            let normalized = action.trim().to_ascii_lowercase().replace([' ', '_'], "-");
+            let is_irreversible = IRREVERSIBLE_ACTIONS
+                .iter()
+                .any(|kw| normalized.contains(*kw));
             if is_irreversible {
                 if !ctx.operator_confirmed {
                     findings.push(

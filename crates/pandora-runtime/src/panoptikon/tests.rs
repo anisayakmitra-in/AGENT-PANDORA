@@ -1285,3 +1285,27 @@ fn report_severity_counts_and_blocking_findings_extract_criticals() {
             .any(|(_, f)| f.code == "ECHO_UNFAITHFUL_WORK_REPORT")
     );
 }
+
+#[test]
+fn moloch_normalizes_spaces_and_underscores_for_irreversible_actions() {
+    let kernel = PanoptikonKernel::new();
+    let v = kernel.evaluate_one(
+        ModuleId::Moloch,
+        &InspectionContext {
+            proposed_action: Some("drop database prod_users".into()),
+            operator_confirmed: false,
+            checkpoint_ready: false,
+            ..InspectionContext::default()
+        },
+    );
+    assert!(
+        v.findings
+            .iter()
+            .any(|f| f.code == "MOLOCH_MISSING_OPERATOR_CONFIRMATION")
+    );
+    assert!(
+        v.findings
+            .iter()
+            .any(|f| f.code == "MOLOCH_MISSING_PREFLIGHT_BACKUP")
+    );
+}
