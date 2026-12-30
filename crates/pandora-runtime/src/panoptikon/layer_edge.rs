@@ -73,6 +73,8 @@ impl PanoptikonModule for BasiliskWatch {
                     && (t.contains("dangerouslySetInnerHTML")
                         || t.contains("document.write(")
                         || t.contains("document.execCommand(")
+                        || t.contains("document.domain =")
+                        || t.contains("document.domain=")
                         || t.contains("insertAdjacentHTML(")
                         || t.contains(".innerHTML =")
                         || t.contains(".innerHTML=")
