@@ -683,3 +683,9 @@ fn command_engine_has_pending_writes_tracks_apollo_staging() {
     let _ = cmd.stage_write("reg", "payload", 100);
     assert!(cmd.has_pending_writes());
 }
+
+#[test]
+fn resilience_is_chain_valid_on_default() {
+    let res = super::resilience::ResilienceEngine::default();
+    assert!(res.is_chain_valid());
+}
