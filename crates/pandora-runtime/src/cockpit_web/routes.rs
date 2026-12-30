@@ -987,6 +987,18 @@ pub(super) fn handle_connection(
                         "description": "Evaluate SANJAY PARAGON PAFM cascade fallback and deterministic recovery queue",
                         "method": "GET",
                         "endpoint": "/api/sanjay/pafm"
+                    },
+                    {
+                        "name": "pandora_sanjay_settling",
+                        "description": "Detect fixed-point or 2-cycle loop settling across workspace state hashes",
+                        "method": "POST",
+                        "endpoint": "/api/sanjay/settling"
+                    },
+                    {
+                        "name": "pandora_sanjay_decontaminate",
+                        "description": "Strip failed attempt turns via arXiv:2605.08563 Retry Decontamination",
+                        "method": "POST",
+                        "endpoint": "/api/sanjay/decontaminate"
                     }
                 ]
             });

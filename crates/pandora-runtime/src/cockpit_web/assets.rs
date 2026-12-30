@@ -2014,6 +2014,26 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     description: "Evaluate SANJAY PARAGON PAFM cascade fallback and deterministic recovery queue",
                     inputSchema: { type: "object", properties: { impaired: { type: "integer" } } },
                     execute: async (args) => (await fetch("/api/sanjay/pafm?impaired=" + encodeURIComponent(String((args && args.impaired) ?? 0)))).json()
+                },
+                {
+                    name: "pandora_sanjay_settling",
+                    description: "Detect fixed-point or 2-cycle loop settling across workspace state hashes",
+                    inputSchema: { type: "object", required: ["hashes"], properties: { window: { type: "integer" }, hashes: { type: "array", items: { type: "string" } } } },
+                    execute: async (args) => (await fetch("/api/sanjay/settling", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(args || {})
+                    })).json()
+                },
+                {
+                    name: "pandora_sanjay_decontaminate",
+                    description: "Strip failed attempt turns via arXiv:2605.08563 Retry Decontamination",
+                    inputSchema: { type: "object", required: ["turns"], properties: { turns: { type: "array" } } },
+                    execute: async (args) => (await fetch("/api/sanjay/decontaminate", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(args || {})
+                    })).json()
                 }
             ];
             for (const t of webMcpTools) {
