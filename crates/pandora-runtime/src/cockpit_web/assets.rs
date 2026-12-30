@@ -2143,6 +2143,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                     description: "Fetch all 31 PANOPTIKON module slugs",
                     inputSchema: { type: "object", properties: {} },
                     execute: async () => (await fetch("/api/panoptikon/modules")).json()
+                },
+                {
+                    name: "pandora_get_sanjay_module_count",
+                    description: "Fetch total count of consolidated SANJAY defensive modules",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/sanjay/modules/count")).json()
                 }
             ];
             for (const t of webMcpTools) {
