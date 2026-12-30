@@ -730,3 +730,10 @@ fn resilience_is_ledger_empty_and_bus_peer_count_on_default() {
     let bus = super::bus::BopBusEngine::new("seed-pc");
     assert_eq!(bus.peer_count(), 0);
 }
+
+#[test]
+fn babel_normalized_text_contains_all_intents_checks_conjunction() {
+    let norm = IntelEngine::normalize_babel("thamo ebong check koro");
+    assert!(norm.contains_all_intents(&["stop", "inspect"]));
+    assert!(!norm.contains_all_intents(&["stop", "deploy"]));
+}
