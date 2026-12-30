@@ -2107,6 +2107,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify(args || {})
                     })).json()
+                },
+                {
+                    name: "pandora_get_sanjay_command",
+                    description: "Fetch SANJAY Command Hub plan, order, Apollo write, and CHANAKYA STOP counts",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/sanjay/command")).json()
                 }
             ];
             for (const t of webMcpTools) {
