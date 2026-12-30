@@ -156,4 +156,13 @@ impl ParagonEngine {
     pub const fn cache_stats(&self) -> (u64, u64) {
         (self.cache_hits, self.cache_misses)
     }
+
+    /// Returns the cache hit ratio in `[0.0, 1.0]`.
+    pub fn cache_hit_rate(&self) -> f64 {
+        let total = self.cache_hits.saturating_add(self.cache_misses);
+        if total == 0 {
+            return 0.0;
+        }
+        self.cache_hits as f64 / total as f64
+    }
 }
