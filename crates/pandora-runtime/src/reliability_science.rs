@@ -481,6 +481,16 @@ pub struct EpisodeReliabilitySummary {
     pub resets_triggered: u32,
 }
 
+impl EpisodeReliabilitySummary {
+    /// Percentage of the given `budget` consumed by `cumulative_input_tokens`, clamped to `[0.0, 100.0]`.
+    pub fn budget_utilization_pct(&self, budget: u64) -> f64 {
+        if budget == 0 {
+            return 100.0;
+        }
+        ((self.cumulative_input_tokens as f64 / budget as f64) * 100.0).clamp(0.0, 100.0)
+    }
+}
+
 /// Live per-episode reliability guard combining MOP sliding-window entropy,
 /// 120k input-token budget, and 3-in-6 `(tool, args)` loop detection.
 #[derive(Clone, Debug)]
@@ -1081,6 +1091,7 @@ mod tests {
         let snap = guard.snapshot();
         assert_eq!(snap.step_count, 1);
         assert_eq!(snap.cumulative_input_tokens, 2_500);
+        assert!((snap.budget_utilization_pct(10_000) - 25.0).abs() < 1e-9);
         assert_eq!(eps[0].step_count(), 0);
         assert!(!eps[0].is_long_horizon());
     }
