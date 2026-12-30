@@ -797,6 +797,24 @@ pub(super) fn handle_connection(
                         "description": "Approve or reject a pending Pandora proposal",
                         "method": "POST",
                         "endpoint": "/api/action/approve"
+                    },
+                    {
+                        "name": "pandora_get_reliability",
+                        "description": "Fetch arXiv:2603.29231v1 Reliability Science baseline, MOP thresholds, and sec@1 score",
+                        "method": "GET",
+                        "endpoint": "/api/reliability"
+                    },
+                    {
+                        "name": "pandora_get_sanjay_status",
+                        "description": "Fetch 28-module SANJAY defensive layer catalog and active layer breakdown",
+                        "method": "GET",
+                        "endpoint": "/api/sanjay/status"
+                    },
+                    {
+                        "name": "pandora_get_panoptikon_status",
+                        "description": "Fetch 31-module PANOPTIKON defense & quality suite breakdown",
+                        "method": "GET",
+                        "endpoint": "/api/panoptikon/status"
                     }
                 ]
             });

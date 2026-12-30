@@ -1897,6 +1897,24 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify(args || {})
                     })).json()
+                },
+                {
+                    name: "pandora_get_reliability",
+                    description: "Fetch arXiv:2603.29231v1 Reliability Science baseline, MOP thresholds, and sec@1 score",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/reliability")).json()
+                },
+                {
+                    name: "pandora_get_sanjay_status",
+                    description: "Fetch 28-module SANJAY defensive layer catalog and active layer breakdown",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/sanjay/status")).json()
+                },
+                {
+                    name: "pandora_get_panoptikon_status",
+                    description: "Fetch 31-module PANOPTIKON defense & quality suite breakdown",
+                    inputSchema: { type: "object", properties: {} },
+                    execute: async () => (await fetch("/api/panoptikon/status")).json()
                 }
             ];
             for (const t of webMcpTools) {
