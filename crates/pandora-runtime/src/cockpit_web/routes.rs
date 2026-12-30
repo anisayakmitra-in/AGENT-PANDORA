@@ -1140,6 +1140,19 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("GET", "/api/panoptikon/health") => {
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({
+                    "modules": crate::panoptikon::ModuleId::ALL.len(),
+                    "layers": 8,
+                    "moloch_enabled": true,
+                }),
+                local_port,
+            )?;
+        }
         ("POST", "/api/panoptikon/ignore-check") => match serde_json::from_slice::<Value>(&body) {
             Ok(req_val) => {
                 use crate::panoptikon::PanoptikonIgnore;
