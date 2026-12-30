@@ -1728,3 +1728,16 @@ fn panoptes_score_flags_removed_assert_that() {
     );
     assert!(!v.findings.is_empty());
 }
+
+#[test]
+fn panoptes_score_flags_removed_pytest_raises() {
+    let diff = "diff --git a/tests/test_api.py b/tests/test_api.py\n+++ b/tests/test_api.py\n-    pytest.raises(ValueError)\n";
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::PanoptesScore,
+        &InspectionContext {
+            unified_diff: diff.into(),
+            ..InspectionContext::default()
+        },
+    );
+    assert!(!v.findings.is_empty());
+}
