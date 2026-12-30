@@ -51,6 +51,7 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? _panoptikonStatus;
   Map<String, dynamic>? _sanjayPafm;
   Map<String, dynamic>? _babelResult;
+  Map<String, dynamic>? _gorgonTrend;
   String? _dotsFeedback;
   bool _dotsFeedbackIsError = false;
   String? _browserCheckResult;
@@ -559,6 +560,17 @@ class MissionControlViewModel extends ChangeNotifier {
   Map<String, dynamic>? get panoptikonStatus => _panoptikonStatus;
   Map<String, dynamic>? get sanjayPafm => _sanjayPafm;
   Map<String, dynamic>? get babelResult => _babelResult;
+  Map<String, dynamic>? get gorgonTrend => _gorgonTrend;
+
+  Future<void> refreshGorgonTrend() async {
+    try {
+      _gorgonTrend = await repository.loadGorgonTrend();
+      notifyListeners();
+    } catch (e) {
+      _error = 'Gorgon trend refresh failed: $e';
+      notifyListeners();
+    }
+  }
 
   Future<void> checkSanjayPafm({int impaired = 12}) async {
     try {
