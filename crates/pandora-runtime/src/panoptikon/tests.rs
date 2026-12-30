@@ -1386,3 +1386,20 @@ fn echo_chamber_flags_fmt_clean_claim_when_cargo_fmt_failed() {
             .any(|f| f.code == "ECHO_UNFAITHFUL_WORK_REPORT")
     );
 }
+
+#[test]
+fn scylla_charybdis_flags_truncate_table_and_drop_column() {
+    let diff = "diff --git a/migrations/002.sql b/migrations/002.sql\n+++ b/migrations/002.sql\n+TRUNCATE TABLE sessions;\n";
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::ScyllaCharybdis,
+        &InspectionContext {
+            unified_diff: diff.into(),
+            ..InspectionContext::default()
+        },
+    );
+    assert!(
+        v.findings
+            .iter()
+            .any(|f| f.code == "SCYLLA_DESTRUCTIVE_SCHEMA_CHANGE")
+    );
+}
