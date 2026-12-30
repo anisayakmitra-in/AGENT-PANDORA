@@ -449,6 +449,16 @@ pub enum ReliabilityIntervention {
     },
 }
 
+/// Serializable live snapshot of [`EpisodeReliabilityGuard`] telemetry.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EpisodeReliabilitySummary {
+    pub step_count: usize,
+    pub cumulative_input_tokens: u64,
+    pub remaining_token_budget: u64,
+    pub latest_entropy_bits: f64,
+    pub resets_triggered: u32,
+}
+
 /// Live per-episode reliability guard combining MOP sliding-window entropy,
 /// 120k input-token budget, and 3-in-6 `(tool, args)` loop detection.
 #[derive(Clone, Debug)]
@@ -601,6 +611,17 @@ impl EpisodeReliabilityGuard {
 
     pub fn latest_entropy_bits(&self) -> f64 {
         self.entropy_history.last().copied().unwrap_or(0.0)
+    }
+
+    /// Returns a serializable telemetry snapshot of the live reliability guard.
+    pub fn snapshot(&self) -> EpisodeReliabilitySummary {
+        EpisodeReliabilitySummary {
+            step_count: self.step_count,
+            cumulative_input_tokens: self.cumulative_input_tokens,
+            remaining_token_budget: self.remaining_token_budget(),
+            latest_entropy_bits: self.latest_entropy_bits(),
+            resets_triggered: self.resets_triggered,
+        }
     }
 
     /// Constructs an `AgentRewindCheckpoint` (`arXiv:2608.14380`) by decontaminating
@@ -1005,5 +1026,8 @@ mod tests {
         assert_eq!(cp.step, 1);
         assert_eq!(cp.verified_turn_count, 1);
         assert_eq!(cp.avoid_constraints, vec!["do not call /v0/broken"]);
+        let snap = guard.snapshot();
+        assert_eq!(snap.step_count, 1);
+        assert_eq!(snap.cumulative_input_tokens, 2_500);
     }
 }
