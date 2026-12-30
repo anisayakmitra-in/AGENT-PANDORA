@@ -871,6 +871,22 @@ pub(super) fn handle_connection(
                 local_port,
             )?;
         }
+        ("GET", "/api/sanjay/paragon") => {
+            let kernel = crate::sanjay::SanjayKernel::default();
+            write_json_response(
+                &mut stream,
+                200,
+                "OK",
+                &json!({
+                    "pafm_active": kernel.paragon.is_pafm_active(),
+                    "cache_len": kernel.paragon.cache_len(),
+                    "cache_hit_rate": kernel.paragon.cache_hit_rate(),
+                    "cache_miss_rate": kernel.paragon.cache_miss_rate(),
+                    "total_cache_lookups": kernel.paragon.total_cache_lookups(),
+                }),
+                local_port,
+            )?;
+        }
         ("GET", "/api/sanjay/pafm") => {
             use crate::sanjay::{ALL_SANJAY_MODULES, ModuleHealth, SanjayModuleId};
             let query = raw_path.split_once('?').map(|(_, q)| q).unwrap_or("");
@@ -1467,6 +1483,12 @@ pub(super) fn handle_connection(
                         "description": "Fetch calibrated arXiv:2603.29231v1 Reliability Science MOP and circuit-breaker thresholds",
                         "method": "GET",
                         "endpoint": "/api/reliability/thresholds"
+                    },
+                    {
+                        "name": "pandora_get_sanjay_paragon",
+                        "description": "Fetch SANJAY PARAGON PAFM state and bounded tool-cache telemetry",
+                        "method": "GET",
+                        "endpoint": "/api/sanjay/paragon"
                     }
                 ]
             });
