@@ -981,6 +981,43 @@ pub(super) fn handle_connection(
             };
             write_json_response(&mut stream, 200, "OK", &payload, local_port)?;
         }
+        ("POST", "/api/panoptikon/ignore-check") => match serde_json::from_slice::<Value>(&body) {
+            Ok(req_val) => {
+                use crate::panoptikon::PanoptikonIgnore;
+                let raw_rules = req_val
+                    .get("ignore_rules")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let code = req_val
+                    .get("code")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_ascii_uppercase();
+                let parsed = PanoptikonIgnore::parse(raw_rules);
+                let suppressed = !code.is_empty() && parsed.codes.contains(&code);
+                write_json_response(
+                    &mut stream,
+                    200,
+                    "OK",
+                    &json!({
+                        "code": code,
+                        "suppressed": suppressed,
+                        "configured_codes_count": parsed.codes.len(),
+                    }),
+                    local_port,
+                )?;
+            }
+            Err(_) => {
+                write_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "invalid_ignore_payload"}),
+                    local_port,
+                )?;
+            }
+        },
         ("GET", "/api/panoptikon/gorgon") => {
             use crate::panoptikon::{GorgonTrendSummary, PanoptikonStore};
             let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
@@ -1227,6 +1264,12 @@ pub(super) fn handle_connection(
                         "description": "Fetch SANJAY B.O.P. zero-trust bus connectivity, epoch, and Indra's Net queue status",
                         "method": "GET",
                         "endpoint": "/api/sanjay/bus"
+                    },
+                    {
+                        "name": "pandora_check_ignore_rule",
+                        "description": "Test whether a .panoptikonignore rule suppresses a finding code or is blocked by the safety floor",
+                        "method": "POST",
+                        "endpoint": "/api/panoptikon/ignore-check"
                     }
                 ]
             });
