@@ -182,6 +182,9 @@ class CockpitRepository {
   Future<Map<String, dynamic>> loadPanoptikonLayers() =>
       service.fetchPanoptikonLayers();
 
+  Future<Map<String, dynamic>> loadPanoptikonModules() =>
+      service.fetchPanoptikonModules();
+
   Future<Map<String, dynamic>> loadSanjayPafm({int impaired = 0}) =>
       service.fetchSanjayPafm(impaired: impaired);
 
