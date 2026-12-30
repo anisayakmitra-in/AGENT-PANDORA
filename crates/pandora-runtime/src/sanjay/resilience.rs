@@ -222,6 +222,14 @@ impl ResilienceEngine {
         &self.notifications
     }
 
+    pub fn snapshot_count(&self) -> usize {
+        self.snapshots.len()
+    }
+
+    pub fn latest_ledger_hash(&self) -> Option<&str> {
+        self.ledger.last().map(|e| e.hash.as_str())
+    }
+
     fn compute_merkle_root(components: &BTreeMap<String, String>) -> String {
         let mut leaves: Vec<String> = components
             .iter()

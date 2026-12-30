@@ -549,4 +549,5 @@ fn sanjay_kernel_reset_reliability_and_settling_clears_state() {
     kernel.reset_reliability_and_settling(202);
     assert_eq!(kernel.settling.observed_count(), 0);
     assert!(kernel.resilience.verify_ledger_chain());
+    assert!(kernel.resilience.latest_ledger_hash().is_some());
 }
