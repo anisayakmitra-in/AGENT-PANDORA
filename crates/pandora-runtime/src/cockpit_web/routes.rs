@@ -966,6 +966,51 @@ pub(super) fn handle_connection(
             };
             write_json_response(&mut stream, 200, "OK", &payload, local_port)?;
         }
+        ("GET", "/api/tx/readiness") => {
+            let query = raw_path.split_once('?').map(|(_, q)| q).unwrap_or("");
+            let tx_id = query
+                .split('&')
+                .filter_map(|p| p.split_once('='))
+                .find(|(k, _)| *k == "tx_id")
+                .map(|(_, v)| v.trim())
+                .unwrap_or("");
+            if tx_id.is_empty() {
+                write_json_response(
+                    &mut stream,
+                    400,
+                    "Bad Request",
+                    &json!({"error": "missing_tx_id"}),
+                    local_port,
+                )?;
+            } else {
+                let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+                let engine = crate::patch_tx::PatchTxEngine::new(&cwd);
+                match engine.verify_rollback_readiness(tx_id) {
+                    Ok(conflicts) => {
+                        write_json_response(
+                            &mut stream,
+                            200,
+                            "OK",
+                            &json!({
+                                "tx_id": tx_id,
+                                "ready": conflicts.is_empty(),
+                                "conflicts": conflicts,
+                            }),
+                            local_port,
+                        )?;
+                    }
+                    Err(e) => {
+                        write_json_response(
+                            &mut stream,
+                            404,
+                            "Not Found",
+                            &json!({"tx_id": tx_id, "error": e}),
+                            local_port,
+                        )?;
+                    }
+                }
+            }
+        }
         ("POST", "/api/panoptikon/moloch-check") => match serde_json::from_slice::<Value>(&body) {
             Ok(req_val) => {
                 use crate::panoptikon::{
@@ -1105,6 +1150,12 @@ pub(super) fn handle_connection(
                         "description": "Fetch PANOPTIKON GORGON ARRAY historical scan trend summary and recent metrics",
                         "method": "GET",
                         "endpoint": "/api/panoptikon/gorgon"
+                    },
+                    {
+                        "name": "pandora_tx_readiness",
+                        "description": "Check whether a PatchTx transaction has any post-transaction file divergence before rollback",
+                        "method": "GET",
+                        "endpoint": "/api/tx/readiness"
                     }
                 ]
             });
