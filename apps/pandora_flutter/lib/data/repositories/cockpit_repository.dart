@@ -188,6 +188,9 @@ class CockpitRepository {
   Future<Map<String, dynamic>> loadSanjaySentinel() =>
       service.fetchSanjaySentinel();
 
+  Future<Map<String, dynamic>> loadReliabilityThresholds() =>
+      service.fetchReliabilityThresholds();
+
   Future<Map<String, dynamic>> loadSanjayPafm({int impaired = 0}) =>
       service.fetchSanjayPafm(impaired: impaired);
 
