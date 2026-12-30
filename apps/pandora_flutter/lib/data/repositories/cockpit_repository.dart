@@ -162,6 +162,11 @@ class CockpitRepository {
     checkpointReady: checkpointReady,
   );
 
+  Future<Map<String, dynamic>> loadSanjayBus() => service.fetchSanjayBus();
+
+  Future<Map<String, dynamic>> loadSanjayGovernance() =>
+      service.fetchSanjayGovernance();
+
   Future<Map<String, dynamic>> loadSanjayPafm({int impaired = 0}) =>
       service.fetchSanjayPafm(impaired: impaired);
 

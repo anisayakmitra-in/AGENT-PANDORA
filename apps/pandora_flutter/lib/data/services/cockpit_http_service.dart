@@ -533,6 +533,24 @@ class CockpitHttpService {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> fetchSanjayBus() async {
+    final uri = _loopbackUri('/api/sanjay/bus');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) {
+      throw Exception('SANJAY Bus HTTP ${response.statusCode}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchSanjayGovernance() async {
+    final uri = _loopbackUri('/api/sanjay/governance');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) {
+      throw Exception('SANJAY Governance HTTP ${response.statusCode}');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> fetchSanjayPafm({int impaired = 0}) async {
     final uri = _loopbackUri('/api/sanjay/pafm?impaired=$impaired');
     final response = await _client.get(uri).timeout(const Duration(seconds: 4));
