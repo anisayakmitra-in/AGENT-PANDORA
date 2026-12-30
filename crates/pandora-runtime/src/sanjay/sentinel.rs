@@ -349,6 +349,10 @@ impl SentinelEngine {
         self.fast_lane.len()
     }
 
+    pub fn alert_count(&self) -> usize {
+        self.alerts.len()
+    }
+
     pub fn clear_alerts(&mut self) {
         self.alerts.clear();
     }
