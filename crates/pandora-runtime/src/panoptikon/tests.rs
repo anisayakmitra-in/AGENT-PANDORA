@@ -1323,3 +1323,16 @@ fn report_layer_by_slug_and_is_clean_work_on_empty_context() {
     let truth = report.layer_by_slug("truth").expect("truth layer");
     assert_eq!(truth.blocked, 0);
 }
+
+#[test]
+fn basilisk_watch_flags_dom_xss_sink_in_tsx() {
+    let diff = "diff --git a/src/Widget.tsx b/src/Widget.tsx\n+++ b/src/Widget.tsx\n+return <div dangerouslySetInnerHTML={{ __html: raw }} />;\n";
+    let v = PanoptikonKernel::new().evaluate_one(
+        ModuleId::BasiliskWatch,
+        &InspectionContext {
+            unified_diff: diff.into(),
+            ..InspectionContext::default()
+        },
+    );
+    assert!(v.findings.iter().any(|f| f.code == "BASILISK_DOM_XSS_SINK"));
+}
