@@ -311,9 +311,11 @@ fn cmd_reliability(args: &[String]) -> Result<CommandResult, CliError> {
         }
     }
     let text = format!(
-        "Reliability Science (arXiv:2603.29231v1): steps={} tokens={} mop_step={:?} resets={} last_intervention={:?}",
+        "Reliability Science (arXiv:2603.29231v1): steps={} tokens={} remaining_budget={} entropy={:.3} mop_step={:?} resets={} last_intervention={:?}",
         tools.len(),
         kernel.reliability.cumulative_input_tokens(),
+        kernel.reliability.remaining_token_budget(),
+        kernel.reliability.latest_entropy_bits(),
         mop_step,
         kernel.reliability.resets_triggered(),
         last_intervention
@@ -321,6 +323,8 @@ fn cmd_reliability(args: &[String]) -> Result<CommandResult, CliError> {
     let payload = json!({
         "steps": tools.len(),
         "cumulative_input_tokens": kernel.reliability.cumulative_input_tokens(),
+        "remaining_token_budget": kernel.reliability.remaining_token_budget(),
+        "latest_entropy_bits": kernel.reliability.latest_entropy_bits(),
         "mop_onset_step": mop_step,
         "resets_triggered": kernel.reliability.resets_triggered(),
         "last_intervention": last_intervention,

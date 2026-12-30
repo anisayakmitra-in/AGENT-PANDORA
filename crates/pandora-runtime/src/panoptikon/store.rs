@@ -57,6 +57,18 @@ pub struct GorgonMetric {
     pub duration_ms: u64,
 }
 
+/// Aggregated trend summary over recent `GORGON ARRAY` telemetry samples.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct GorgonTrendSummary {
+    pub sample_count: usize,
+    pub latest_score: u16,
+    pub avg_score: u16,
+    pub min_score: u16,
+    pub max_score: u16,
+    pub score_delta: i32,
+    pub avg_duration_ms: u64,
+}
+
 /// SQLite WAL persistence handle for PANOPTIKON state (`.pandora/panoptikon.db`).
 pub struct PanoptikonStore {
     conn: Connection,
@@ -532,6 +544,48 @@ impl PanoptikonStore {
             out.push(item.map_err(|e| format!("metric decode error: {e}"))?);
         }
         Ok(out)
+    }
+
+    /// Computes an aggregated trend summary over up to `limit` recent `GORGON ARRAY` metrics.
+    pub fn gorgon_trend_summary(&self, limit: usize) -> Result<GorgonTrendSummary, String> {
+        let metrics = self.recent_metrics(limit)?;
+        if metrics.is_empty() {
+            return Ok(GorgonTrendSummary {
+                sample_count: 0,
+                latest_score: 0,
+                avg_score: 0,
+                min_score: 0,
+                max_score: 0,
+                score_delta: 0,
+                avg_duration_ms: 0,
+            });
+        }
+        let sample_count = metrics.len();
+        let latest_score = metrics[0].panoptes_score;
+        let oldest_score = metrics[sample_count - 1].panoptes_score;
+        let mut sum_score: u64 = 0;
+        let mut sum_dur: u64 = 0;
+        let mut min_score = u16::MAX;
+        let mut max_score = 0_u16;
+        for m in &metrics {
+            sum_score += u64::from(m.panoptes_score);
+            sum_dur += m.duration_ms;
+            if m.panoptes_score < min_score {
+                min_score = m.panoptes_score;
+            }
+            if m.panoptes_score > max_score {
+                max_score = m.panoptes_score;
+            }
+        }
+        Ok(GorgonTrendSummary {
+            sample_count,
+            latest_score,
+            avg_score: (sum_score / sample_count as u64) as u16,
+            min_score,
+            max_score,
+            score_delta: i32::from(latest_score) - i32::from(oldest_score),
+            avg_duration_ms: sum_dur / sample_count as u64,
+        })
     }
 
     /// Enables or disables a module in workspace policy (`MOLOCH` #31 cannot be disabled).
