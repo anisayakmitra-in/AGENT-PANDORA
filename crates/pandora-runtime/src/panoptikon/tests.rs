@@ -1237,3 +1237,26 @@ fn echo_chamber_flags_unverified_checks_pass_claim_without_verify_tool() {
             .any(|f| f.code == "ECHO_UNVERIFIED_PASS_CLAIM")
     );
 }
+
+#[test]
+fn gorgon_trend_summary_aggregates_recent_scans() {
+    let tmp = std::env::temp_dir().join(format!("pandora-gorgon-trend-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let store = PanoptikonStore::open(&tmp).expect("open store");
+    let empty = store.gorgon_trend_summary(10).expect("empty trend");
+    assert_eq!(empty.sample_count, 0);
+
+    let kernel = PanoptikonKernel::new();
+    let report = kernel.evaluate_all(&InspectionContext::default());
+    store.record_scan_report(&report, 10).expect("record 1");
+    store.record_scan_report(&report, 20).expect("record 2");
+
+    let trend = store.gorgon_trend_summary(10).expect("trend");
+    assert_eq!(trend.sample_count, 2);
+    assert_eq!(trend.latest_score, report.panoptes_score);
+    assert_eq!(trend.min_score, report.panoptes_score);
+    assert_eq!(trend.max_score, report.panoptes_score);
+    assert_eq!(trend.score_delta, 0);
+    assert_eq!(trend.avg_duration_ms, 15);
+    let _ = std::fs::remove_dir_all(&tmp);
+}

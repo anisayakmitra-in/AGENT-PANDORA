@@ -18,7 +18,9 @@ pub mod store;
 
 pub use ignore::PanoptikonIgnore;
 pub use report::LayerSummary;
-pub use store::{DistilledLesson, GorgonMetric, PanoptikonStore, PinDrift, PinnedFileRecord};
+pub use store::{
+    DistilledLesson, GorgonMetric, GorgonTrendSummary, PanoptikonStore, PinDrift, PinnedFileRecord,
+};
 
 #[cfg(test)]
 mod tests;
