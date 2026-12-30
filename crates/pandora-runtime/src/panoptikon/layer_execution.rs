@@ -21,7 +21,9 @@ impl PanoptikonModule for Shepherd {
             let mut seen = BTreeSet::new();
             for (worker, paths) in &ctx.agent_write_sets {
                 for p in paths {
-                    if !seen.insert(p.as_str()) {
+                    let norm = p.trim().replace('\\', "/");
+                    let clean = norm.strip_prefix("./").unwrap_or(&norm).to_owned();
+                    if !seen.insert(clean) {
                         findings.push(
                             Finding::new(
                                 "SHEPHERD_WRITE_SET_COLLISION",
