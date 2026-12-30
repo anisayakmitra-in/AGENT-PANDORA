@@ -117,6 +117,9 @@ pub struct EpisodeRecord {
     pub tool_sequence: Vec<String>,
     pub input_tokens: u64,
     pub infrastructure_error: bool,
+    /// Set true if PANOPTIKON / static security scanner flagged high-severity issues (`arXiv:2608.14711`).
+    #[serde(default)]
+    pub security_blocked: bool,
 }
 
 impl EpisodeRecord {
@@ -126,6 +129,12 @@ impl EpisodeRecord {
 
     pub fn passed(&self) -> bool {
         !self.infrastructure_error && !self.subtasks.is_empty() && (self.gds() - 1.0).abs() < 1e-9
+    }
+
+    /// True iff the episode is both functionally passing AND free of high-severity security blocks
+    /// (`arXiv:2608.14711` security-adjusted reliability@k).
+    pub fn passed_securely(&self) -> bool {
+        self.passed() && !self.security_blocked
     }
 }
 
@@ -582,6 +591,129 @@ impl EpisodeReliabilityGuard {
     }
 }
 
+/// Unbiased Chen et al. `reliability@k` estimator over `n` independent rollouts where `c`
+/// passed completely (`arXiv:2608.14711`): `1 - C(n - c, k) / C(n, k)`.
+pub fn reliability_at_k(n: usize, c: usize, k: usize) -> f64 {
+    if n == 0 || k == 0 || k > n {
+        return 0.0;
+    }
+    if n - c < k {
+        return 1.0;
+    }
+    let mut prod = 1.0_f64;
+    for i in 0..k {
+        prod *= ((n - c - i) as f64) / ((n - i) as f64);
+    }
+    (1.0 - prod).clamp(0.0, 1.0)
+}
+
+/// Security-adjusted `reliability@k` (`arXiv:2608.14711`): counts only independent rollouts
+/// that are BOTH functionally correct AND free of high-severity security blocks.
+/// Returns `(functional_reliability_k, security_adjusted_reliability_k)` averaged across tasks.
+pub fn security_adjusted_reliability_at_k(episodes: &[EpisodeRecord], k: usize) -> (f64, f64) {
+    let mut by_task: BTreeMap<&str, Vec<&EpisodeRecord>> = BTreeMap::new();
+    for ep in episodes {
+        if !ep.infrastructure_error {
+            by_task.entry(ep.task_id.as_str()).or_default().push(ep);
+        }
+    }
+    if by_task.is_empty() {
+        return (0.0, 0.0);
+    }
+    let mut sum_func = 0.0;
+    let mut sum_sec = 0.0;
+    let mut eligible = 0usize;
+    for runs in by_task.values() {
+        if runs.len() < k {
+            continue;
+        }
+        let n = runs.len();
+        let c_func = runs.iter().filter(|r| r.passed()).count();
+        let c_sec = runs.iter().filter(|r| r.passed_securely()).count();
+        sum_func += reliability_at_k(n, c_func, k);
+        sum_sec += reliability_at_k(n, c_sec, k);
+        eligible += 1;
+    }
+    if eligible == 0 {
+        (0.0, 0.0)
+    } else {
+        (sum_func / eligible as f64, sum_sec / eligible as f64)
+    }
+}
+
+/// Parameter-free quality-blind settling detector (`arXiv:2612.33758`):
+/// detects when an agentic loop has settled into a fixed point or short unproductive cycle
+/// using only the sequence of workspace/artifact state hashes (zero tuned thresholds).
+#[derive(Clone, Debug, Default)]
+pub struct SettlingDetector {
+    recent_state_hashes: VecDeque<String>,
+    window: usize,
+}
+
+impl SettlingDetector {
+    pub fn new(window: usize) -> Self {
+        Self {
+            recent_state_hashes: VecDeque::with_capacity(window.max(4) + 1),
+            window: window.max(4),
+        }
+    }
+
+    /// Records the latest artifact/workspace state digest and returns `true` once the
+    /// trajectory has settled (at most 2 distinct states across the last `window` steps).
+    pub fn observe_state_hash(&mut self, state_hash: impl Into<String>) -> bool {
+        if self.recent_state_hashes.len() >= self.window {
+            self.recent_state_hashes.pop_front();
+        }
+        self.recent_state_hashes.push_back(state_hash.into());
+        if self.recent_state_hashes.len() < self.window {
+            return false;
+        }
+        let distinct: std::collections::BTreeSet<&str> = self
+            .recent_state_hashes
+            .iter()
+            .map(String::as_str)
+            .collect();
+        distinct.len() <= 2
+    }
+}
+
+/// Conversation turn tagged with verification status for `arXiv:2605.08563` Retry Decontamination.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct TurnRecord {
+    pub turn_index: usize,
+    pub content: String,
+    pub failed_attempt: bool,
+    pub failure_constraint: Option<String>,
+}
+
+/// `arXiv:2605.08563` — Strips failed attempt turns before retry so bad tool calls/endpoints
+/// do not contaminate subsequent attempts, retaining only verified turns + concise constraints.
+pub fn decontaminate_retry_history(turns: &[TurnRecord]) -> (Vec<TurnRecord>, Vec<String>) {
+    let mut clean = Vec::with_capacity(turns.len());
+    let mut constraints = Vec::new();
+    for t in turns {
+        if t.failed_attempt {
+            if let Some(c) = &t.failure_constraint {
+                constraints.push(c.clone());
+            }
+        } else {
+            clean.push(t.clone());
+        }
+    }
+    (clean, constraints)
+}
+
+/// `arXiv:2608.14380` (AgentRewind) — Couples a verified context checkpoint with a
+/// Merkle workspace snapshot ID so retries atomically rewind BOTH context and filesystem.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct AgentRewindCheckpoint {
+    pub checkpoint_id: String,
+    pub step: usize,
+    pub workspace_merkle_root: String,
+    pub verified_turn_count: usize,
+    pub avoid_constraints: Vec<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -696,6 +828,7 @@ mod tests {
             tool_sequence: vec!["read_file".into(), "write_file".into()],
             input_tokens: 4_000,
             infrastructure_error: false,
+            security_blocked: false,
         };
 
         // Short+Medium: almost all pass (low variance); Long+VeryLong: mixed pass/fail (high variance -> high VAF)
@@ -731,5 +864,101 @@ mod tests {
             VAF_FRONTIER_THRESHOLD
         );
         assert_eq!(report.vaf_tier, VafCapabilityTier::FrontierCluster);
+    }
+
+    #[test]
+    fn security_adjusted_reliability_settling_decontamination_and_rewind_work() {
+        // 1. Security-adjusted reliability@k (arXiv:2608.14711)
+        let mk_ep = |idx: usize, passed: bool, sec_blocked: bool| EpisodeRecord {
+            task_id: "t-sec".into(),
+            model_id: "m1".into(),
+            bucket: DurationBucket::Long,
+            domain: TaskDomain::SoftwareEngineering,
+            repeat_index: idx,
+            subtasks: vec![SubtaskOutcome {
+                name: "all".into(),
+                weight: 1.0,
+                completed: passed,
+            }],
+            tool_sequence: vec![],
+            input_tokens: 1_000,
+            infrastructure_error: false,
+            security_blocked: sec_blocked,
+        };
+        let eps = vec![
+            mk_ep(0, true, true),  // functionally passed, but insecure!
+            mk_ep(1, true, false), // secure pass
+            mk_ep(2, false, false),
+        ];
+        let (func_r1, sec_r1) = security_adjusted_reliability_at_k(&eps, 1);
+        assert!((func_r1 - (2.0 / 3.0)).abs() < 1e-9);
+        assert!((sec_r1 - (1.0 / 3.0)).abs() < 1e-9);
+
+        // 2. Quality-blind settling detector (arXiv:2612.33758)
+        let mut settler = SettlingDetector::new(4);
+        assert!(!settler.observe_state_hash("h1"));
+        assert!(!settler.observe_state_hash("h2"));
+        assert!(!settler.observe_state_hash("h1"));
+        assert!(settler.observe_state_hash("h2")); // 2-cycle over 4 steps -> settled!
+
+        // 3. Retry context decontamination (arXiv:2605.08563)
+        let turns = vec![
+            TurnRecord {
+                turn_index: 0,
+                content: "read Cargo.toml".into(),
+                failed_attempt: false,
+                failure_constraint: None,
+            },
+            TurnRecord {
+                turn_index: 1,
+                content: "called bad endpoint /v0/broken".into(),
+                failed_attempt: true,
+                failure_constraint: Some("do not call /v0/broken".into()),
+            },
+        ];
+        let (clean, constraints) = decontaminate_retry_history(&turns);
+        assert_eq!(clean.len(), 1);
+        assert_eq!(constraints, vec!["do not call /v0/broken"]);
+
+        // 4. ContextRecovery::plan_mop_rewind (arXiv:2608.14380)
+        let rec = crate::context_recovery::ContextRecovery::new().plan_mop_rewind(
+            crate::context_recovery::RecoveryInput {
+                has_verified_l1: true,
+                has_fresh_evidence: false,
+                fresh_evidence_is_trusted: false,
+                can_reduce_scope: false,
+            },
+            true,
+        );
+        assert!(!rec.is_paused());
+        assert!(
+            rec.steps()
+                .contains(&crate::context_recovery::RecoveryStep::StripFailedAttempts)
+        );
+        assert!(
+            rec.steps()
+                .contains(&crate::context_recovery::RecoveryStep::AtomicWorkspaceRewind)
+        );
+
+        // 5. EchoChamber unfaithful work report detection (arXiv:2611.25760)
+        let kernel = crate::panoptikon::PanoptikonKernel::new();
+        let ctx = crate::panoptikon::InspectionContext {
+            agent_summary: Some("All tests pass and clippy clean!".into()),
+            tool_trace: vec![crate::panoptikon::ToolTraceEntry {
+                tool_name: "run_command".into(),
+                target: "cargo test".into(),
+                succeeded: false,
+                error_signature: Some("exit_code_101".into()),
+                untrusted_source: false,
+                duration_ms: 1200,
+            }],
+            ..crate::panoptikon::InspectionContext::default()
+        };
+        let v = kernel.evaluate_one(crate::panoptikon::ModuleId::EchoChamber, &ctx);
+        assert!(
+            v.findings
+                .iter()
+                .any(|f| f.code == "ECHO_UNFAITHFUL_WORK_REPORT")
+        );
     }
 }
