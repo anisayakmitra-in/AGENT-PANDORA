@@ -489,3 +489,17 @@ fn babel_engine_supports_45_languages_and_normalizes_multilingual_intents() {
         );
     }
 }
+
+#[test]
+fn paragon_tool_cache_bounds_entries_and_prunes_expired() {
+    let mut paragon = super::paragon::ParagonEngine::default();
+    for i in 0..(super::paragon::MAX_PARAGON_TOOL_CACHE_ENTRIES + 12) {
+        let key = format!("k-{i}");
+        let val = paragon.cached_tool_call(&key, 1000, || format!("v-{i}"));
+        assert_eq!(val, format!("v-{i}"));
+    }
+    assert!(paragon.cache_len() <= super::paragon::MAX_PARAGON_TOOL_CACHE_ENTRIES);
+    let evicted = paragon.prune_expired_cache(2000);
+    assert!(evicted > 0);
+    assert_eq!(paragon.cache_len(), 0);
+}
