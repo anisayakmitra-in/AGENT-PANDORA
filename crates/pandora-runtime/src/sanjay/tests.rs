@@ -661,3 +661,9 @@ fn resilience_has_notifications_reflects_rollback_notice() {
     let _ = res.rollback_to_snapshot("s1", "test", 11);
     assert!(res.has_notifications());
 }
+
+#[test]
+fn babel_normalized_text_exposes_detected_language() {
+    let norm = IntelEngine::normalize_babel("thamo");
+    assert_eq!(norm.detected_language(), "banglish_romanized_bengali");
+}
