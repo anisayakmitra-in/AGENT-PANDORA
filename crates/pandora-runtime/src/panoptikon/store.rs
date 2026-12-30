@@ -626,4 +626,13 @@ impl PanoptikonStore {
         }
         Ok(out)
     }
+
+    /// Returns the number of currently pinned invariant files (`MNEMOSYNE OVERRIDE`).
+    pub fn pinned_count(&self) -> Result<usize, String> {
+        let count: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM pinned_files", [], |row| row.get(0))
+            .map_err(|e| format!("failed to count pinned_files: {e}"))?;
+        Ok(count.max(0) as usize)
+    }
 }
