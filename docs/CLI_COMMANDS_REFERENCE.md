@@ -268,6 +268,20 @@ pandora panoptikon <list|scan|scorecard|baseline|inspect|gate|pin|verify-pins|le
 - `pandora handoff <list|inspect <id>|harnesses> [dir]`
   Inspect SHA-256 integrity-verified cross-harness task handoff packets under `.pandora/handoffs/` and detect locally installed ACP harnesses (`agy`, `dsh`, `grok`, `kiro`).
 
+---
 
+## `pandora sanjay`
 
+Consolidated 28-module defensive orchestration layer, 45-language Babel intent normalizer, and 2026 reliability science diagnostics:
 
+```text
+pandora sanjay <list|cop|pafm|gate|babel|reliability|settling|decontaminate> [options]
+```
+
+- `list`: List all 28 canonical SANJAY modules grouped across their 7 consolidated engines.
+- `cop`: Render the Common Operational Picture snapshot.
+- `pafm`: Inspect the Predictive Action Failure Model cascade state.
+- `gate --action <name> [--tier <n>] [--confirmed]`: Evaluate defensive escalation gating before risky actions.
+- `babel [--list] <text>`: Normalize multilingual or code-mixed prompts across 45 Indic, global Unicode, and Romanized languages into canonical operational intents.
+- `reliability [--model <id>]`: Inspect reliability science metrics (RDS, VAF capability tier, GDS, MOP thresholds, and security-adjusted `reliability@k`).
+- `settling` / `decontaminate`: Run state-settling oscillation detection and retry-history decontamination checks.

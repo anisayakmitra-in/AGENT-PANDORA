@@ -35,18 +35,20 @@ yourself. Security reports belong in the private process described in
 
 ## Repository architecture and layout
 
-The codebase is split into strict Cargo workspace crates:
+The codebase is split into 8 Cargo workspace crates plus companion apps and SDKs:
 
-- `crates/pandora-types`: Canonical domain models, error contracts, identifiers.
-- `crates/pandora-runtime`: Core engine, 21 engines, Parliament, Shadow Council, ReferenceMonitor.
-- `crates/pandora-harnesses`: Built-in harnesses (Coding, Research, Security, etc.) and catalog.
-- `crates/pandora-provider`: Multi-LLM provider client abstraction, endpoint normalization, auth.
-- `crates/pandora-sandbox`: OS kernel isolation (Linux Landlock/seccomp, Windows Job Objects).
+- `crates/pandora-types`: Canonical domain models, error contracts, identifiers, and RPC types.
+- `crates/agent-net-core`: Encrypted mesh transport primitives and peer messaging contracts.
+- `crates/pandora-runtime`: Core governed runtime (`ExecutionController`, `Parliament`, `ShadowCouncil`, `ReferenceMonitor`, `AgentLoop`, `MemoryEngine`, `PANOPTIKON`, `SANJAY`, and `reliability_science`).
+- `crates/pandora-harnesses`: Built-in harnesses (`coding`, `research`, `design`, `security`, `debugging`, `data`, `operations`) and catalog.
+- `crates/pandora-provider`: Multi-LLM provider client abstraction, protocol bridges, and auth.
+- `crates/pandora-sandbox`: OS kernel isolation (Linux Landlock + seccomp, macOS Seatbelt, Windows Job Objects).
 - `crates/pandora-service`: Authenticated loopback IPC/RPC daemon.
-- `crates/pandora-cli`: 37 user-facing commands.
+- `crates/pandora-cli`: Interactive Ratatui TUI and 53 user-facing CLI commands.
+- `apps/`: Pandora Studio desktop app (`apps/pandora-desktop`) and Flutter companion (`apps/pandora_flutter`).
 - `sdk/`: Reference starters for custom Domain Harnesses, Meta Harnesses, and Wasm Genes.
 
-For the complete component layout and 21-engine map, see [Architecture](docs/ARCHITECTURE.md).
+For the complete component layout and runtime details, see [Architecture](docs/ARCHITECTURE.md).
 
 ## Good first contributions
 

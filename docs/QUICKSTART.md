@@ -1,117 +1,128 @@
 # Pandora Quickstart Guide
 
-Get up and running with **Pandora**, the high-assurance agentic coding runtime, in under 2 minutes.
+Get up and running with **Pandora** in about two minutes.
 
 ---
 
-## 1. Installation
+## 1. Install Pandora
 
-### Quick Install (Pre-compiled Binary)
+### Prebuilt Binary (Recommended)
 
-#### Linux / macOS
-```bash
-curl -fsSL https://raw.githubusercontent.com/anisayakmitra-in/AGENT-PANDORA/main/install.sh | bash
+**Linux / macOS / WSL:**
+```sh
+curl -fsSL https://raw.githubusercontent.com/anisayakmitra-in/AGENT-PANDORA/main/install.sh | sh
 ```
 
-#### Windows (PowerShell)
+**Windows (PowerShell):**
 ```powershell
 irm https://raw.githubusercontent.com/anisayakmitra-in/AGENT-PANDORA/main/install.ps1 | iex
 ```
 
-### From Source (Rust Cargo)
-```bash
+Both installers verify SHA-256 checksums and Cosign release signatures automatically.
+
+### Build from Source
+
+Requires Rust `1.97.1`:
+```sh
 git clone https://github.com/anisayakmitra-in/AGENT-PANDORA.git
 cd AGENT-PANDORA
 cargo install --path crates/pandora-cli --locked
 ```
 
-Verify your installation:
-```bash
+Verify the install:
+```sh
 pandora --version
-# Output: pandora 2.0.0
+# pandora 4.4.5
 ```
 
 ---
 
-## 2. Onboarding Setup Wizard
+## 2. Configure a Model Provider
 
-Initialize your workspace and configure your first LLM provider using the setup wizard:
-
-```bash
-pandora setup
+Run the interactive setup wizard:
+```sh
+pandora setup --interactive
 ```
 
-The interactive wizard guides you through:
-1. **Model Provider Selection**: OpenRouter, Anthropic, OpenAI, Nous Portal, Groq, Azure, or local Ollama / LM Studio.
-2. **Authentication**: Enter your API key or use OAuth PKCE browser sign-in (`pandora provider login`).
-3. **Workspace Initialization**: Sets up `.pandora/` state, reference monitors, and encryption vaults.
+Or pick a preset directly:
+```sh
+pandora setup --preset ollama      # Local models via Ollama (no API key required)
+pandora setup --preset anthropic
+pandora setup --preset openai
+pandora setup --preset openrouter
+pandora setup --preset deepseek
+pandora setup --preset groq
+```
 
-### Non-Interactive Setup (CI / Headless)
-```bash
-pandora setup \
-  --provider openrouter \
-  --model anthropic/claude-3.7-sonnet \
-  --api-key env:OPENROUTER_API_KEY \
-  --json
+Store API keys securely in your environment or in Pandora's encrypted local vault (never in plaintext `config.json`):
+```sh
+printf '%s' "$OPENAI_API_KEY" | pandora secret set OPENAI_API_KEY --value-stdin
+```
+
+Check that everything is healthy:
+```sh
+pandora doctor
 ```
 
 ---
 
-## 3. First Conversation (Interactive TUI)
+## 3. Start an Interactive Session
 
-Launch the interactive Terminal User Interface:
-```bash
+Launch the 4-view terminal workbench:
+```sh
 pandora
 ```
 
-Or start a direct chat session:
-```bash
+Or start a simple line-oriented chat:
+```sh
 pandora chat
 ```
 
-### Essential Interactive Shortcuts & Slash Commands
-- **`/model <provider:model>`** — Hot-swap the active reasoning model mid-session.
-- **`/mode <autonomous|supervised|read-only>`** — Adjust governance and capability boundaries live.
-- **`/preset <name>`** — Load a reusable prompt preset with parameterized interpolation.
-- **`/status`** — View active token usage, session turn count, and judicial permits.
-- **`/help`** — Show all available slash commands.
-- **`Ctrl+C`** / **`/exit`** — Gracefully suspend the session with automatic state checkpointing.
+### Handy Shortcuts Inside the TUI
+- `Ctrl+P` or `F1` — Open the fuzzy command palette.
+- `Ctrl+M` or `/model` — Switch models or providers without restarting.
+- `Tab` or `Alt+1..4` — Switch between Console, Kanban & Fleet, Memory & Graph, and Governance & Trust.
+- `Ctrl+Y` / `Ctrl+N` — Approve or deny a pending action when Pandora asks for confirmation.
+- `/status`, `/diff`, `/test`, `/lint` — Run quick governed workspace checks.
+- `Ctrl+C` or `/exit` — Exit cleanly with your session saved in SQLite WAL.
 
 ---
 
-## 4. Run a Headless Agentic Task
+## 4. Run a Headless Task
 
-Execute an autonomous agent run on a specific repository task:
+For scripts, CI, or one-off repo tasks:
 
-```bash
-pandora run "Refactor error handling in src/lib.rs to use thiserror" \
-  --agent \
-  --mode supervised \
-  --max-turns 15
+```sh
+pandora run --agent --max-turns 15 "Inspect src/lib.rs and add unit tests for error handling"
 ```
 
-Pandora will inspect the repository, propose bounded changes, seek judicial approval for sensitive mutations, and verify the build before completion.
+Pandora inspects the workspace, makes bounded edits, asks for approval before risky changes, and checks verification output before finishing.
+
+You can also run Pandora's 31-module defense and quality scanner on your current git diff anytime:
+
+```sh
+pandora panoptikon scan --workspace .
+```
 
 ---
 
-## 5. Resuming an Existing Session
+## 5. Resume a Previous Session
 
-Sessions are durably checkpointed in SQLite with sliding-window compaction ($W = 10\dots15$):
+Sessions are saved locally in SQLite with automatic history compaction for long conversations:
 
-```bash
-# List previous sessions
+```sh
 pandora session list
-
-# Resume a session seamlessly
 pandora session resume <session-id>
 ```
 
 ---
 
 ## Next Steps
+
 - [CLI Usage Guide](CLI_USAGE.md)
 - [Configuration Reference](CONFIGURATION.md)
+- [PANOPTIKON Defense Suite](PANOPTIKON.md)
 - [Tools & Toolsets](TOOLS.md)
-- [MCP Integration & Enterprise Sign-In](MCP_INTEGRATION.md)
+- [MCP Integration](MCP_INTEGRATION.md)
 - [Cron Scheduling](CRON_SCHEDULING.md)
 - [Environment Variables](ENVIRONMENT_VARIABLES.md)

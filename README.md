@@ -1,368 +1,220 @@
 <p align="center">
-  <img src="docs/assets/logo.png" alt="Pandora Logo" width="280" />
+  <img src="docs/assets/logo.png" alt="Pandora Logo" width="240" />
 </p>
 
 # AGENT-PANDORA (`pandora`)
 
-**Pandora** is a local-first, governed AI agent runtime and interactive terminal workbench written in Rust (`#![forbid(unsafe_code)]` across all runtime, CLI, provider, harness, and service crates).
+**Pandora** is a local-first, governed AI coding agent runtime and terminal workbench written in Rust. All core runtime, CLI, provider, harness, and service crates enforce `#![forbid(unsafe_code)]`.
 
-Typing **`pandora`** in an interactive terminal immediately launches the full-screen **Pandora TUI**—a 4-view agentic mission control featuring a live multi-turn console, a 4-column Kanban & Fleet supervisor board, a 5-tier Hierarchical Memory & Context VFS inspector, a Tripartite Constitutional Governance & Supply-Chain Trust dashboard, and a Spotlight-style Fuzzy Command Palette (`Ctrl+P` / `F1`).
-
-Every tool invocation, filesystem edit, process execution, WebAssembly Gene call, and subagent handoff passes through **one accountable, non-bypassable execution pipeline**:
+Most coding agents let a language model call tools and shell commands directly and hope the prompt keeps it safe. Pandora separates **planning**, **policy**, **authorization**, and **execution** in code:
 
 ```text
-User / TUI / CLI  ──►  ExecutionController  ──►  Shadow Council  ──►  Parliament  ──►  ReferenceMonitor  ──►  EffectExecutor  ──►  Cryptographic Receipt
+User / TUI / CLI  ──►  ExecutionController  ──►  Shadow Council  ──►  Parliament  ──►  ReferenceMonitor  ──►  EffectExecutor  ──►  Receipt
 ```
 
-> **Status**: The active release identity is `4.4.5` (Codename: **THANATOS**). Releases follow strict semantic versioning, Ed25519 device trust, and verifiable execution receipts. See [PANOPTIKON](docs/PANOPTIKON.md) for the 31-module defense suite and [CLI Reference](docs/CLI_COMMANDS_REFERENCE.md) for commands.
+Nothing mutates a file, runs a command, or invokes a tool without a scoped, expiring, one-shot `EffectPermit` issued by `ReferenceMonitor`, and every action leaves an auditable receipt.
+
+> **Current release:** `v4.4.5` · **License:** GPL-3.0-or-later · **Docs:** [Quickstart](docs/QUICKSTART.md) · [Architecture](docs/ARCHITECTURE.md) · [PANOPTIKON](docs/PANOPTIKON.md) · [CLI Reference](docs/CLI_COMMANDS_REFERENCE.md)
 
 ---
 
-## System Architecture
+## Why Use Pandora?
 
-```mermaid
-flowchart TB
-    subgraph Surface["Interactive & Automation Surfaces (pandora-cli / pandora-service)"]
-        TUI["Pandora TUI Workbench<br/>4 Views · Fuzzy Palette (Ctrl+P)<br/>Activity Sparkline · Budget Gauge"]
-        CLI["Headless CLI & JSON Contract<br/>42 Root Commands · --json"]
-        SVC["Authenticated Loopback RPC<br/>pandora-service · Ed25519 Device Proofs"]
-    end
-
-    subgraph Brain["Cognitive & Reasoning Core (pandora-runtime / pandora-harnesses)"]
-        DSR["Declarative Structured Reasoning (DSRs)<br/>Signatures · CoT Rationale · Invariants"]
-        S1["System 1 DecisionEngine<br/>Single-Pass Logit & Reflex Gate<br/>Uncertainty Harvester"]
-        S2["System 2 LatsEngine (MCTS)<br/>PUCT Tree Search · Anti-Thrash"]
-        SC["Shadow Council<br/>Selects Approved Harness · Gene · Provider<br/>(Cannot Mint Permits)"]
-        DOM["Domain & Meta Harnesses<br/>coding · research · security · debugging<br/>design · data · operations · Wasm Genes"]
-    end
-
-    subgraph Governance["Constitutional Authority Boundary (pandora-runtime)"]
-        EC["ExecutionController<br/>Assembles Immutable ExecutionProfile<br/>Binds Policy + Workspace Digest"]
-        PLM["Parliament & HumanReviewEngine<br/>Constitutional Policy · Declarative Veto Hooks<br/>Human-in-the-Loop Approval Gate"]
-        RM["ReferenceMonitor<br/>Sole Issuer of Scoped, Expiring,<br/>One-Shot Effect Permits"]
-    end
-
-    subgraph Execution["Confined Effect Executors & Layered State"]
-        EX["EffectExecutors<br/>Filesystem · Process (pandora-sandbox)<br/>Sandboxed Wasm (wasmi fuel-metered) · MCP stdio"]
-        MEM["5-Tier Crystallized Memory & ContextVfs<br/>L0 Rules · L1 Index · L2 Facts · L3 SOP DAGs · L4 Archives<br/>Virtual URI: pandora://"]
-        FLEET["Fleet & Orchestration Engine<br/>PID Leases · Fences · Kanban · Git Worktrees<br/>Diamond Swarm DAGs"]
-        RCPT["Append-Only Receipts & Journal<br/>SHA-256 Step Digests · Time-Travel Rewind<br/>P2P Signed Memory Capsules"]
-    end
-
-    subgraph Evolution["Evolutionary Optimization & Synthesis"]
-        GEPA["Genetic-Pareto (GEPA) Optimizer<br/>3D Pareto Frontier · Reflective Trace Mutator"]
-        METAN["Meta^n Recursive Emergent Depth<br/>Fixed-Point Omega Attractor"]
-        PRP["PRP 4-Gate Pipeline<br/>Syntax · Unit · Integration · Receipt Check"]
-    end
-
-    TUI --> EC
-    CLI --> EC
-    CLI -->|"Loopback RPC"| SVC
-    SVC --> EC
-
-    EC --> DSR
-    DSR --> S1
-    S1 -->|"Low Margin Escalation"| S2
-    S1 --> SC
-    S2 --> SC
-    SC --> DOM
-    DOM --> PLM
-    EC --> PLM
-    PLM -->|"Approved Request"| RM
-    RM -->|"One-Shot Permit"| EX
-    EX --> RCPT
-    EX --> MEM
-    EC --> FLEET
-    MEM --> GEPA
-    GEPA --> METAN
-    METAN --> PRP
-    PRP --> DOM
-
-    classDef surface fill:#102a43,stroke:#486581,color:#f0f4f8,stroke-width:2px
-    classDef brain fill:#243b53,stroke:#627d98,color:#f0f4f8,stroke-width:2px
-    classDef gov fill:#3ebd93,stroke:#199473,color:#0b1f17,stroke-width:2px
-    classDef exec fill:#1f2933,stroke:#616e7c,color:#e4e7eb,stroke-width:2px
-    classDef evo fill:#3b2d54,stroke:#9f7aea,color:#f0f4f8,stroke-width:2px
-
-    class TUI,CLI,SVC surface
-    class DSR,S1,S2,SC,DOM brain
-    class EC,PLM,RM gov
-    class EX,MEM,FLEET,RCPT exec
-    class GEPA,METAN,PRP evo
-```
+- **One non-bypassable safety boundary:** The model proposes actions; `Parliament` applies policy and asks for your approval on risky operations; `ReferenceMonitor` issues one-shot permits; `EffectExecutor` runs inside OS confinement (`pandora-sandbox`) or fuel-metered WebAssembly (`wasmi`).
+- **Built-in runtime reliability guards:** Every live agent loop runs with an input-token circuit breaker (120k tokens), a 3-in-6 identical `(tool, args)` loop breaker, sliding-window entropy reset detection, a state-settling oscillation detector, and an unfaithful-report guard (`EchoChamber`) that cross-checks claims like *"all tests pass"* against the real tool trace.
+- **PANOPTIKON (31-module defense & quality suite):** Deterministic, zero-telemetry static and diff checks across 8 layers—secret leaks, scope drift, unverified pass claims, unsafe blocks, destructive SQL/shell commands, and hash-chained audit logs (`pandora panoptikon scan`).
+- **SANJAY (28 defensive modules & 45-language Babel):** Consolidated defensive orchestration, escalation gating, and multilingual intent normalization across 45 Indic, global Unicode, and Romanized languages (`pandora sanjay`).
+- **Local-first by default:** SQLite WAL storage with integrity checks (`PRAGMA quick_check`), encrypted local `SecretVault` (Argon2id + XChaCha20-Poly1305), zero telemetry, and first-class support for local models (Ollama) alongside OpenRouter, Anthropic, OpenAI, DeepSeek, and Groq.
 
 ---
 
-## How Pandora Works: End-to-End Execution Lifecycle
+## Quick Start
 
-Unlike standard agent wrappers that allow LLM tool calls to execute arbitrary shell commands directly, Pandora enforces strict separation between **selection** (`Shadow Council`), **policy/approval** (`Parliament`), **authorization** (`ReferenceMonitor`), and **execution** (`EffectExecutor`).
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Operator (TUI / CLI)
-    participant EC as ExecutionController
-    participant DSR as DSR Signature & CoT Module
-    participant S1 as System 1 / LATS (System 2)
-    participant SC as Shadow Council
-    participant PLM as Parliament & Veto Hooks
-    participant RM as ReferenceMonitor
-    participant EX as Confined Executor
-    participant MEM as MemoryEngine & Journal
-
-    User->>EC: Submit Task or Slash Gene (pandora)
-    EC->>DSR: Compile Typed Signature & Inject CoT Rationale
-    DSR->>S1: Classify Intent & Screen Tool Safety (Logprobs / Heuristic)
-    alt Uncertain Margin (< Threshold)
-        S1->>S1: Escalate to System 2 LATS MCTS (PUCT Rollouts)
-    end
-    S1-->>EC: Route Decision + Confidence Margin
-    EC->>SC: Request Approved Harness + Gene + Provider Composition
-    SC-->>EC: Bound ExecutionProfile (Digest-Locked)
-    loop AgentLoop Turn (Turn Budget & Anti-Thrash Bounded)
-        EC->>PLM: Evaluate OperationRequest + Declarative Veto Rules
-        alt Mutating / Process Effect Requires Approval
-            PLM-->>User: Pause at Approval Boundary (WAITING APPROVAL)
-            User->>PLM: Approve (Ctrl+Y / /approve) or Deny (Ctrl+N / /deny)
-        end
-        PLM->>RM: Authorize Approved OperationRequest
-        RM-->>EX: Issue Scoped, Expiring, One-Shot EffectPermit
-        EX->>EX: Consume Permit & Execute in Sandbox / Wasm / Worktree
-        EX-->>MEM: Record Cryptographic Receipt + SHA-256 Journal Step
-    end
-    alt Trajectory Failure Encountered
-        MEM->>DSR: Synthesize Invariant via ReflexionDiagnosticEngine & GEPA Mutator
-    else Successful Trajectory & Canary Threshold Met
-        MEM->>MEM: Crystallize L3 SOP via ReflexionCrystallizer (Bayesian Gate)
-    end
-    MEM-->>User: Stream Styled Output & Diff to TUI Transcript
-```
-
----
-
-## Interactive TUI Workbench (`pandora`)
-
-Running `pandora` with no arguments in an interactive terminal auto-initializes your local workspace configuration in `<1ms` and opens the **Ratatui Multi-View Workbench** immediately.
-
-```mermaid
-flowchart LR
-    subgraph Header["Top Status Bar"]
-        H1["PANDORA TUI Badge"]
-        H2["Workspace View Tabs (Tab / Shift+Tab / Alt+1..4)"]
-        H3["Typed Activity Badge (● IDLE / ◉ WORKING / ⚠ WAITING / ✔ SUCCESS)"]
-    end
-
-    subgraph Views["4 Interactive Workspace Views"]
-        V1["1:Console<br/>• Styled Agent Transcript & Diffs (+ / - / @@)<br/>• Activity Cadence Sparkline<br/>• Turn Budget Gauge<br/>• Runtime Telemetry Sidebar (Ctrl+B)"]
-        V2["2:Kanban & Fleet<br/>• 4-Column Kanban Board (BACKLOG / IN PROGRESS / BLOCKED / DONE)<br/>• Fleet Supervisor & Lease Telemetry<br/>• Token & Micro-Cost Accounting"]
-        V3["3:Memory & Graph<br/>• 5-Tier Layered Memory (L0–L4) Architecture<br/>• Virtual Context FS (pandora://)<br/>• Daedalus / Argus / Debt Workflow Genes"]
-        V4["4:Governance & Trust<br/>• Tripartite Constitutional Pillars<br/>• Admitted Packages (/packages)<br/>• Verified Distribution Cache (/distribution)<br/>• Live Approval Gate (Ctrl+Y / Ctrl+N)"]
-    end
-
-    subgraph Overlay["Modal & Composer Layer"]
-        PAL["Spotlight Fuzzy Command Palette (Ctrl+P / F1)<br/>Instant Subsequence Filtering Across 35+ Commands & Provider Presets"]
-        COMP["Readline Task Composer<br/>Ctrl+A/E/W/U/K · History (Up/Down) · Scrollbar (PageUp/PageDown)"]
-    end
-
-    Header --> Views
-    Views --> Overlay
-```
-
-### TUI Keyboard Shortcuts & Built-In Slash Commands
-
-| Shortcut / Command | Action |
-| :--- | :--- |
-| `pandora` | Immediately launch the full-screen Pandora TUI workbench |
-| `Ctrl+P` / `F1` / `/palette` | Open the floating **Fuzzy Command Palette** modal overlay |
-| `Ctrl+M` / `/model` | Open the interactive **Model & Provider Selector** picker modal |
-| `Alt+B` / `/backdrop` | Cycle or set the TrueColor terminal mural background (`subtle`, `vivid`, `off`) |
-| `Tab` / `Shift+Tab` / `Alt+1..4` | Switch between `1:Console`, `2:Kanban & Fleet`, `3:Memory & Graph`, and `4:Governance & Trust` |
-| `Ctrl+B` / `/sidebar` | Toggle the live Telemetry, Sparkline & Turn Budget sidebar |
-| `Ctrl+Y` / `/approve` | Immediately approve and resume a paused governed task |
-| `Ctrl+N` / `/deny` | Immediately deny and abort a paused governed task |
-| `PageUp` / `PageDown` / `Ctrl+Up/Down` | Scroll through the transcript with the visual scrollbar |
-| `Ctrl+A` / `Ctrl+E` / `Ctrl+W` / `Ctrl+U` / `Ctrl+K` | Readline composer navigation and word/line deletion |
-| `Ctrl+L` / `/clear` | Clear the console transcript buffer |
-| `/login <provider>` / `/account` | OAuth 2.0 PKCE login flow and multi-account switching |
-| `/provider add <name> <url>` | Add custom OpenAI-compatible endpoint with `--no-api-key` or `--api-key-stdin` |
-| `/key` | Open the masked API key setup modal or save key to `.env` |
-| `/setup <preset>` | Configure provider preset in-place (`ollama`, `openrouter`, `deepseek`, `openai`, `anthropic`, `groq`) |
-| `/theme <auto\|dark\|light\|mono>` | Switch the TUI presentation palette live |
-| `/kanban` / `/fleet-health` | Refresh the 4-column Kanban board and Fleet Supervisor telemetry snapshot |
-| `/status`, `/diff`, `/test`, `/lint`, `/build` | Execute governed Coding Domain Genes directly from the composer |
-| `/audit`, `/argus-review`, `/debt`, `/measure` | Execute architectural & code-quality Workflow Genes |
-
----
-
-## Core Architectural Pillars
-
-### 1. 5-Tier Crystallized Memory & Virtual Context Filesystem (`pandora://`)
-
-Pandora replaces flat prompt stuffing with a **5-tier hierarchical memory engine** (`crates/pandora-runtime/src/memory_engine.rs`) backed by SQLite WAL and exposed through a deterministic virtual URI scheme (`ContextVfs`):
-
-```mermaid
-flowchart LR
-    L0["L0: Working Buffer<br/>pandora://meta/rules<br/>In-RAM Ring Buffer & Constitutional Rules"]
-    L1["L1: Insight Index<br/>pandora://index/{intent}/{id}<br/>Scoped Summaries, Benchmarks & Failures"]
-    L2["L2: Global Facts<br/>pandora://facts/{topic}/{id}<br/>Approval-Promoted Repository Truths"]
-    L3["L3: Task Skills (SOPs)<br/>pandora://sops/{sop_id}<br/>Validated Multi-Step DAG Workflows"]
-    L4["L4: Session Archives<br/>pandora://archives/{archive_id}<br/>Immutable Diff Stats & Receipt Digests"]
-    CAP["Signed MemoryCapsule<br/>.capsule.json + Ed25519 P2P Mesh Sync"]
-
-    L0 --> L1
-    L1 -->|"Explicit Approval"| L2
-    L1 -->|"ReflexionCrystallizer + Bayesian Gate"| L3
-    L3 --> L4
-    L3 -->|"SHA-256 + Ed25519"| CAP
-```
-
-- **Strict Scope Isolation**: Every memory record is bound to `(tenant, workspace, session, provider)` and partitioned by intent (`repo`, `procedure`, `coding`, `user`).
-- **Autonomous SOP Crystallization**: `ReflexionCrystallizer` abstracts workspace literals (`{{WORKSPACE_ROOT}}`, `{{COMMIT_SHA}}`, `{{TARGET_FILE}}`) from successful trajectories and promotes them to `L3` only when the **Bayesian Canary Gate** $\text{Beta}(1+k, 1+n-k)$ 95% lower credible bound exceeds the baseline pass rate.
-- **P2P Signed Capsules**: Validated L3 SOPs export to `.capsule.json` and synchronize across sovereign nodes via `MeshSyncEngine` with a 3-point verification pipeline (SHA-256 digest, Ed25519 signature, and full DAG acyclicity check).
-
-### 2. System 1 Reflex Logits, System 2 LATS MCTS & Tripartite Evolution
-
-```mermaid
-flowchart TD
-    PROMPT["Incoming Task / Tool Gate Query"] --> DEC["System 1: DecisionEngine<br/>Single-Token Logprob / Heuristic Softmax"]
-    DEC -->|"Margin >= Threshold"| FAST["Fast-Path Reflex Execution<br/>Sub-millisecond Classification"]
-    DEC -->|"Margin < Threshold (Uncertain)"| HARV["Uncertainty Harvester<br/>Synthesizes Golden Cases, DPO Pairs & Voyager Curriculum"]
-    DEC -->|"Margin < Threshold"| LATS["System 2: LatsEngine (MCTS)<br/>4-Step PUCT Tree Search + Anti-Thrash Cosine Gate"]
-    HARV --> ISL["Darwinian Island-Model Evolver<br/>QualityFirst · CostMinimal · LatencyOptimized Niches"]
-    ISL -->|"Ring Elite Migration"| TRI["Tripartite Cognitive Governance<br/>Generator ──► Critic (Pareto + Bayesian Gate) ──► Governor"]
-    TRI -->|"Isolated Git Worktree"| CAT["Admitted ArtifactCatalog / Staged Rollout"]
-```
-
-- **System 1 Non-Generative Decision Engine**: Classifies binary, choice, and score schemas over single-token logprobs (`Heuristic`, `Ollama`, `OpenAI-compatible`, `Mock` drivers) with temperature-calibrated Softmax.
-- **Active-Learning Uncertainty Harvester & Voyager Curriculum**: Low-margin decisions are automatically harvested into executable `GoldenSuiteDefinition` suites, DPO pairs, and progressive `Easy / Medium / Hard` challenge curricula.
-- **Darwinian Island-Model Genetic Evolver**: Evolving subpopulations (`QualityFirst`, `CostMinimal`, `LatencyOptimized`) run tournament selection, SOP step crossover, and ring elite migration to prevent premature convergence.
-- **Tripartite Cognitive Governance**: Enforces strict separation between **Generator** (proposes in an isolated Git worktree), **Critic** (evaluates against the 3D `ParetoFrontier` and `BayesianCanaryGate`), and **Governor** (sole promotion authority; self-approval is cryptographically forbidden).
-
----
-
-## Install & Quick Start
-
-### One-Command Install & Launch
+### 1. Install
 
 **Linux / macOS / WSL:**
 ```sh
-# Latest release
-curl -fsSL https://raw.githubusercontent.com/anisayakmitra-in/AGENT-PANDORA/main/scripts/install.sh | sh && "$HOME/.local/bin/pandora"
-
-# Or pin to an exact version
-curl -fsSL https://raw.githubusercontent.com/anisayakmitra-in/AGENT-PANDORA/main/scripts/install.sh | PANDORA_VERSION=v4.4.5 sh
+curl -fsSL https://raw.githubusercontent.com/anisayakmitra-in/AGENT-PANDORA/main/install.sh | sh
+"$HOME/.local/bin/pandora"
 ```
 
-**Windows PowerShell:**
+**Windows (PowerShell):**
 ```powershell
-irm https://raw.githubusercontent.com/anisayakmitra-in/AGENT-PANDORA/main/scripts/install.ps1 | iex; & "$env:LOCALAPPDATA\Pandora\bin\pandora.exe"
+irm https://raw.githubusercontent.com/anisayakmitra-in/AGENT-PANDORA/main/install.ps1 | iex
+& "$env:LOCALAPPDATA\Pandora\bin\pandora.exe"
 ```
 
-### Build & Install from Source
+*(Both installers verify SHA-256 checksums and Cosign release signatures by default, including SHA-256 verification of any downloaded `cosign` binary.)*
 
-Requires Rust `1.97.1`:
-
+**Build from source (requires Rust `1.97.1`):**
 ```sh
 cargo install --path crates/pandora-cli --locked
 pandora
 ```
 
-### Configure a Model Provider
+### 2. Configure a Model Provider
 
-Configure a provider directly inside the TUI using `/setup <preset>` (or press `Ctrl+P` and type `setup`), or from the CLI:
+Run the interactive setup wizard, or pick a preset directly:
 
 ```sh
-pandora setup --preset ollama
-pandora setup --preset openrouter
+pandora setup --preset ollama      # Local models (no API key needed)
 pandora setup --preset anthropic
 pandora setup --preset openai
+pandora setup --preset openrouter
 pandora setup --preset deepseek
 pandora setup --preset groq
 ```
 
-*(Pandora never stores plaintext API keys in `config.json`; credentials stay in your environment variables or the Argon2id + XChaCha20-Poly1305 encrypted local `SecretVault` via `pandora secret set`.)*
+API keys are never written to `config.json` in plaintext. Store them in environment variables or in the local encrypted vault with `pandora secret set <ENV_NAME> --value-stdin`.
+
+### 3. Start Working
+
+Typing `pandora` in an interactive terminal opens the **4-view Ratatui TUI workbench**:
+
+- **`1: Console`** — Live agent transcript, colored diffs, turn-budget gauge, and collapsible telemetry sidebar (`Ctrl+B`).
+- **`2: Kanban & Fleet`** — Task board (`BACKLOG / IN PROGRESS / BLOCKED / DONE`), worker leases, and token/cost accounting.
+- **`3: Memory & Graph`** — 5-tier memory (`L0`–`L4`) and `pandora://` virtual context inspector.
+- **`4: Governance & Trust`** — Policy approvals (`Ctrl+Y` to approve, `Ctrl+N` to deny), admitted packages, and verified cache.
+
+Press `Ctrl+P` or `F1` anytime for the fuzzy command palette.
 
 ---
 
-## Essential CLI Workflows
+## Architecture Overview
 
-While `pandora` opens the interactive TUI by default in a terminal, all 42 root commands support deterministic headless execution and `--json` envelopes for CI and automation:
+```mermaid
+flowchart TB
+    subgraph Surface["User & Automation Surfaces"]
+        TUI["Pandora TUI (4 Views)"]
+        STUDIO["Pandora Studio (Desktop App)"]
+        CLI["Headless CLI (53 Commands · --json)"]
+        SVC["Loopback RPC (pandora-service)"]
+    end
 
-```sh
-# Governed agent runs & coding workflows
-pandora run --agent "Inspect workspace architecture and run tests"
-pandora slash /audit
-pandora slash /status
+    subgraph Runtime["Reasoning & Reliability (pandora-runtime)"]
+        LOOP["AgentLoop + Live Reliability Guards<br/>120k Token & Loop Breakers · Settling Detector"]
+        S1["System 1 DecisionEngine + System 2 LATS MCTS"]
+        SC["Shadow Council & Domain Harnesses"]
+        PAN["PANOPTIKON (31 Guards) & SANJAY (28 Modules)"]
+    end
 
-# OAuth 2.0 PKCE Login, Multi-Account Switching & Custom OpenAI/Anthropic Providers
-pandora provider login --provider claude --no-browser
-pandora provider login --provider openai --no-browser
-pandora provider login --provider copilot --no-browser
-pandora provider login --provider openrouter --no-browser
-pandora provider login --provider ollama
-printf '%s' "$MY_API_KEY" | pandora provider add my-api --base-url https://llm.example.com/v1 --model my-model-id --api-key-stdin --set-default
-pandora provider add local-llm --base-url http://localhost:8080/v1 --model qwen2.5-coder --no-api-key --set-default
-pandora provider accounts
-pandora provider accounts use work --provider claude
+    subgraph Authority["Policy & Authorization Boundary"]
+        EC["ExecutionController (Digest-Locked Profile)"]
+        PLM["Parliament & HumanReviewEngine"]
+        RM["ReferenceMonitor (One-Shot Permits)"]
+    end
 
-# 5-Tier Memory, Virtual Context FS (pandora://), and Signed Capsules
-pandora memory recall --tier l3 --intent coding
-pandora memory vfs ls pandora://
-pandora memory vfs cat pandora://meta/rules
-pandora memory crystallize --all
-pandora memory capsule export --sop sop-1 --output ./sop-1.capsule.json
-pandora memory mesh sync --auto-promote
+    subgraph Execution["Confined Executors & State"]
+        EX["Filesystem · Process Sandbox · Wasm Genes · MCP"]
+        MEM["5-Tier Memory (L0–L4) · ContextVfs · SQLite WAL"]
+        RCPT["SHA-256 Receipts · PatchTx Rollback · Session Journal"]
+    end
 
-# Deterministic Time-Travel Journal Rewind, Forking & Diffing
-pandora session rewind <session-id> --step 0 --yes
-pandora session fork <session-id> --step 0 --prompt "Explore alternative patch"
-pandora session diff <session-id> --step-a 0 --step-b 1
-
-# System 1 Fast-Path Decisions, Uncertainty Harvesting & Golden Evaluations
-pandora decision evaluate --question "Is this migration backwards-compatible?" --binary
-pandora decision tool-gate --tool run_command --args '{"command":"rm -rf /"}'
-pandora decision harvest --min-margin 0.35 --export-golden harvested_golden.json --dpo-export dpo.json
-pandora evaluation golden --input harvested_golden.json
-
-# Dynamic Diamond Swarm Synthesis & Multi-Agent Kanban
-pandora orchestration synthesize --intent "Security audit and cache tuning" --roles "security_auditor,cache_specialist" --out plan.json
-pandora kanban board
-pandora fleet dashboard --json
-
-# Darwinian Island-Model Evolution
-pandora evolution island init --population 4 --out island_state.json
-pandora evolution island run --state island_state.json --generations 5
+    TUI --> EC
+    STUDIO --> SVC
+    CLI --> EC
+    SVC --> EC
+    EC --> LOOP
+    LOOP --> S1
+    S1 --> SC
+    SC --> PLM
+    LOOP --> PAN
+    PLM --> RM
+    RM --> EX
+    EX --> MEM
+    EX --> RCPT
 ```
 
+### 5-Tier Hierarchical Memory (`pandora://`)
+
+Instead of stuffing raw logs into every prompt, Pandora organizes state across five scoped layers backed by SQLite WAL:
+
+| Tier | URI Scheme | Purpose |
+| :--- | :--- | :--- |
+| **L0** | `pandora://meta/rules` | Working buffer and active constitutional rules |
+| **L1** | `pandora://index/{intent}/{id}` | Scoped insights, failure traces, and benchmarks |
+| **L2** | `pandora://facts/{topic}/{id}` | Approval-promoted repository facts |
+| **L3** | `pandora://sops/{sop_id}` | Reusable multi-step workflow SOPs (promoted via canary gating) |
+| **L4** | `pandora://archives/{archive_id}` | Immutable session archives, diff stats, and receipt digests |
+
 ---
 
-## Workspace Crate Map
+## Common CLI Workflows
 
-| Crate / Directory | Role & Responsibility |
+All **53 root commands** support headless execution and structured `--json` output for scripts and CI.
+
+```sh
+# Run an agent task with explicit turn limits
+pandora run --agent "Inspect workspace architecture and run tests"
+
+# Run the 31-module PANOPTIKON defense & quality scan
+pandora panoptikon scan --workspace .
+pandora panoptikon scorecard
+
+# Use SANJAY governance & 45-language Babel normalization
+pandora sanjay list
+pandora sanjay babel --list
+
+# Manage providers, OAuth login, and encrypted secrets
+pandora provider list
+pandora provider login --provider claude --no-browser
+printf '%s' "$MY_API_KEY" | pandora provider add my-api --base-url https://llm.example.com/v1 --model my-model --api-key-stdin --set-default
+
+# Inspect memory, virtual context, and session history
+pandora memory vfs ls pandora://
+pandora session list
+pandora session rewind <session-id> --step 0 --yes
+
+# Check environment health and database integrity
+pandora doctor
+```
+
+### Useful TUI Shortcuts
+
+| Shortcut / Command | Action |
 | :--- | :--- |
-| [`crates/pandora-types`](crates/pandora-types) | Canonical domain types, capability identifiers (`HarnessId`, `GeneId`, `ExecutionId`, `PermitId`), context provenance, and immutable `ExecutionProfile`. |
-| [`crates/pandora-runtime`](crates/pandora-runtime) | Core governed runtime housing 30 specialized engines: `Parliament`, `ShadowCouncil`, `ReferenceMonitor`, `MemoryEngine` (L0–L4), `ContextVfs`, `DecisionEngine`, `LatsEngine`, `IslandModelEvolver`, `TripartiteGovernance`, `KanbanEngine`, `FleetEngine`, `WasmExecutor`, and SQLite WAL stores. |
-| [`crates/pandora-harnesses`](crates/pandora-harnesses) | Built-in Domain Harnesses (`coding`, `research`, `design`, `security`, `debugging`, `data`, `operations`), `CoordinationMetaHarness`, and longest-match deterministic routing. |
-| [`crates/pandora-provider`](crates/pandora-provider) | Multi-LLM provider transport (OpenAI, Anthropic, Ollama, OpenRouter, DeepSeek, Groq), token budget accounting, and classification-bound stable prefix caching. |
-| [`crates/pandora-sandbox`](crates/pandora-sandbox) | Native OS confinement contract (Windows Job Objects + Restricted Tokens, Linux Landlock + seccomp-bpf, macOS Seatbelt). |
-| [`crates/pandora-service`](crates/pandora-service) | Authenticated loopback JSON-RPC service daemon with Ed25519 device proofs, nonce replay protection, and role-based tenant isolation. |
-| [`crates/pandora-cli`](crates/pandora-cli) | The `pandora` binary: 4-view Ratatui TUI workbench, line-oriented `chat`, and 42 structured CLI command surfaces. |
-| [`sdk/`](sdk) | Copyable starter templates for [Domain Harnesses](sdk/domain-harness-starter/README.md), [Meta Harnesses](sdk/meta-harness-starter/README.md), and [WebAssembly Gene Packs](sdk/gene-pack/README.md). |
-| [`npm/pandora-cli`](npm/pandora-cli) | Typed TypeScript client & checksum-verifying native binary launcher (`pandora-agent`). |
+| `Ctrl+P` / `F1` | Open the fuzzy command palette |
+| `Ctrl+M` / `/model` | Switch model or provider |
+| `Tab` / `Alt+1..4` | Switch between the 4 TUI views |
+| `Ctrl+B` | Toggle the telemetry sidebar |
+| `Ctrl+Y` / `Ctrl+N` | Approve or deny a pending governed action |
+| `/status`, `/diff`, `/test`, `/lint` | Run governed coding checks from the prompt |
 
 ---
 
-## Documentation Index
+## Workspace Layout
 
-- **Architecture & Deep Dive**: [Runtime Architecture & Diagrams](docs/ARCHITECTURE.md) · [Why Pandora?](docs/WHY_PANDORA.md) · [Runtime Inventory](docs/INVENTORY.md)
-- **CLI & Interfaces**: [CLI Reference](docs/CLI.md) · [JSON Automation Contract](docs/CLI_JSON.md) · [TypeScript Client](docs/TYPESCRIPT.md) · [Install Guide](docs/INSTALL.md) · [Platform Support](docs/PLATFORMS.md)
-- **Memory, Graphs & Caching**: [5-Tier Memory & ContextVfs](docs/MEMORY.md) · [Prompt Caching](docs/PROMPT_CACHING.md) · [Graph Intelligence](docs/GRAPHS.md)
-- **Evolution, Evaluation & Efficiency**: [Governed Evolution](docs/EVOLUTION.md) · [Evaluation Engine](docs/EVALUATION.md) · [Efficiency & Budgets](docs/EFFICIENCY.md)
-- **Extensions & Sandboxing**: [Authoring Custom Harnesses & Genes](docs/CUSTOM_HARNESSES_AND_GENES.md) · [Harnesses](docs/HARNESSES.md) · [WebAssembly Genes](docs/WASM.md) · [Skills](docs/SKILLS.md) · [MCP Integration](docs/MCP.md)
-- **Operations & Security**: [Multi-Agent Orchestration](docs/ORCHESTRATION.md) · [Fleet Supervisor](docs/FLEET.md) · [Production Readiness](docs/PRODUCTION.md) · [Adversarial Resilience](docs/ADVERSARIAL_RESILIENCE.md) · [Security Policy](SECURITY.md) · [Release Policy](RELEASES.md) · [Roadmap](docs/ROADMAP.md)
+Pandora is organized into **8 Rust workspace crates**, a desktop workbench, and client SDKs:
+
+| Path | Responsibility |
+| :--- | :--- |
+| [`crates/pandora-types`](crates/pandora-types) | Core domain types, capability IDs, context provenance, and RPC contracts |
+| [`crates/agent-net-core`](crates/agent-net-core) | Encrypted mesh transport primitives and peer messaging types |
+| [`crates/pandora-runtime`](crates/pandora-runtime) | Core execution loop, `Parliament`, `ShadowCouncil`, `ReferenceMonitor`, `MemoryEngine`, `ContextVfs`, `LatsEngine`, `FleetEngine`, `PatchTxEngine`, `PANOPTIKON` (31 modules), `SANJAY` (7 engines / 28 modules), and `reliability_science` |
+| [`crates/pandora-harnesses`](crates/pandora-harnesses) | Built-in domain harnesses (`coding`, `research`, `design`, `security`, `debugging`, `data`, `operations`) and deterministic routing |
+| [`crates/pandora-provider`](crates/pandora-provider) | Multi-provider LLM transport, protocol bridges, token accounting, and prompt caching |
+| [`crates/pandora-sandbox`](crates/pandora-sandbox) | OS process confinement (Linux Landlock + seccomp, macOS Seatbelt, Windows Job Objects) |
+| [`crates/pandora-service`](crates/pandora-service) | Authenticated loopback JSON-RPC daemon with Ed25519 device proofs and tenant isolation |
+| [`crates/pandora-cli`](crates/pandora-cli) | The `pandora` binary: Ratatui TUI, interactive `chat`, and 53 CLI commands |
+| [`apps/pandora-desktop`](apps/pandora-desktop) | Pandora Studio desktop workbench (Tauri v2) |
+| [`apps/pandora_flutter`](apps/pandora_flutter) | Flutter companion client for mobile/desktop monitoring |
+| [`npm/pandora-cli`](npm/pandora-cli) | Typed TypeScript client (`PandoraClient`) and native binary launcher |
+| [`sdk/`](sdk) | Starter templates for custom [Domain Harnesses](sdk/domain-harness-starter/README.md), [Meta Harnesses](sdk/meta-harness-starter/README.md), and [Wasm Gene Packs](sdk/gene-pack/README.md) |
 
 ---
 
-## License
+## Documentation
 
-Pandora is released under the [GNU General Public License v3.0 (GPL-3.0-or-later)](LICENSE).
+- **Getting Started:** [Quickstart Guide](docs/QUICKSTART.md) · [Installation](docs/INSTALL.md) · [Configuration](docs/CONFIGURATION.md) · [Why Pandora?](docs/WHY_PANDORA.md)
+- **Architecture & Internals:** [Architecture Guide](docs/ARCHITECTURE.md) · [Runtime Inventory](docs/INVENTORY.md) · [PANOPTIKON Defense Suite](docs/PANOPTIKON.md) · [5-Tier Memory](docs/MEMORY.md) · [Prompt Caching](docs/PROMPT_CACHING.md)
+- **CLI & SDKs:** [CLI Reference](docs/CLI.md) · [CLI Commands Summary](docs/CLI_COMMANDS_REFERENCE.md) · [JSON Contract](docs/CLI_JSON.md) · [TypeScript SDK](docs/TYPESCRIPT.md)
+- **Extensibility:** [Harnesses](docs/HARNESSES.md) · [Custom Harnesses & Genes](docs/CUSTOM_HARNESSES_AND_GENES.md) · [WebAssembly Genes](docs/WASM.md) · [Skills](docs/SKILLS.md) · [MCP Integration](docs/MCP.md)
+- **Operations & Governance:** [Production Guide](docs/PRODUCTION.md) · [Fleet & Orchestration](docs/FLEET.md) · [Evaluation](docs/EVALUATION.md) · [Security Policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Releases](RELEASES.md)
+
+---
+
+## Contributing & License
+
+Contributions are welcome—especially bug reports with minimal reproductions, tests, documentation improvements, and custom harnesses. See [CONTRIBUTING.md](CONTRIBUTING.md) to get started and [SECURITY.md](SECURITY.md) for private vulnerability reporting.
+
+Pandora is licensed under the [GNU General Public License v3.0 (GPL-3.0-or-later)](LICENSE).

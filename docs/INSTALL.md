@@ -27,7 +27,7 @@ irm https://raw.githubusercontent.com/anisayakmitra-in/AGENT-PANDORA/main/instal
 *(Also available at `.../main/scripts/install.ps1`)*
 
 Pin a published tag with `PANDORA_VERSION`, for example
-`v2.0.0`. Do not use a tag until its release page contains the binary
+`v4.4.5`. Do not use a tag until its release page contains the binary
 for your platform and its checksum manifest.
 
 ## CLI source build
@@ -92,8 +92,9 @@ is not locally built and trusted.
 
 ## Support status
 
-The `2.0.0` installers support the native CLI and TUI on Windows, macOS, and
-Linux. No package is
+The `4.4.5` installers support the native CLI and TUI on Windows, macOS, and
+Linux (including Linux `arm64`/`aarch64`), verifying SHA-256 checksums and
+Cosign release signatures by default. No package is
 OS-signed on any channel; see
 [platform support](PLATFORMS.md) for the integrity guarantees that replace
 code signing and for the supported install channels.

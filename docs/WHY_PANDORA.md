@@ -1,68 +1,51 @@
 # Why Pandora?
 
-Pandora is an open-source agent runtime for work that needs an accountable
-execution boundary, not only a model that can call tools.
+Pandora is an open-source coding agent runtime for work that needs an accountable execution boundary—not just a language model hooked up to a shell.
 
-## The gap
+## The problem it solves
 
-Many agent CLIs focus on the conversation loop and leave authorization,
-provenance, approvals, and recovery to the surrounding shell. Pandora keeps
-those concerns in the runtime:
+Many agent CLIs focus on the prompt loop and leave permissions, approvals, audit logs, and failure recovery to luck or to the surrounding shell. Pandora keeps those guarantees inside the runtime:
 
-- Parliament supplies policy decisions.
-- Shadow Council selects approved Harnesses, Genes, and providers.
-- Harnesses compose domain behavior without becoming an authority.
-- Genes request bounded work.
-- ReferenceMonitor issues scoped, one-shot effect permits.
-- EffectExecutor performs permitted effects and records receipts.
+- **Parliament** evaluates policy and pauses for human approval when an action is risky or irreversible.
+- **Shadow Council** selects approved Harnesses, Genes, and providers without being able to grant permissions.
+- **Harnesses** organize domain workflows (`coding`, `research`, `security`, `debugging`, and more) without becoming an authority.
+- **Genes** request bounded, typed work.
+- **ReferenceMonitor** is the sole issuer of scoped, expiring, one-shot `EffectPermit` tokens.
+- **EffectExecutor** performs only permitted effects inside confinement and records a cryptographic receipt.
 
 ```mermaid
 flowchart LR
-    TUI["Pandora TUI / CLI"] --> EC["ExecutionController"]
-    EC --> DSR["DSR Reasoning & Reflex<br/>(Signatures · CoT · S1 Logits · S2 LATS)"]
-    DSR --> SC["Shadow Council<br/>(Selects Composition)"]
+    TUI["Pandora TUI / CLI / Studio"] --> EC["ExecutionController"]
+    EC --> LOOP["AgentLoop + Live Reliability Guards"]
+    LOOP --> SC["Shadow Council<br/>(Selects Composition)"]
     SC --> PAR["Parliament<br/>(Policy & Approvals)"]
     PAR --> RM["ReferenceMonitor<br/>(One-Shot Permit)"]
     RM --> EX["EffectExecutor<br/>(Confined Sandbox)"]
-    EX --> RCPT["Cryptographic Receipt & 5-Tier Memory"]
+    EX --> RCPT["Receipt, 5-Tier Memory & PANOPTIKON"]
 ```
 
-Learning and evolution components can propose or evaluate changes, but they
-cannot issue permits, change policy roots, or activate themselves.
+Evaluation and self-improvement loops can propose or score changes, but they cannot mint permits, change policy roots, or activate themselves.
 
-## What is shipped
+## What is shipped in `v4.4.5`
 
-The **v3.0.0 — SUNLESS** release provides:
+- **Interactive 4-View TUI & Pandora Studio:** Launch `pandora` for a local Ratatui terminal workbench (console, Kanban/Fleet, memory/VFS, governance/trust, and fuzzy palette `Ctrl+P`), or use Pandora Studio (`apps/pandora-desktop`) and 53 headless `--json` CLI commands.
+- **Live Agent Loop Reliability Guards:** Built-in 120k input-token and 3-in-6 identical `(tool, args)` loop circuit breakers, sliding-window entropy resets, state-settling oscillation detection, retry history decontamination, and `EchoChamber` unfaithful-report checks that verify pass claims against actual tool output.
+- **PANOPTIKON (31 Modules) & SANJAY (28 Modules):** Deterministic, zero-telemetry static/diff defense across 8 layers (`pandora panoptikon scan`) plus consolidated defensive orchestration and 45-language Babel intent normalization (`pandora sanjay`).
+- **5-Tier Hierarchical Memory (`pandora://`):** SQLite WAL storage with integrity checks (`PRAGMA quick_check`), scoped `L0`–`L4` layers, `ContextVfs`, and signed `.capsule.json` exports.
+- **Confined Execution & Supply-Chain Security:** OS process confinement (`pandora-sandbox`), fuel-metered WebAssembly Genes (`wasmi`), local governed MCP stdio, Argon2id + XChaCha20-Poly1305 `SecretVault`, and SHA-256 + Cosign verified releases.
 
-- **Interactive 4-View Ratatui TUI Workbench**: immediate startup via `pandora` with live Sparkline, turn budget gauges, fuzzy palette (`Ctrl+P`), and 42 CLI subcommands;
-- **Declarative Structured Reasoning (DSRs) & GEPA Optimizer**: typed reasoning signatures (`CodeReviewer`, `ReActModule`, `SqlSynthesizer`), automatic Chain-of-Thought (`.into_chain_of_thought()`), and 3D Pareto frontier optimization (pass rate, token cost, step latency);
-- **Autonomous Self-Improvement**: 6-level optimization ladder ($L_0 \to L_5$), Darwin whole-agent genomes, 4-point safety spine, and $\text{Meta}^n$ recursive emergent depth with fixed-point $\Omega$ convergence;
-- **Product Requirement Prompts (PRP) Pipeline**: 4-level task hierarchy and 4 progressive validation gates (Syntax $\to$ Unit $\to$ Integration $\to$ Receipt Check) with automated snapshot rollback;
-- **System 1 Reflex Logits & System 2 LATS MCTS**: sub-millisecond logprob classification with active-learning uncertainty harvesting and PUCT Monte Carlo tree search;
-- **5-Tier Crystallized Memory & ContextVfs**: `pandora://` virtual filesystem across L0 working rules, L1 insights, L2 global facts, L3 SOPs, and L4 session archives with Ed25519 P2P capsule mesh sync;
-- **Confined Execution & OS-level Sandboxing**: capability-gated process executor, wasmi fuel-metered WebAssembly Genes, and local governed MCP stdio;
-- **Durable Infrastructure**: SQLite WAL state stores, process fencing, PID leases, and multi-agent Diamond orchestration swarms;
-- **Supply Chain Security**: Cosign keyless signatures, in-toto attestations, SLSA Provenance, and SPDX SBOM.
-
-Pandora does not treat a type as proof that a product feature is complete.
-Release notes and tests define the supported scope. Remote
-execution and marketplace distribution sit outside the shipped boundary.
+Pandora treats tests, receipts, and verified builds—not model promises—as proof that work succeeded.
 
 ## Who it is for
 
-Pandora is for developers, researchers, and teams who need to inspect what an
-agent selected, what it was allowed to do, and what result was recorded. The
-same runtime can support simple local tasks and controlled workflows while
-keeping policy outside the model and outside self-improvement loops.
+Pandora is built for developers, security-minded engineers, and small teams who want a fast local coding agent where you can always inspect **what the agent chose**, **what it was allowed to touch**, and **what actually ran**.
 
-## Evidence
+## Further Reading
 
-- [Runtime inventory](INVENTORY.md)
-- [Harness model](HARNESSES.md)
-- [CLI reference](CLI.md)
-- [Evaluation model](EVALUATION.md)
-- [Release policy](../RELEASES.md)
-- [Current changelog](../CHANGELOG.md)
-- [Installation guide](INSTALL.md)
-- [Repository CI](../.github/workflows/ci.yml)
-- [Security policy](../SECURITY.md)
+- [Quickstart Guide](QUICKSTART.md)
+- [Architecture Guide](ARCHITECTURE.md)
+- [PANOPTIKON Defense Suite](PANOPTIKON.md)
+- [CLI Reference](CLI.md)
+- [Release Policy](../RELEASES.md)
+- [Changelog](../CHANGELOG.md)
+- [Security Policy](../SECURITY.md)

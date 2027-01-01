@@ -1,4 +1,9 @@
-# Architectural Designs & RFC Sitemap
+# Design Docs Sitemap
 
-* [v425_braid_homomorphic_sig_symplectic_langevin.md](v425_braid_homomorphic_sig_symplectic_langevin.md) — AGENT-PANDORA v4.2.5: Topological Braid Swarms, Lattice Homomorphic Signatures & Symplectic Langevin Policy Flow (Theorems 281–289).
-* [v424_gerbes_lattice_iop_mean_field.md](v424_gerbes_lattice_iop_mean_field.md) — AGENT-PANDORA v4.2.4: Higher Categorical Gerbes, Lattice Multilinear IOPs & Wasserstein Mean-Field Control (Theorems 272–280).
+Active architectural and design references:
+
+- [Runtime Architecture](../ARCHITECTURE.md) — Authority chain, execution pipeline, and crate boundaries.
+- [PANOPTIKON Defense Suite](../PANOPTIKON.md) — 31-module local-first defense and code-quality engine.
+- [Roadmap](../ROADMAP.md) — Shipped milestones through `v4.4.5` and upcoming engineering priorities.
+- [Sandbox Confinement ADR](../adr/0001-sandbox-confinement.md) — OS confinement design across Linux, macOS, and Windows.
+- [Artifact Signing Posture ADR](../adr/0002-artifact-signing-posture.md) — Release integrity, checksums, and Cosign verification.

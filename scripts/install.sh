@@ -6,9 +6,9 @@ fail() {
   exit 1
 }
 
-version="${PANDORA_VERSION:-v4.4.4}"
+version="${PANDORA_VERSION:-v4.4.5}"
 printf '%s\n' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' \
-  || fail "PANDORA_VERSION must be a SemVer tag such as v3.0.10"
+  || fail "PANDORA_VERSION must be a SemVer tag such as v4.4.5"
 case "$version" in
   *[!A-Za-z0-9._-]*) fail "PANDORA_VERSION contains unsafe characters" ;;
 esac
@@ -26,6 +26,7 @@ platform="$(uname -s)"
 architecture="$(uname -m)"
 case "$platform:$architecture" in
   Linux:x86_64|Linux:amd64) artifact="pandora-x86_64-unknown-linux-gnu" ;;
+  Linux:arm64|Linux:aarch64) artifact="pandora-aarch64-unknown-linux-gnu" ;;
   Darwin:x86_64|Darwin:amd64) artifact="pandora-x86_64-apple-darwin" ;;
   Darwin:arm64|Darwin:aarch64) artifact="pandora-aarch64-apple-darwin" ;;
   *) fail "unsupported platform or architecture: $platform $architecture" ;;
@@ -40,17 +41,21 @@ download() {
     --output "$2" "$1"
 }
 
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
+
 base="${base%/}"
 download "$base/$version/checksums.txt" "$temporary/checksums.txt"
 download "$base/$version/$artifact" "$temporary/$artifact"
 
 expected="$(awk -v name="$artifact" '$2 == name || $2 == "*" name || $2 == "dist/" name || $2 == "*dist/" name { print $1; exit }' "$temporary/checksums.txt")"
 printf '%s' "$expected" | grep -Eq '^[0-9A-Fa-f]{64}$' || fail "release checksum is missing or malformed"
-if command -v sha256sum >/dev/null 2>&1; then
-  actual="$(sha256sum "$temporary/$artifact" | awk '{print $1}')"
-else
-  actual="$(shasum -a 256 "$temporary/$artifact" | awk '{print $1}')"
-fi
+actual="$(sha256_file "$temporary/$artifact")"
 [ "$(printf '%s' "$actual" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$expected" | tr '[:upper:]' '[:lower:]')" ] \
   || fail "release checksum verification failed"
 
@@ -71,7 +76,14 @@ if [ "${PANDORA_REQUIRE_SIGNATURE:-1}" != "0" ]; then
     esac
     if [ -n "$cosign_platform" ]; then
       printf '%s\n' "Fetching cosign to verify release signature..."
-      if curl --fail --silent --show-error --location --retry 2 --output "$temporary/cosign" "https://github.com/sigstore/cosign/releases/download/v2.4.1/$cosign_platform" 2>/dev/null; then
+      cosign_base="https://github.com/sigstore/cosign/releases/download/v2.4.1"
+      if download "$cosign_base/cosign_checksums.txt" "$temporary/cosign_checksums.txt" 2>/dev/null \
+        && download "$cosign_base/$cosign_platform" "$temporary/cosign" 2>/dev/null; then
+        cosign_expected="$(awk -v name="$cosign_platform" '$2 == name || $2 == "*" name { print $1; exit }' "$temporary/cosign_checksums.txt")"
+        printf '%s' "$cosign_expected" | grep -Eq '^[0-9A-Fa-f]{64}$' || fail "cosign checksum is missing or malformed"
+        cosign_actual="$(sha256_file "$temporary/cosign")"
+        [ "$(printf '%s' "$cosign_actual" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$cosign_expected" | tr '[:upper:]' '[:lower:]')" ] \
+          || fail "downloaded cosign binary failed SHA-256 verification"
         chmod 0755 "$temporary/cosign"
         cosign_bin="$temporary/cosign"
       fi
